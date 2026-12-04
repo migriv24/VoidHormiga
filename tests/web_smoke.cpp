@@ -77,7 +77,7 @@ int main() {
     std::cout << "initials\n";
     check(hormiga::web::initials("Ana Ruiz") == "AR", "two words, two letters");
     check(hormiga::web::initials("garfield") == "G", "one word, one letter, upper-cased");
-    check(hormiga::web::initials("\xc3\x89lia N\xc3\xba\xc3\xb1ez") == "\xc3\x89N", "an accent survives (the first code point)");
+    check(hormiga::web::initials("\xc3\x89lia N\xc3\xba\xc3\xb1" "ez") == "\xc3\x89N", "an accent survives (the first code point)");
     check(hormiga::web::initials("Mar\xc3\xad" "a Jos\xc3\xa9 Pe\xc3\xb1" "a") == "MJ", "at most two");
     check(hormiga::web::initials("") == "?", "an empty name is a question mark, not nothing");
 
