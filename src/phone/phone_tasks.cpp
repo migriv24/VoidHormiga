@@ -119,6 +119,15 @@ void HormigaApp::PhoneUi::tasks(HormigaApp& app, PhoneUi& ph, Frame& f) {
         }
         // when, and whose: an event is the organization's, said so
         std::string sub = when_label(n, today);
+        // its phase, when it is past the first (2026-12-04), and its parts' progress
+        const tk::Phase phase = tk::phase_of(n);
+        if (phase == tk::Phase::Started || phase == tk::Phase::Rethinking)
+            sub += std::string("   ") + tk::phase_label(phase);
+        if (const auto parts = tk::parts_of(app.scene, n); !parts.empty()) {
+            int got = 0;
+            for (const auto* p : parts) got += tk::is_done(*p);
+            sub += "   " + std::to_string(got) + "/" + std::to_string(parts.size()) + " parts";
+        }
         if (!tk::is_private(n)) sub += "   " ICON_FA_CALENDAR_DAYS " " + hormiga::kinds::current().title(n.glyph);
         const ImU32 late = IM_COL32(214, 84, 64, 255);
         long long day = 0;
@@ -150,7 +159,8 @@ void HormigaApp::PhoneUi::tasks(HormigaApp& app, PhoneUi& ph, Frame& f) {
         for (const nt::Task& t : nt::tasks_in(hormiga::temper::field_value(n, "text")))
             open_todos += !t.done && !t.text.empty();
     }
-    if (open_todos) {
+    // Hormiga Calendar has no notes of its own (the author, 2026-12-04): Notes is its own app
+    if (open_todos && ph.flavor != hormiga::phone::Flavor::Calendar) {
         ImGui::Spacing();
         if (ImGui::Button((std::string(ICON_FA_NOTE_STICKY "  ") + std::to_string(open_todos) +
                            (open_todos == 1 ? " open to-do in notes" : " open to-dos in notes"))

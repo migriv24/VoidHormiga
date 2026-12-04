@@ -31,6 +31,10 @@ struct Settings {
      * by its key. Apart from the full app's, so arranging the Calendar's bar
      * on a desktop never rearranges Hormiga's. */
     std::map<std::string, std::vector<std::string>> app_nav;
+    /* A sibling app's own small choices on this device, by "<app>.<key>"
+     * (2026-12-04: "calendar.week_start" "1", "calendar.hidden" — the layers
+     * this person has switched off). A device's view, never a database's. */
+    std::map<std::string, std::string> prefs;
 };
 
 /* A .miga this device knows about: in its databases folder, in the recent list,

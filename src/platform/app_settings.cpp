@@ -41,6 +41,9 @@ Settings load() {
             if (keys.is_array())
                 for (const auto& k : keys)
                     if (k.is_string()) s.app_nav[app].push_back(k.get<std::string>());
+    if (j.contains("prefs") && j["prefs"].is_object())
+        for (const auto& [k, v] : j["prefs"].items())
+            if (v.is_string()) s.prefs[k] = v.get<std::string>();
     return s;
 }
 
@@ -51,6 +54,7 @@ bool save(const Settings& s) {
     if (!s.phone_nav.empty()) j["phone_nav"] = s.phone_nav;
     for (const auto& [app, keys] : s.app_nav)
         if (!keys.empty()) j["app_nav"][app] = keys;
+    for (const auto& [k, v] : s.prefs) j["prefs"][k] = v;
     const fs::path tmp = fs::path(file()).concat(".part");
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);

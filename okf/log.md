@@ -8247,3 +8247,82 @@ and task box carried. The palette took the Calendar's blue.
 
 **Not done:** 0.5.0 and the sibling apps on a phone; a macOS archive; issue #4's
 Linux pin.
+
+# Hormiga Calendar gets its own layout; periods of time; task phases (2026-12-04)
+
+**The ask.** The author, after using 0.5.0: the Calendar "looks too much like
+hormiga", it should not have a Notes tab ("we have a separate notes app"), and
+"the main reason i wanted a whole app just for the calendar is because i don't
+quite like the ui of the current calendar." The brief, in nine points: open on
+the current month; a tapped day opens that day; a search beside the month's
+name that finds a month; a button that opens tasks; a hamburger menu with
+Schedule, Day, 3 days, Week, Month, Year; a year view that stretches across
+years ("a student [could] see their terms"); events and tasks as periods of
+time at every scale, a task existing in time once it is done and passing
+through phases (initialization, progression, reevaluation, completion); layers
+in the menu; settings below them. Maiz is optional for the screens ("dart,
+kotlin, or flutter"); research first.
+
+**Research.** Google Calendar on Android keeps exactly that drawer (views,
+then calendars, then settings; a tapped day opens Day since its 2015 month
+view); linear-calendar planners (Lineyear, The Linear Calendar, AnnuCal,
+Birdseye, Timeliner) are the multi-year view; month grids pack spans into lanes
+with "+N" (super-calendar's docs, Fossify's 2026 month-widget fix). On
+toolkits: `dart:ffi` calls a C interface directly on every platform; Slint has
+reached Android from C++ in 2026; Dear ImGui's own README excludes
+accessibility, and screen-reader bridges for it are a late-2026 third-party
+effort. On tasks: splitting a task does not by itself reduce the planning
+fallacy unless the parts surface forgotten steps (ACM 2024), which is why a
+split here is the person's act of reevaluation and never automatic.
+
+**What was built.**
+- **Its own layout** (`src/phone/calapp*.cpp`, [calendar-app](/concepts/sections/calendar-app.md)):
+  the Calendar flavour hands the whole frame to its shell. A top bar (≡, the
+  month, *Find a month*, today, Tasks); a drawer (the six views, the layers,
+  then Tasks, Settings, Sharing, Databases, Profile); a + for an event or a
+  task. Month on opening; a tapped day opens Day; a swipe steps any view.
+  Year is a linear year per row-of-months, years down the screen. An entry's
+  page is a calendar's: first and last day with pickers, times, repeats, layer,
+  where, notes, and for a task its phase, its parts and *Split*. No Notes.
+- **Periods of time** (C3b, open since 2026-09): `end_date` on `event` and
+  `task`; the day index puts a span on each day it covers (and a recurring span
+  after each occurrence); `.ics` export writes it into `DTEND`, the importer
+  reads it back. The scale (an hour … years) is derived, never stored.
+- **Task phases** (`domain/tasks.hpp`): `status:started`, `status:rethinking`,
+  `status:done` + `done_at`. Completion writes the moment; a finished task sits
+  on the calendar there. Splitting makes private tasks linked `part_of` the
+  whole. The `task` verb gained `phase` and `split`.
+- **Layers** (Q145, now built): a `calview` rune with a colour; on and off per
+  device (`app_settings.prefs`, new), never in the database.
+- **Pure layout** (`domain/timeline.hpp`, `hormiga_timeline_smoke`): days,
+  spans, lanes, hour columns, views, the month grid, the month search.
+
+**Decisions opened:** Q154 (what draws the sibling apps' screens; lean: stay on
+Maiz, build a C interface over the model next, decide after the author has
+used this on the phone; if screen readers are required, Android's own views
+first), Q155 (showing what a rethink changed, from the journal).
+
+**Not done:** the desktop Calendar tab still lists spans per day rather than
+drawing bars; no pinch between views or drag-to-move on the phone; range reads
+are per day (fine for an organization, an interval index before decades of
+spans); Maps and Notes keep the phone Hormiga's chrome until the author's
+feedback; not yet run on the author's phone.
+
+**Reviewed with Void Fruta** (DeepSeek flies over the new files, every finding
+quote-checked, then triaged by hand). Fixed: a crash on a very long number in
+*Find a month*; `parse_minutes` taking "13:00am" and "24:30"; a double tap
+landing on the button that just swapped in under the finger (Delete → *Delete
+it*, private ↔ the organization's: half a second's settle); "+N" in the hour
+views' all-day strip now opens every lane; Schedule's window was a day long by
+one; *Show more* and *More years* are capped (two years, twelve years);
+finger-sized day picker, part rows and the small buttons. Wrong and dropped:
+the weekday label "out of range" (it wraps), the Year grid "half width" (it is
+not), "pm" alone reading 11:00 (it does not). From the harness: a layer chip
+off its layer showed a filled square that read as ticked — now "+ School", and
+"✓ School" in the layer's colour when on; an entry's length reads "109 days,
+about 4 months" (`timeline::length_label`).
+The day index's review found two more: a span whose repeat rule could not be
+read was filed as a plain span but then dropped on every day after its first
+(the lookup now asks the index's own list of recurring entries); and a day's
+entries were ordered by comparing the time *text*, so "10:00 AM" came before
+"9:00 AM" — older than this work, now by the clock (`parse_minutes`).

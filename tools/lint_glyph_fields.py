@@ -62,6 +62,7 @@ DOMAINS = {
 # fields that are deliberately not rendered anywhere, with the reason
 EXEMPT = {
     'notes': 'internal-notes class: never reaches an output (CLAUDE.md rule 6)',
+    'done_at': "the moment a task was ticked: the person's own record on their calendar, never published",
     'row': 'layout, consumed by the grid driver', 'col': 'layout',
     'span': 'layout', 'page': 'layout', 'link_to': 'layout',
     # band_bg / band_full / band_image left this list 2026-09-15: both domains

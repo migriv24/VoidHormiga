@@ -120,6 +120,7 @@ inline Plan plan_import(const ParseReport& in, const maiz::Scene& data,
             {"date", e.date},
             {"start_time", e.start_time},
             {"end_time", e.end_time},
+            {"end_date", e.end_date}, // C3b: a span of days (2026-12-04)
             {"title_en", e.summary},
             {"summary_en", e.description},
             {"venue", e.location},

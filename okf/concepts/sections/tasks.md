@@ -61,20 +61,53 @@ task moves to its next occurrence** instead ("water the plants" every Monday),
 as every task app does. A recurring *event* is only marked: its date is the
 series' anchor, which a website and an `.ics` carry.
 
+# Phases (2026-12-04)
+
+The author: *"tasks are different from events because yes, they will be
+associated with a period of time, once they are done. a task doesn't have a
+specific time that it exists in, until it is checked off ... tasks can have
+phases like: initialization, progression, reevaluation, completion."* So a task
+has four phases, each one tag on the same rune (one undoable command, synced):
+
+| phase | stored as | means |
+|---|---|---|
+| **Not started** (initialization) | `task`, no status | made; what doing it means may not be clear yet |
+| **In progress** (progression) | `status:started` | progress is being made |
+| **Rethinking** (reevaluation) | `status:rethinking` | it may split, shrink or change |
+| **Done** (completion) | `status:done` + **`done_at`** | it happened, at that moment |
+
+**Completion is the phase that writes a time.** Ticking a task (the box, the
+phase, or `task done`) writes `done_at` ("YYYY-MM-DD HH:MM", local), and the
+calendar places a finished task **at that moment**, not on the day it was
+planned for; unticking clears it. A task "exists in time" once it is done.
+Giving an event a phase makes it a task. Moving phase removes the other
+phases' tags only where they are, so each move is exactly the edit it is.
+
+**Reevaluation's commonest act is splitting.** *Split into smaller tasks* (on a
+task's page, or `task split <name> <part>...`) makes each part a private task
+linked **`part_of`** the whole; the whole stays, shows "2/5 parts", and moves to
+*In progress* when split from *Not started* or *Rethinking*. What a rethink
+*changed* — the deltas the author points at Void Allomone and Void Palabra for —
+is the rune's own history (every edit is a logged command, and Palabra holds the
+whole partial order); showing it on the task's page is [Q155](/developer_questions.md).
+
 # Where
 
-- `src/domain/tasks.hpp` (pure, `hormiga_tasks_smoke`): the switches, the
-  buckets, ticking, converting.
+- `src/domain/tasks.hpp` (pure, `hormiga_tasks_smoke`, `hormiga_timeline_smoke`):
+  the switches, the buckets, ticking, converting, the phases, splitting.
 - `src/app/tasks_app.cpp`: the per-change task list, the batches, and the verb —
   `task new <title> [--date YYYY-MM-DD]`, `task done|undone|on|off|convert
-  <name>`, `task date <name> <YYYY-MM-DD>|none`, `task list`.
+  <name>`, `task date <name> <YYYY-MM-DD>|none`, `task phase <name>
+  new|started|rethinking|done`, `task split <name> <part>...`, `task list`.
 - `src/phone/phone_tasks.cpp`: the **Tasks** screen (Overdue, Today, Upcoming,
   Someday, then Done on request; a line to add one to someday, today or
   tomorrow; the count of open to-dos in notes, one tap from the notes' own
   list), the box a task wears on the calendar's day, and the switches on every
   event's and task's detail. The calendar's one-line add has a **Task** box.
-- The Calendar app's bar is Calendar · Tasks · Notes · Migos; Notes offers Tasks
-  too ([sibling apps](/concepts/sections/sibling-apps.md)).
+- Hormiga Calendar opens Tasks from its top bar and its drawer
+  ([its layout](/concepts/sections/calendar-app.md)); an entry's page there
+  carries the phase, the parts and the split. Hormiga Notes offers Tasks too
+  ([sibling apps](/concepts/sections/sibling-apps.md)).
 
 **Not yet:** the desktop's Calendar tab draws tasks as entries but has no
 Tasks list or boxes; reminders ([Q146](/developer_questions.md), decided, needs

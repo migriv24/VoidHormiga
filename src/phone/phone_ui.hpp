@@ -124,6 +124,9 @@ struct HormigaApp::PhoneUi {
     // Map (phone_map.cpp): its state is its own type, defined there
     struct MapUi;
     std::shared_ptr<MapUi> map_ui;
+    // Hormiga Calendar's own face (phone/calapp.hpp, 2026-12-04)
+    struct CalUi;
+    std::shared_ptr<CalUi> cal_ui;
 
     // Antfarm
     bool farm_graph = false;          // the node graph, rather than the list
@@ -175,6 +178,9 @@ struct HormigaApp::PhoneUi {
     static void migos(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_migos.cpp: the network
     static void migas(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_migas.cpp: the databases
     static void add_button(HormigaApp& app, PhoneUi& ph, Frame& f); // the screen's + (if it has one)
+    /* Hormiga Calendar's whole frame: its own top bar, drawer and views in
+     * place of the screens and the bar (phone/calapp.cpp). */
+    static void cal_app(HormigaApp& app, PhoneUi& ph);
     /* A note being typed is committed when its editor stops being drawn (Back,
      * the bar, the Hormiga button all act BEFORE the screen draws, so the text
      * box never sees itself lose focus). Called once a frame, after the screen. */

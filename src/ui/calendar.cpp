@@ -10,6 +10,7 @@
 #include "domain/rrule.hpp"     // C3a: recurrence, expanded for the grid
 #include "domain/naming.hpp"    // a quick-added title is its name
 #include "domain/tasks.hpp"     // a private task is minted with its own title field
+#include "domain/timeline.hpp"  // spans of days (C3b)
 
 #include <unordered_map>
 
@@ -79,146 +80,7 @@ static std::string cal_date_field(const maiz::Scene& s, const std::string& rune)
     return k && !k->builtin && !k->date_field.empty() ? k->date_field : std::string("date");
 }
 
-/* THE DATED RUNES, INDEXED ONCE PER CHANGE (2026-10-25). A month grid asks
- * for 42 days a frame, and each ask read every rune's date: 2×10^7 field reads a
- * frame at 5×10^5 runes, which is seconds a frame. The index holds each dated
- * rune under its own day, and the recurring ones apart, because a rule can put
- * an occurrence on any day. Rebuilt when the model changes or the scene moves. */
-namespace {
-struct DatedIndex {
-    const maiz::SceneNode* base = nullptr;
-    std::size_t count = ~std::size_t(0);
-    unsigned gen = ~0u;
-    std::unordered_map<int, std::vector<std::size_t>> by_day; // y*10000 + m*100 + d
-    std::vector<std::size_t> recurring;                        // an understood rule
-    std::vector<int> start;                                    // node → its own day key
-};
-int day_key(int y, int m, int d) { return y * 10000 + m * 100 + d; }
-} // namespace
-
-std::vector<HormigaApp::CalEntry> HormigaApp::cal_entries_on(int y, int m,
-                                                             int d) const {
-    static DatedIndex ix;
-    if (ix.base != scene.nodes.data() || ix.count != scene.nodes.size() || ix.gen != model_gen) {
-        ix = {};
-        ix.base = scene.nodes.data();
-        ix.count = scene.nodes.size();
-        ix.gen = model_gen;
-        ix.start.assign(scene.nodes.size(), 0);
-        for (std::size_t i = 0; i < scene.nodes.size(); ++i) {
-            const auto& node = scene.nodes[i];
-            if (node.glyph == "map") continue;
-            // `day` runes are date-keyed TAG holders, not scheduled entries — they
-            // get a subtle cell indicator (cal_day_tags), never an entry row.
-            if (node.glyph == "day") continue;
-            // a NOTE about a day sits beside it (HormigaApp::notes_on), never
-            // among its entries: these are what the calendar exports and
-            // publishes, and a note is the internal-notes class (2026-11-30)
-            if (node.glyph == "note") continue;
-            int yy, mm, dd;
-            std::string ds = hormiga::temper::field_value(node, "date");
-            const auto* own = hormiga::kinds::current().find(node.glyph);
-            if (own && own->builtin) own = nullptr;
-            if (own) ds = hormiga::kinds::current().date_of(node); // its own date field, when it is `dated`
-            if (std::sscanf(ds.c_str(), "%d-%d-%d", &yy, &mm, &dd) != 3) continue;
-            ix.start[i] = day_key(yy, mm, dd);
-            ix.by_day[ix.start[i]].push_back(i);
-            const std::string rr = hormiga::temper::field_value(node, "rrule");
-            if (rr.empty()) continue;
-            const hormiga::rrule::Rule rule = hormiga::rrule::parse(rr);
-            if (rule.freq != hormiga::rrule::Freq::None && rule.understood) ix.recurring.push_back(i);
-        }
-    }
-    std::vector<std::size_t> cand;
-    const int want = day_key(y, m, d);
-    if (auto it = ix.by_day.find(want); it != ix.by_day.end()) cand = it->second;
-    for (const std::size_t i : ix.recurring)
-        if (ix.start[i] != want) cand.push_back(i); // already a candidate on its own day
-    std::sort(cand.begin(), cand.end()); // the scene's order, as the scan had it
-
-    std::vector<CalEntry> out;
-    const maiz::SceneNode* view = scene.find(map_sel);
-    std::vector<MapRule> rules;
-    if (view) rules = parse_view_rules_of(*view);
-    for (const std::size_t ci : cand) {
-        const auto& node = scene.nodes[ci];
-        const int yy = ix.start[ci] / 10000, mm = ix.start[ci] / 100 % 100, dd = ix.start[ci] % 100;
-        const auto* own = hormiga::kinds::current().find(node.glyph);
-        if (own && own->builtin) own = nullptr;
-        /* RECURRENCE (C3a, 2026-09-11). An entry lands on this day if its own
-         * date IS this day, or if its rule puts an occurrence here.
-         *
-         * Before this, a recurring event appeared on NO day at all: `days` was
-         * free text the newsletter printed and the grid could not read, so a
-         * standing monthly meeting — the most ordinary thing an outreach
-         * organization owns — was invisible on its own calendar while the
-         * importer could read somebody else's. The occurrence is a PROJECTION,
-         * never a stored rune: `calendar.md`'s standing rule is *recurrence is
-         * modeled, not simulated*, and phantom runes are what that forbids. */
-        bool hit = (yy == y && mm == m && dd == d);
-        if (!hit) {
-            const std::string rr = hormiga::temper::field_value(node, "rrule");
-            if (rr.empty()) continue;
-            const hormiga::rrule::Rule rule = hormiga::rrule::parse(rr);
-            if (rule.freq == hormiga::rrule::Freq::None || !rule.understood)
-                continue;
-            const hormiga::rrule::Date start{yy, mm, dd}, here{y, m, d};
-            if (hormiga::rrule::expand(start, rule, here, here).empty()) continue;
-            hit = true;
-        }
-        if (!hit) continue;
-        // C4a: kind + tag FILTER (privacy — a published calendar shows only
-        // what's chosen; incidents can be sensitive, so hide them by default
-        // of the kind filter, never by accident)
-        if (cal_kind == 1 && node.glyph != "event") continue;
-        if (cal_kind == 2 && node.glyph != "incident") continue;
-        if (cal_filter[0] && !maiz::node_matches(cal_filter, node)) continue;
-        CalEntry e{&node, nullptr, 0, node.glyph == "incident"};
-        e.col = e.incident                ? IM_COL32(200, 50, 50, 255)
-                : node.glyph == "event"   ? IM_COL32(63, 111, 174, 255)
-                : node.glyph == "task"    ? IM_COL32(47, 127, 216, 255)
-                : own                     ? (ImU32)kind_colour_u32(own->color, IM_COL32(110, 110, 118, 255))
-                                          : IM_COL32(110, 110, 118, 255);
-        if (own) e.icon = kind_icon_named(own->icon);
-        for (const auto& r : rules) {
-            if (r.tags.empty() || !maiz::node_matches(rule_expr_of(r), node))
-                continue;
-            color_value(r.color, e.col);
-            for (const auto& ic : kMarkerIcons)
-                if (r.icon == ic.tag) e.icon = ic.glyph;
-            break;
-        }
-        if (const std::string* g = hormiga::bestow::given_color(node.name)) color_value(*g, e.col); // a shape's
-        std::string ct = tag_value(node, "color"); // explicit tags win
-        color_value(ct, e.col);
-        std::string it = tag_value(node, "icon");
-        for (const auto& ic : kMarkerIcons)
-            if (it == ic.tag) e.icon = ic.glyph;
-        // ALLOMONE, the `cal` surface. `when upcoming "3" then cal-color "…"`
-        // is the calendar rule the bespoke engine could never express, because
-        // "three days from now" is not a tag — which is the whole argument for
-        // the predicate seam, arriving on the surface that needed it most.
-        if (const AlloStyle* st = allo_style_for("cal", node.name)) {
-            if (st->has_color) e.col = st->rgba;
-            for (const auto& ic : kMarkerIcons)
-                if (st->icon == ic.tag) e.icon = ic.glyph;
-        }
-        out.push_back(e);
-    }
-    // Sorted by `cal.priority` DESCENDING first, then by clock. A day with
-    // fifteen entries shows five; which five is a decision, and Max over
-    // priority is how a script makes it — the loudest opinion wins, and
-    // several scripts can shout without one silencing another.
-    std::sort(out.begin(), out.end(), [this](const CalEntry& a, const CalEntry& b) {
-        const AlloStyle* pa = allo_style_for("cal", a.node->name);
-        const AlloStyle* pb = allo_style_for("cal", b.node->name);
-        double wa = pa ? pa->priority : 0, wb = pb ? pb->priority : 0;
-        if (wa != wb) return wa > wb;
-        return hormiga::temper::field_value(*a.node, "start_time") <
-               hormiga::temper::field_value(*b.node, "start_time");
-    }); // all-day (empty time) first, then by clock
-    return out;
-}
+/* The dated runes, indexed once per change, and `cal_entries_on`: ui/calendar_index.cpp. */
 
 /* Load a saved calendar view's settings into the live filter/kind/mode
  * (C4d). The active view name persists in cal_view so edits can write back. */

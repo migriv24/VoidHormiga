@@ -137,6 +137,22 @@ inline long long today_days() {
     return days_from_civil(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
 }
 
+/* Now, local, as "YYYY-MM-DD HH:MM": the moment a task was done
+ * (domain/tasks.hpp `done_at`). Local for the reason today_days is. */
+inline std::string local_stamp() {
+    const std::time_t t = std::time(nullptr);
+    std::tm lt{};
+#ifdef _WIN32
+    localtime_s(&lt, &t);
+#else
+    localtime_r(&t, &lt);
+#endif
+    char b[24];
+    std::snprintf(b, sizeof b, "%04d-%02d-%02d %02d:%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour,
+                  lt.tm_min);
+    return b;
+}
+
 /* Where a rune of this glyph keeps its when.
  *
  * `date` for everything that has one; `deadline` for a job, because a posting's

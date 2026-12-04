@@ -445,10 +445,12 @@ listed in [calendar.md](/concepts/sections/calendar.md) and not repeated here.
   better gesture when you know the length; double-click is the one people try
   first, and a short decisive click used to do nothing at all. Single click on
   a day cell now moves the focus (what quick-add and the keys act on).
-- ⬜ **C3b — multi-day spans.** An event spanning days currently appears only on
-  its first day, so a two-day festival is invisible on its second. Also the
-  thing that makes imported feeds render correctly, since multi-day `VEVENT`s
-  are common in the wild.
+- ✅ **C3b — multi-day spans** (2026-12-04). `end_date` (the last day,
+  inclusive) on `event` and `task`; the day index puts a span on every day it
+  covers and a recurring span on the days after each occurrence; the `.ics`
+  export writes it into `DTEND` and the importer reads it back. Hormiga
+  Calendar draws spans as bars ([calendar-app](/concepts/sections/calendar-app.md));
+  the desktop grid lists them on each day (bars there are still to do).
 - ✅ **C3a — recurrence, AUTHORED HERE** (2026-09-11) —
   [domain/rrule.hpp](src/domain/rrule.hpp). A recurring event is `date` +
   `rrule`, which is what RFC 5545 says and what our two fields already were, so

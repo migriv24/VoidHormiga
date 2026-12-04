@@ -5,9 +5,10 @@
  * four flavours are:
  *
  *   Full     — the whole phone Hormiga: every screen, as today.
- *   Calendar — a calendar app: the Calendar screen first, with Notes beside it
- *              for the day's notes, plus the network (share a calendar layer),
- *              the database manager, profile and settings.
+ *   Calendar — a calendar app with its own layout (phone/calapp.hpp, 2026-12-04):
+ *              views and layers in a drawer, Tasks, plus the network (share a
+ *              layer), the database manager, profile and settings. No notes:
+ *              Notes is its own app.
  *   Maps     — a GIS annotation/drawing app: the Map screen first, plus the
  *              network (share a layer), databases, profile and settings.
  *   Notes    — an Obsidian-shaped notes app: Notes first, with the Calendar for

@@ -62,7 +62,7 @@ std::string HormigaApp::task_new(const std::string& title, int y, int m, int d) 
 }
 
 std::string HormigaApp::task_done_batch(const maiz::SceneNode& n, bool done) const {
-    const std::vector<std::string> cmds = tk::done_commands(n, done);
+    const std::vector<std::string> cmds = tk::done_commands(n, done, hormiga::local_stamp());
     return cmds.size() == 1 ? cmds.front() : maiz::compile_commit(cmds);
 }
 
@@ -95,6 +95,8 @@ std::string HormigaApp::task_convert_batch(const maiz::SceneNode& n) const {
  * `task on|off <name>`                    make any event/entry a task, or not
  * `task date <name> <YYYY-MM-DD>|none`    put it on a day, or take it off the calendar
  * `task convert <name>`                   a private task becomes an event, and back
+ * `task phase <name> new|started|rethinking|done`   a task's phase (2026-12-04)
+ * `task split <name> <part> [<part>...]`  smaller tasks, linked `part_of` it
  * `task list`                             open tasks, by when */
 bool HormigaApp::try_task_verb(const std::string& cmd) {
     std::vector<std::string> tok = tokenize(cmd);
@@ -104,7 +106,8 @@ bool HormigaApp::try_task_verb(const std::string& cmd) {
     }
     if (tok.empty() || tok[0] != "task") return false;
     const char* usage = "task new <title> [--date YYYY-MM-DD] | done|undone|on|off|convert <name> | "
-                        "date <name> <YYYY-MM-DD>|none | list";
+                        "date <name> <YYYY-MM-DD>|none | phase <name> new|started|rethinking|done | "
+                        "split <name> <part>... | list";
     auto fail = [&](const std::string& why) {
         log.push_back({"error", "task", why});
         return true;
@@ -148,6 +151,31 @@ bool HormigaApp::try_task_verb(const std::string& cmd) {
         nt::Day day{};
         if (tok[3] != "none" && !nt::parse_iso(tok[3], day)) return fail("not a date: " + tok[3] + " (YYYY-MM-DD or none)");
         return ran("set " + n->name + " date \"" + (tok[3] == "none" ? std::string() : nt::iso(day)) + "\"", n->name);
+    }
+    if (sub == "phase" && tok.size() == 4) {
+        static const char* const keys[] = {"new", "started", "rethinking", "done"};
+        for (int i = 0; i < 4; ++i)
+            if (tok[3] == keys[i]) {
+                const auto cmds = tk::phase_commands(*n, (tk::Phase)i, hormiga::local_stamp());
+                if (cmds.empty()) {
+                    log.push_back({">", "task", n->name + " is already " + tk::phase_label((tk::Phase)i)});
+                    return true;
+                }
+                return ran(cmds.size() == 1 ? cmds.front() : maiz::compile_commit(cmds), n->name);
+            }
+        return fail("a phase is new, started, rethinking or done");
+    }
+    if (sub == "split" && tok.size() >= 4) {
+        std::vector<std::pair<std::string, std::string>> parts;
+        std::set<std::string> taken;
+        for (std::size_t k = 3; k < tok.size(); ++k) {
+            std::string name = hormiga::naming::slug(tok[k]);
+            name = name.empty() ? mint_name(tk::kGlyph) : hormiga::naming::unique(scene, name, {}, device_tag());
+            for (int i = 2; taken.count(name); ++i) name = hormiga::naming::slug(tok[k]) + "-" + std::to_string(i);
+            taken.insert(name);
+            parts.emplace_back(name, tok[k]);
+        }
+        return ran(maiz::compile_commit(tk::split_commands(*n, parts)), n->name);
     }
     if (sub == "convert") {
         if (!tk::convertible(*n)) return fail(n->name + " is a " + n->glyph + ": only an event and a task convert");

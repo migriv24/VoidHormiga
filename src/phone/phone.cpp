@@ -118,7 +118,7 @@ Flavor flavor_from_program(const std::string& argv0) {
 
 std::vector<int> flavor_screens(Flavor f) {
     switch (f) {
-    case Flavor::Calendar: return {kCalendar, kTasks, kNotes, kMigos, kMigas, kSettings, kProfile};
+    case Flavor::Calendar: return {kCalendar, kTasks, kMigos, kMigas, kSettings, kProfile};
     case Flavor::Maps: return {kMap, kNotes, kMigos, kMigas, kSettings, kProfile};
     case Flavor::Notes: return {kNotes, kCalendar, kTasks, kMigos, kMigas, kSettings, kProfile};
     default: {
@@ -131,7 +131,7 @@ std::vector<int> flavor_screens(Flavor f) {
 
 std::vector<int> flavor_default_bar(Flavor f) {
     switch (f) {
-    case Flavor::Calendar: return {kCalendar, kTasks, kNotes, kMigos};
+    case Flavor::Calendar: return {kCalendar, kTasks, kMigos};
     case Flavor::Maps: return {kMap, kMigas, kMigos};
     case Flavor::Notes: return {kNotes, kCalendar, kMigos};
     default: return default_bar();
@@ -289,6 +289,17 @@ void HormigaApp::phone_frame() {
         if (maiz::LocationPlatform* loc = maiz::location(); loc && loc->following()) loc->stop();
     LanRuntime::tick(*this, ImGui::GetTime());
     if (lan) LanRuntime::draw_request(*this);
+
+    /* HORMIGA CALENDAR IS ITS OWN LAYOUT (2026-12-04): a top bar, a drawer and
+     * the calendar's views, not the screens around the Hormiga button. */
+    if (ph.flavor == Flavor::Calendar) {
+        PhoneUi::cal_app(*this, ph);
+        draw_vault_modal();
+        draw_busy_overlay();
+        draw_toasts();
+        ImGui::PopStyleVar(4);
+        return;
+    }
 
     // ── the navigation bar: reserve the bottom edge before anything else ─────
     {

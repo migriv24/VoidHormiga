@@ -11,6 +11,46 @@ fold into concepts and clear from here.
 
 # Open
 
+- **Q154 — what should the sibling apps' screens be drawn with?** (Opened
+  2026-12-04, the author: *"you don't have to use maiz as the mobile backend ...
+  internally in the code, it is hormiga, but the appearance could be with dart,
+  kotlin, or flutter."*) The new Calendar layout is built on Void Maiz (Dear
+  ImGui), with everything that is arithmetic pure (`domain/timeline.hpp`) so
+  another front-end would reuse it. The choices, researched 2026-12-04:
+  **(A) stay on Void Maiz** — one codebase for Windows, Linux and Android, no new
+  dependency (ground rule 5), and the complaint was the layout, which is now a
+  calendar's; but Dear ImGui says outright that it does not do accessibility,
+  so **a screen reader (TalkBack) hears nothing**, and right-to-left text is
+  not supported. Bridges through AccessKit exist (late 2026) but are young.
+  **(B) Flutter over a C interface to Hormiga's core** (`dart:ffi` calls C
+  directly, one binding for Android, iOS and desktop) — accessibility and iOS
+  come with it; it brings a framework, Gradle and a package manager (against
+  rule 5), and the full desktop Hormiga stays on Maiz, so two UIs.
+  **(C) Android's own views in Java, platform SDK only** — no AndroidX, no
+  Gradle (our APK is already built with aapt2 and d8 by hand), accessible and
+  native, no new dependency; Android only, so iOS would need its own.
+  **(D) Slint** — a C++ declarative toolkit that reaches Android from C++ since
+  2026 and has a royalty-free licence for apps; needs a Rust toolchain to build,
+  and its Android screen-reader support is unclear. **All of B, C and D first
+  need the same thing: a C interface over Hormiga's model** (open a `.miga`,
+  query, dispatch a command, run sync), which today is tangled with Maiz's
+  scene. **Lean: stay on Maiz for now; build that C interface next, because it
+  costs nothing to keep and makes any of B–D a pilot on the Calendar alone;
+  decide after the author has used the new Calendar on the phone.** If
+  screen-reader support is required for the organizations Hormiga serves, the
+  lean moves to (C) for Android first.
+
+- **Q155 — how should a task show what a rethink changed?** (Opened
+  2026-12-04.) The author on reevaluation: *"when something changes itself, and
+  we need to keep track of the deltas ... perfect for Void Allomone honestly, or
+  void palabra."* Every edit is already a logged command, and Void Palabra holds
+  the whole partial order, so the deltas exist; nothing reads them back per
+  rune. **Lean: a *History* section on a task's page (phase moves, splits, a
+  renamed title, a moved day, who and when), read from the journal through a
+  Void Core / Palabra query for one rune's history; Allomone later for rules
+  over it ("rethinking for two weeks: split it?").** Needs to know whether that
+  per-rune history query exists upstream, or is an upstream message.
+
 - **Q142 — credentials inside the `.miga`: what unseals them?** (Opened
   2026-11-18 by a field report, relayed by the author.) The author: *"keys
   should be in the miga file though? that's the point? ... the whole point is i
@@ -2510,7 +2550,8 @@ settled it named. They are not a place to think out loud forever.
   document provider (one file, served by one app to the others) would answer
   without giving up a single writer.
 - **Q145 — a calendar layer. Answered: up to us; a `calview` rune**, as leaned:
-  it syncs, is undoable, and sharing a layer is sharing a rune. Not built yet.
+  it syncs, is undoable, and sharing a layer is sharing a rune. Built
+  2026-12-04 in Hormiga Calendar's drawer (a colour, switched off per device).
 - **Q146 — permissions. Answered: ask for what the apps use, notifications
   above all.** *"almost all these apps should ask for basically all permissions
   ... right now we don't need camera, and kinda don't need microphone? but like,

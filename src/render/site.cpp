@@ -1384,7 +1384,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 };
                 const std::string fd = field_value(*ev, "date").empty()
                                            ? field_value(*ev, "days")
-                                           : human_date(field_value(*ev, "date"), lang);
+                                           : human_date_span(field_value(*ev, "date"), field_value(*ev, "end_date"), lang);
                 frow("calendar", fd);
                 const std::string fst = field_value(*ev, "start_time");
                 if (!fst.empty()) {
@@ -1478,7 +1478,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
                     };
                     const std::string xd = field_value(*ev, "date").empty()
                                                ? field_value(*ev, "days")
-                                               : human_date(field_value(*ev, "date"), lang);
+                                               : human_date_span(field_value(*ev, "date"), field_value(*ev, "end_date"), lang);
                     xrow("calendar", xd);
                     const std::string xst = field_value(*ev, "start_time");
                     if (!xst.empty()) {

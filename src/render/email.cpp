@@ -821,7 +821,7 @@ std::string HormigaApp::render_preview(std::string_view lang) {
             if (ev && !allo_web_hidden(ev->name)) {
                 html << et.card_open(et.card, acc, "14px 0", "12px 14px")
                      << et.feature_b_open() << html_escape(title_of(*ev)) << "</b>";
-                std::string line = human_date(field_value(*ev, "date"), lang);
+                std::string line = human_date_span(field_value(*ev, "date"), field_value(*ev, "end_date"), lang);
                 if (line.empty()) line = field_value(*ev, "days");
                 const std::string st = field_value(*ev, "start_time");
                 if (!st.empty()) {

@@ -218,6 +218,7 @@ std::string HormigaApp::export_calendar_ics() {
             if (ie.start_time.empty() && e.incident)
                 ie.start_time = hormiga::temper::field_value(n, "time");
             ie.end_time = hormiga::temper::field_value(n, "end_time");
+            ie.end_date = hormiga::temper::field_value(n, "end_date");
             ie.cancelled = std::find(n.tags.begin(), n.tags.end(),
                                      "status:cancelled") != n.tags.end();
             out.push_back(ie);

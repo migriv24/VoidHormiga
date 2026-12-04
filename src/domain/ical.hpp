@@ -70,6 +70,7 @@ struct Event {
     std::string geo;         // "lat,lon" as stored; emitted as GEO:lat;lon
     std::vector<std::string> categories; // see public_categories()
     std::string date;        // "YYYY-MM-DD"
+    std::string end_date;    // the last day, inclusive, when it spans days; "" = one day
     std::string start_time;  // as stored, in any human form; "" = all-day
     std::string end_time;
     std::string last_modified; // UTC stamp; "" = omit
@@ -253,6 +254,13 @@ inline std::string to_vevent(const Event& e, const Options& opt,
      * FLOATING times, which mean "whatever o'clock it is where the reader is";
      * that is what shipped before and it is X2's job to finish. */
     const std::string tz = opt.tzid.empty() ? "" : ";TZID=" + opt.tzid;
+    /* A SPAN OF DAYS (C3b, 2026-12-04): its last day, inclusive in the model,
+     * ends the VEVENT (exclusive for an all-day one, as above). */
+    int ly = 0, lm = 0, ld = 0;
+    char eymd[16] = {};
+    const bool last = std::sscanf(e.end_date.c_str(), "%d-%d-%d", &ly, &lm, &ld) == 3 &&
+                      (ly * 10000 + lm * 100 + ld) > (y * 10000 + m * 100 + d);
+    if (last) std::snprintf(eymd, sizeof eymd, "%04d%02d%02d", ly, lm, ld);
     int sh = 0, sm = 0, eh = 0, em = 0;
     const bool have_s = parse_clock(e.start_time, sh, sm);
     const bool have_e = parse_clock(e.end_time, eh, em);
@@ -261,10 +269,10 @@ inline std::string to_vevent(const Event& e, const Options& opt,
         std::snprintf(t1, sizeof t1, "%02d%02d00", sh, sm);
         std::snprintf(t2, sizeof t2, "%02d%02d00", eh, em);
         o += fold("DTSTART" + tz + ":" + ymd + "T" + t1);
-        o += fold("DTEND" + tz + ":" + ymd + "T" + (have_e ? t2 : t1));
+        o += fold("DTEND" + tz + ":" + (last ? std::string(eymd) : std::string(ymd)) + "T" + (have_e ? t2 : t1));
     } else {
         o += fold("DTSTART;VALUE=DATE:" + std::string(ymd));
-        o += fold("DTEND;VALUE=DATE:" + next_day_compact(y, m, d));
+        o += fold("DTEND;VALUE=DATE:" + (last ? next_day_compact(ly, lm, ld) : next_day_compact(y, m, d)));
     }
 
     if (!e.rrule.empty()) o += fold("RRULE:" + e.rrule);

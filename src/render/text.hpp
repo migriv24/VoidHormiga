@@ -787,6 +787,14 @@ inline std::string human_date(const std::string& iso, std::string_view lang) {
     return out;
 }
 
+/* A SPAN OF DAYS, as a reader says it (C3b, 2026-12-04): "Fri, Dec 4 – Sun,
+ * Dec 6" when an event has a last day after its first; the one day otherwise. */
+inline std::string human_date_span(const std::string& iso, const std::string& last, std::string_view lang) {
+    const std::string first = human_date(iso, lang);
+    if (last.empty() || last <= iso) return first;
+    return first + " \xe2\x80\x93 " + human_date(last, lang);
+}
+
 /* An "add to Google Calendar" URL, built HOST-SIDE (2026-08-20).
  *
  * `site_js()`'s `glink()` did `e.s.replace(':','')` on the start time, which is

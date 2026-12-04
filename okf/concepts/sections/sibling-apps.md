@@ -31,13 +31,22 @@ construction, not by a sync between apps.
 | app | home | screens it offers | default bar |
 |---|---|---|---|
 | **Hormiga** (full) | Data | all ten | Data · Map · Calendar · Migos |
-| **Hormiga Calendar** | Calendar | Calendar, Tasks, Notes, Migos, Migas, Settings, Profile | Calendar · Tasks · Notes · Migos |
+| **Hormiga Calendar** | Month | its own layout since 2026-12-04: a top bar and a drawer ([calendar-app](/concepts/sections/calendar-app.md)); Tasks, Sharing, Databases, Settings, Profile | none: the drawer |
 | **Hormiga Maps** | Map | Map, Notes, Migos, Migas, Settings, Profile | Map · Migas · Migos |
 | **Hormiga Notes** | Notes | Notes, Calendar, Tasks, Migos, Migas, Settings, Profile | Notes · Calendar · Migos |
 
 Every flavour keeps **Migos** (sharing, LAN, members) and **Migas** (the
-databases), so each app joins, shares and opens a `.miga` on its own. Calendar
-and Notes keep each other: a day and its notes are one tap apart.
+databases), so each app joins, shares and opens a `.miga` on its own. Notes
+keeps the Calendar for its daily notes; **Hormiga Calendar has no notes**
+(the author, 2026-12-04: "why does it have a notes tab? when we have a
+separate notes app?").
+
+**A flavour may have its own layout (2026-12-04).** Restricting the screens was
+not enough for the Calendar: *"this is fundamentally a different layout than
+hormiga and requires a different UX."* So the Calendar flavour hands the whole
+frame to its own shell ([calendar-app](/concepts/sections/calendar-app.md));
+underneath it is still the same core, dispatcher and sync. Maps and Notes keep
+the phone Hormiga's chrome until the author's feedback on them.
 
 `src/phone/flavor.hpp` is the whole mechanism: `Flavor`, its keys
 (`full|calendar|maps|notes`), its names, its screens, its bar and its home. The
@@ -105,11 +114,12 @@ desktop's Notes tab, the phone's Notes screen and the `note` verb alike.
 
 **Calendar** doubles as a tasks app ([tasks](/concepts/sections/tasks.md),
 2026-12-03): any entry can be a task, a task need not be on a day, and a
-private task becomes the organization's event and back. It shows a day's notes
-beside it and starts the day's note in one tap; still to come are calendar layers (a `calview` is already a stored query
-with a name and rules, the natural layer; [Q145](/developer_questions.md)),
-month and agenda views on the phone, reminders and notifications
-([Q146](/developer_questions.md)), and sharing one layer with another device.
+private task becomes the organization's event and back. Since 2026-12-04 it
+has **its own layout** ([calendar-app](/concepts/sections/calendar-app.md)):
+Month on opening, Schedule / Day / 3 days / Week / Year in a drawer, **layers**
+(Q145, built), spans of days, task phases. Still to come: reminders and
+notifications ([Q146](/developer_questions.md)), and sharing one layer with
+another device; its UI toolkit is [Q154](/developer_questions.md).
 
 **Maps** is today the phone's map under its own name. Its work is drawing and
 annotation — measured shapes, the layer list as the centre of the screen,

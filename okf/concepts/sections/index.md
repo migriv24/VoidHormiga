@@ -48,6 +48,11 @@ rather than a rewrite ([application boundaries](/concepts/foundation/application
   three faces (one core, one dispatcher, one `.miga`), a flavour choosing the
   home screen, the screens and the bar. The desktop's are the full binary under
   three names; Android's are an APK each.
+- [Hormiga Calendar's own layout](/concepts/sections/calendar-app.md) — **built
+  2026-12-04.** A calendar's layout, not Hormiga's: a top bar (≡, the month, a
+  search that finds a month, today, Tasks), a drawer of views (Schedule, Day,
+  3 days, Week, Month, Year) and layers, Month on opening. Events as periods at
+  any scale (`end_date`, C3b); a linear year view across years.
 - [Tasks](/concepts/sections/tasks.md) — **built 2026-12-03.** The Calendar
   doubles as a tasks app: on the calendar, a task and done are three switches on
   any entry; who may see it is the kind (`event`, or a private `task`).
