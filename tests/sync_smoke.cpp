@@ -28,6 +28,20 @@
 #include "sync/merge.hpp"
 #include "sync/peer.hpp"
 
+#include <sodium.h>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+using hz_test_socket = SOCKET;
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+using hz_test_socket = int;
+#endif
+
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -358,6 +372,79 @@ static void test_loopback_session() {
     ok(!dead.send("x", &err), "a session that never opened refuses to send");
 }
 
+/* ── 8b. a hostile peer's oversized frame (2026-12-03) ──────────────────────
+ * `send` never seals more than one chunk per frame, but the wire admits frames
+ * up to 1 MiB, and `receive` used to pull any authenticated frame into a
+ * one-chunk buffer: a heap overflow any peer that finished the handshake could
+ * cause, and the handshake proves nothing about who that is. This client
+ * speaks the real protocol by hand so it can send what `Session` never would.
+ * Without the guard the receive SUCCEEDS (and has already written past the
+ * buffer); with it, the receive refuses. */
+static void test_oversized_frame_refused() {
+    std::printf("an oversized frame from a hostile peer\n");
+    const std::uint16_t port = 47798;
+    KeyPair server = generate_keypair(), evil = generate_keypair();
+    std::string s_pk, s_sas, s_err, s_got;
+    bool s_ok = false, s_recv = true;
+    std::thread listener([&] {
+        Session in;
+        s_ok = in.accept_one(port, server, s_pk, s_sas, 5000, &s_err);
+        if (s_ok) s_recv = in.receive(s_got, &s_err);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));  // the listener also starts winsock
+
+    hz_test_socket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    bool sent = ::connect(s, (sockaddr*)&a, sizeof a) == 0;
+    auto put = [&](const void* p, std::size_t n) {
+        sent = sent && ::send(s, (const char*)p, (int)n, 0) == (int)n;
+    };
+    auto get = [&](void* p, std::size_t n) {
+        std::size_t got = 0;
+        while (sent && got < n) {
+            const int r = ::recv(s, (char*)p + got, (int)(n - got), 0);
+            if (r <= 0) sent = false;
+            else got += (std::size_t)r;
+        }
+    };
+    // the greeting: magic, protocol 1, public key; then the peer's
+    std::string hello = std::string("HRMG") + char(1) + evil.public_key;
+    put(hello.data(), hello.size());
+    unsigned char theirs[5 + crypto_kx_PUBLICKEYBYTES];
+    get(theirs, sizeof theirs);
+    unsigned char rxk[crypto_kx_SESSIONKEYBYTES], txk[crypto_kx_SESSIONKEYBYTES];
+    sent = sent && crypto_kx_client_session_keys(rxk, txk, (const unsigned char*)evil.public_key.data(),
+                                                 (const unsigned char*)evil.secret_key.data(),
+                                                 theirs + 5) == 0;
+    crypto_secretstream_xchacha20poly1305_state tx;
+    unsigned char hdr[crypto_secretstream_xchacha20poly1305_HEADERBYTES];
+    crypto_secretstream_xchacha20poly1305_init_push(&tx, hdr, txk);
+    put(hdr, sizeof hdr);
+    get(hdr, sizeof hdr);  // theirs; not needed to send
+    // ONE frame carrying 200 KB: valid, authenticated, and far over a chunk
+    const std::string big(200 * 1024, 'x');
+    std::vector<unsigned char> ct(big.size() + crypto_secretstream_xchacha20poly1305_ABYTES);
+    unsigned long long clen = 0;
+    crypto_secretstream_xchacha20poly1305_push(&tx, ct.data(), &clen, (const unsigned char*)big.data(),
+                                               big.size(), nullptr, 0,
+                                               crypto_secretstream_xchacha20poly1305_TAG_FINAL);
+    const unsigned char len[4] = {(unsigned char)(clen >> 24), (unsigned char)(clen >> 16),
+                                  (unsigned char)(clen >> 8), (unsigned char)clen};
+    put(len, 4);
+    put(ct.data(), (std::size_t)clen);
+    listener.join();
+#ifdef _WIN32
+    closesocket(s);
+#else
+    close(s);
+#endif
+    ok(sent && s_ok, sent && s_ok ? "a hand-rolled peer completes the handshake" : s_err.c_str());
+    ok(!s_recv && s_got.empty(), "a frame larger than one chunk is refused, not decrypted into the buffer");
+}
+
 /* ── 9. two live beacons, every path at once (2026-10-14) ────────────────
  * The beacon now sends each announcement by several paths (the group per
  * interface, broadcasts, unicast to gateways and members), so a receiver gets
@@ -415,6 +502,7 @@ int main() {
     test_seal();
     test_beacon_payload();
     test_loopback_session();
+    test_oversized_frame_refused();
     test_live_beacons();
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

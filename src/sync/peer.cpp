@@ -869,6 +869,16 @@ bool Session::receive(std::string& payload, std::string* error, std::size_t max_
                                                       : "the connection dropped mid-receive";
             return false;
         }
+        /* A FRAME NEVER HOLDS MORE THAN ONE CHUNK (2026-12-03). `send` seals at
+         * most kChunk bytes per frame, but `recv_frame` admits up to kMaxFrame,
+         * and `pull` writes frame.size() - ABYTES bytes into `pt` once the frame
+         * authenticates. Any peer that finished the handshake -- which proves
+         * nothing about who it is, so a stranger asking to join qualifies --
+         * could write ~1 MiB past this buffer. Found by an adversary review. */
+        if (frame.size() > pt.size()) {
+            if (error) *error = "the peer sent a frame larger than one chunk";
+            return false;
+        }
         unsigned long long mlen = 0;
         unsigned char tag = 0;
         if (crypto_secretstream_xchacha20poly1305_pull(
