@@ -8326,3 +8326,32 @@ read was filed as a plain span but then dropped on every day after its first
 (the lookup now asks the index's own list of recurring entries); and a day's
 entries were ordered by comparing the time *text*, so "10:00 AM" came before
 "9:00 AM" — older than this work, now by the clock (`parse_minutes`).
+
+## 0.5.1 shipped (2026-12-04)
+
+- **Commit `07660b5` (the work and the version), tag `v0.5.1`.** The author, on
+  the redesigned Calendar: *"push this as new release"*. Committed by hash from
+  a shared working tree: a concurrent session's uncommitted OKF (the internet
+  and trust entries, Q148–Q153, `okf/index.md`, `foundation/network-posture.md`)
+  and `.github/` (issue #4's Ubuntu 22.04 pin; this machine's token cannot push
+  it) stay out. Every sibling was in step with GitHub; nothing needed pushing.
+- **Staging took only committed text** again: the staged `okf/`,
+  `AGENT-GUIDE.md`, `vendor/fonts/` and `demo-assets/` came from `git archive`
+  of `07660b5`. The generated `.nsi` equals 0.5.0's but for the three Start-menu
+  shortcuts, added by hand as before (Mago does not write them yet).
+- **Windows installer:** `61cc766c…`, 18,547,211 bytes; the staged binary is
+  byte-identical to the build that passed the suite (72 of 72 of Hormiga's own;
+  Void Maiz's `reduce_conformance` fails on Void Core's newer cases, not ours).
+- **APKs:** four, version code 501, the Hormiga key (`37d0ee24…`), ids and
+  labels checked from each APK: Hormiga `6613d994…`, Calendar `ed753b1b…`, Maps
+  `d366fec4…`, Notes `e6acffc7…`.
+- **Runners:** linux-x64 built (`227250cc…`; it carries the three sibling
+  copies). macos-arm64 failed at once on the retired `macos-14` image (a
+  workflow edit, waiting on a token with workflow scope). macos-x64 built and attached its archive (38086325 bytes); nobody has run it, so the feed lists no macOS entry.
+- **Feed:** the Linux archive downloaded first and matched the runner's digest;
+  `mago feed --artifacts … --base-url …/releases/latest/download`. Both
+  artifacts match. Live: `releases/latest/download/void-updates.json` says
+  `latest 0.5.1`.
+
+**Not done:** the redesigned Calendar on a phone; Maps and Notes await the
+author's feedback; issue #4's Linux pin; an Apple Silicon build.
