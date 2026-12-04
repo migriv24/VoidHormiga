@@ -237,7 +237,11 @@ void backends_up(Shell& s) {
             };
         }
         app.on_load_texture = gl_load_texture;
-        app.enable_phone(true, maiz::android_text_input(s.aapp->activity), density);
+        /* Which app this APK is: the full Hormiga, or one of its dedicated
+         * siblings (Calendar, Maps, Notes). The flavour library carries the
+         * HORMIGA_APP_FLAVOR compile definition; a full build stays Full. */
+        app.phone_flavor = hormiga::phone::default_flavor();
+        app.enable_phone(true, maiz::android_text_input(s.aapp->activity), density, app.phone_flavor);
         const bool first_run = !std::filesystem::exists(app.base_dir / app.state_name); // before init makes it
         app.init();
         // a phone reopens the database it had; a new install starts EMPTY, not the demo

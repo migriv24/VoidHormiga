@@ -7955,3 +7955,258 @@ working files moved). Released with Void Maiz (`ListSelect`) and Void Rancho
   serve the files above.
 
 **Not done:** 0.4.0 on a phone; the start with no database run by a person.
+
+
+# The website comes first (2026-11-18)
+
+The author, after reading two field messages from a client's database: *"lets
+work on the website generator a bit"*, followed by eleven asks. The directory's
+buttons, links and missing photos; a gallery *"not a simple grid display, but
+something bigger"*; what a regional family hub's calendar does well (*"the
+events have a 'fee' thing"*, *"the top bar can follow you down"*, *"another one
+sort of forms and follows the user"*); templates in the direction of a design
+agency's site and an athlete's personal site; cat sites that test every
+feature; and *"websites … are actually now a bit more important than
+newsletters. we need a lot of documentation on them"*. That documentation is
+the new [website folder](/concepts/website/index.md). This entry records what
+was decided and found.
+
+**The split `site.cpp` had been waiting for.** Its budget had recorded "NEXT
+SPLIT: per-glyph emit away from the page shell" since August, and it sat at
+its ceiling. The directory and event grid moved to `render/web_directory.cpp`
+and `render/web_events.cpp`, and every new block is written against one
+context, `hormiga::web::Ctx` (`render/web_blocks.hpp`): the page's answers as
+values and functions. 2340 → 2102 lines, with the budget lowered.
+
+**Built:** the header condenses on scroll, a phone menu, back-to-top, and the
+page's own sticky section bar with scroll-spy ([chrome](/concepts/website/chrome.md));
+the directory's fixes ([blocks](/concepts/website/blocks.md)); `cost`, `ages`
+and `register` on events, the Free badge, facet chips, the Free-only switch and
+Show more ([events](/concepts/website/events.md)); the `gallery` block
+([gallery](/concepts/website/gallery.md)); `marquee`, `faq` and `feature`; the
+Studio and Hub presets and a theme per document, `<doc>:theme.*`
+([themes](/concepts/website/themes.md)); the Community Hub, Studio and Spotlight
+templates, and the cat colony's three sites ([templates](/concepts/website/templates.md)).
+
+**Found while building it, and fixed:**
+
+- **The directory's carousel arrows were never wired.** `app.js` looked for
+  `.gallery.carousel`. A directory carousel is `.cards.directory.carousel`.
+- **The directory's card wall was itself drawn as a card**: its display mode
+  name became a class, and `card` is the class that draws one.
+- **Every JPEG on every Hormiga website kept its GPS position.** Staging was a
+  byte copy. Now `render/exif.hpp` zeroes the GPS directory (and blanks an XMP
+  position) in the staged copy, in place, at the same size.
+- **Every GIF in an image grid stood still**: its "thumbnail" was a JPEG of its
+  first frame. Animations are no longer thumbnailed.
+- **Fluid type had never applied.** Fourteen `clamp(a,b+c,d)` declarations
+  without spaces around `+`, which is invalid, so the browser dropped them.
+  ([discussion](/discussion/2026-11-18-the-size-nobody-saw.md))
+- **Cards stayed white on a dark ground** with the dark-mode switch off.
+  `--card` and `--line` now follow `theme.bg`.
+- **A past event kept its Register button.** It no longer shows one.
+- **"Starts with free" is not free**: "Free parking, $10 entry" would have been
+  badged FREE. Only whole phrases count.
+- **`lint_glyph_fields.py` had not read a block glyph since 2026-08-20**, when
+  blocks moved to `glyphs_blocks.hpp`. Turned on, it found fourteen
+  newsletter gaps. Three were rendered (`divider bar`, `link_style text`, an
+  event flier's named `flier`); the web-only ones are exempted with reasons;
+  and one is recorded as **not built**: `map_embed` in email prints its
+  caption, not the static PNG an older page describes.
+- **`catgen` never registered the block glyphs**, so its snapshot never held
+  the sample newsletter.
+
+**From the field messages** (a client's database, relayed by the author;
+written here as facts about Hormiga):
+
+- *A directory card never shows the person's organization*: built, under the
+  organization's own consent ([privacy](/concepts/website/privacy.md)), because
+  a membership can say more about a person than their phone number.
+- *Some buttons do not click on 0.4.0*: the website directory's carousel arrows
+  were one (fixed). The other half, a single click on an app tab sometimes
+  being lost in the window harness when no hover came first, **was not
+  investigated in this session**.
+- *The Publish tab could ship the sample newsletter as the website*: its WHAT
+  defaulted to the open document, which every open sets to the sample. It now
+  defaults to a document with pages. **Not done** from the same report: the
+  Publish tab and `deploy-site`/`check-host`/`rollback-site` still read hosts
+  only from the old Antfarm format; a database's older vault beside the `.miga`
+  is not merged into the keepsake vault; `key_state` looks for the vault at the
+  old path; a `.miga` does not carry `fonts/`; the headless CLI does not unlock
+  the vault for old-format effects.
+- *Keys belong in the `.miga`*: a reversal of 0.4.0's keepsake rule, which the
+  author asked for. It needs the author to choose the seal, so it is
+  [Q142](/developer_questions.md) with a lean, not built.
+
+**Left untracked:** `demo-assets/gifs/`, whose licenses are unknown
+([Q143](/developer_questions.md)). The cat sites skip a missing file and say so.
+
+**Checked:** `hormiga_web_smoke` (new: short links, initials, "is it free",
+EXIF read, GPS strip) and seventeen new headless smoke checks pass. The golden
+render was recaptured on purpose (the two pages in each language, the stylesheet,
+the script). Every lint passes. The three cat sites were rendered and
+screenshotted in headless Chrome at 1280 wide, and those screenshots found the
+type, card and layout bugs above. `reduce_conformance`, a sibling's
+interaction-combinator conformance test, fails on a spec rule its engine does
+not know yet. It is unrelated to this work. Not yet: the GUI itself (the
+Builder's palette with the four new blocks, the Templates window with the three
+website templates, the Style tab's own-theme notice), and any page at phone
+width.
+
+
+# Hormiga splits into Calendar, Maps and Notes; Notes becomes a workspace (2026-11-30)
+
+The author: split Hormiga *"into separate mobile applications while keeping a
+full-featured desktop Hormiga intact"*: a Calendar, a Maps app for annotation
+(*"not ... competing with Waze"*) and a Notes app *"similar to Obsidian"*, all
+on *"the same miga file"*, all with *"an antfarm at their core"*. A first
+session wrote the plan (`plans/app-split-calendar-maps-notes.md`) and the
+flavour scaffolding and left it unlogged; this session reviewed it, fixed it,
+and built the Notes workspace on it. The durable record is two new concepts,
+[sibling apps](/concepts/sections/sibling-apps.md) and
+[notes](/concepts/sections/notes.md).
+
+**The shape: one application, several faces.** `phone/flavor.hpp` picks the
+home screen, the screens on offer and the default bar; nothing else differs,
+so an edit in Hormiga Calendar is an ordinary dispatcher command everywhere.
+Every flavour keeps Migos and Migas, so each app joins and shares on its own.
+
+**Fixed in the first session's work:**
+
+- **The desktop compiled the whole application four times.** The three
+  sibling targets were `add_executable(${HORMIGA_APP_SOURCES} ...)` with one
+  define, read by one function. They are now the full binary copied under three
+  names (`hormiga_sibling_apps`), the flavour read from the program's name;
+  `--app` still overrides. Android keeps the define (one APK at a time).
+- **Arranging one app's bar rearranged every app's.** All flavours saved to
+  the one `phone_nav` setting. Each sibling now has its own (`app_nav`).
+
+**Built (Notes):** `domain/notes.hpp` (pure) and `app/notes_app.cpp`:
+`[[links]]` resolved by name, slug or title and kept as real `mentions` edges,
+in the same batch as the text and **by difference** with it, so a renamed
+target's edge is never swept away; daily notes (`date` on the `note` glyph, a
+`daily` tag, a template); templates (`template` tag, `{{date}}` and friends);
+to-dos as `- [ ]` lines. The phone's Notes screen (now `phone/phone_notes.cpp`)
+has Today's note, All / Daily / Tasks / Templates, a formatted view that ticks
+boxes, `[[` completion and "Link to…", Links (with "Create note" for a link to
+nothing) and "Linked here". The desktop's Notes tab (now `ui/notes_tab.cpp`,
+out of `ui/data.cpp`) has Today's note, the same text-and-edges commit, and
+"Linked here". The phone Calendar shows a day's notes beside it, a second dot
+for a day with notes, and "Write the day's note". A `note` verb
+(`daily|new|text|links`) gives agents the same batches.
+
+**Found while building it, and fixed before it shipped:**
+
+- **A shared database's names are not their titles' slugs.** Every minted name
+  carries the device's tag (`venue-walk-244d`), so `[[Venue walk]]` resolved to
+  nothing in the harness. Links now resolve through a title index rebuilt per
+  change, and the day finds its daily note by its date, not its name — which
+  also means two offline phones starting the same day's note mint two names,
+  not one colliding name.
+- **A dated note would have been published.** The website's calendar block
+  places any dated rune its query matches. `kinds::withheld()` now withholds
+  every note, and notes are kept out of the calendar's entries (what `.ics`
+  export reads) and shown beside the day instead.
+- **`note text` with non-UTF-8 input fell through as "unknown verb".** It now
+  says the line could not be read. (The input was a Windows environment
+  variable in the ANSI code page: a test-harness artifact, not a user path.)
+
+**Decisions opened:** [Q144](/developer_questions.md) (one file or a replica
+per app on a phone; lean: a replica each), Q145 (a calendar layer is a
+`calview` rune; lean), Q146 (reminders: lead on the event, notifying a device
+setting, never before asked), Q147 (the application ids before the first
+ships).
+
+**Not done:** calendar layers, month/agenda views on the phone, reminders,
+anything in the Maps app beyond its name and screens, rewriting `[[old]]` on a
+rename, the formatted view on the desktop, any flavour APK built or installed,
+and the Hormiga Server relay. `ui/widgets.cpp` is over its length budget from
+an earlier session's uncommitted work, so `hormiga_file_length` fails until
+that is split or its budget raised; that work is not this session's to decide.
+
+**Checked:** `hormiga_notes_smoke` (new: links, resolution by title in a
+shared database, the by-difference rule with a renamed target, tasks,
+templates, days). The full suite: 69 of 71 pass; the two that fail are
+`hormiga_file_length` (`ui/widgets.cpp`, above) and `reduce_conformance`, a
+sibling's, as on 2026-11-18. `lint_public`, `check_layering` and
+`lint_glyph_fields` pass. In the phone harness (412x915), Hormiga Notes made
+today's note from the template, ticked its boxes in the formatted view,
+resolved `[[Venue walk]]` to its device-tagged rune, and offered "Create note"
+for a link to nothing; Hormiga Calendar, opened on the same working copy
+afterwards, showed the day's event as an entry and its two notes beside it.
+The `mentions` edges are in the saved state, in the data mantle. Not yet: the
+desktop Notes tab looked at by a person, and any phone.
+
+
+# The Calendar doubles as a tasks app; icons, palettes and permissions for the sibling apps (2026-12-03)
+
+The author, after the split: *"make sure these are available somewhere on github
+to download"*, *"i would like for the calander app to also double as a 'tasks'
+app ... some events aren't tasks. some tasks aren't events, this should be
+flexible and to the user's discretion"*, the answers to Q144–Q147, icons as
+*"basic shapes and colors"*, and *"a set color scheme and basic pallete ...
+configured in the app's miga file"*.
+
+**Tasks are facets, not a kind** ([tasks](/concepts/sections/tasks.md)). On
+the calendar (a `date`), a task (the tag `task`) and done (`status:done`) are
+three independent switches on any entry; who may see it is the kind — `event`,
+or the new private `task` kind, withheld by `kinds::withheld`, off the public
+map and map pictures, and skipped by the `.ics` export. Void Core has no
+retype, so "Make it a public event" / "Make it a private task" rebuild the rune
+under the same name in one batch, mapping fields and writing the ones the other
+kind lacks into its prose. A recurring private task moves to its next
+occurrence when ticked; a recurring event is only marked. Built:
+`domain/tasks.hpp`, `app/tasks_app.cpp` (the list, the batches, the `task`
+verb), `phone/phone_tasks.cpp` (the Tasks screen, the box on the calendar's
+day, the switches on every event's and task's detail), a **Task** box on the
+calendar's one-line add. The Calendar's bar is now Calendar · Tasks · Notes ·
+Migos.
+
+**Icons are geometry** (`render/app_icon.hpp`): the ant on amber, a blue
+square, a green circle, a purple triangle, antialiased by signed distance. The
+desktop window takes its icon from it at run time; `tools/app_icons.cpp` writes
+Android's mipmaps into `android/res/<flavour>/` (committed), which
+`build_apk.ps1` now compiles into each APK with `android:icon`.
+
+**A palette per sibling app, in the `.miga`**: `app.<flavour>.accent` and
+`app.<flavour>.mode` in the database's config, the shape's colour by default,
+applied where the style is rebuilt (`apply_theme`) and again when a flavour is
+enabled. Nothing more is customizable there, as asked.
+
+**Decided:** Q144 (a replica per app: the resilient one), Q145 (a `calview` is
+a layer; not built), Q146 (declare notifications, exact alarms, boot and
+vibration; asking waits on Void Maiz), Q147 (the ids stay; Fossify's
+`org.fossify.<app>` is the precedent). Researched for Q146/Q147: Android 13
+made notifications a runtime permission; `USE_EXACT_ALARM` is granted at
+install and reserved by Play for alarm and calendar apps.
+
+**Upstream, not patched:** Void Maiz's `MaizActivity` can ask only for location
+and the radios. A general permission request and notifications are drafted as
+`MESSAGE_FOR_VOIDMAIZ_hormiga-ask-for-a-permission-and-notify-2026-12-03.md`,
+kept local because Void Maiz's working tree carries another client's unreleased
+work, which is also why Void Maiz was not touched for this release.
+
+**Found and fixed on the way:**
+- **`task done <name>` could not find a task an agent had just made**: in a
+  shared database its name carries the device's tag. The verb resolves by name
+  or title, as `[[links]]` do.
+- **`ui/widgets.cpp` over budget** (the bulk-editing panel, an earlier
+  session's): `draw_many_selected` moved to `ui/many_selected.cpp` rather than
+  raising the budget. `app.hpp`'s budget rose by six lines for the task entry
+  points.
+- **`lint_glyph_fields` flagged `task.details` as unrendered**: a private kind
+  is never rendered; it joins `note` among the glyphs no renderer draws.
+
+**Not done:** reminders and asking for notifications (Void Maiz); the desktop
+Calendar tab's Tasks list and boxes; calendar layers; a note's `- [ ]` line
+turned into a task.
+
+**Checked:** `hormiga_tasks_smoke` (new). The full suite: 71 of 72; the one that
+fails is `reduce_conformance`, a sibling's, as before. `lint_public`,
+`check_layering`, `lint_glyph_fields` and `find_long` pass. In the phone harness
+(412x880), `voidhormiga-calendar` on a shared database: four tasks made with the
+verb (someday, today, yesterday, in three days), one ticked by its title; the
+calendar's day showed boxes, the Tasks screen showed Overdue (red), Upcoming,
+Someday and "Show done 1"; a task's detail showed the switches, and "Make it a
+public event" rebuilt it as an event under the same name with its title, date
+and task box carried. The palette took the Calendar's blue.

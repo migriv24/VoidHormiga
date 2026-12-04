@@ -280,7 +280,8 @@ void LanRuntime::draw_share(HormigaApp& app) {
             status = rt.host_status;
         }
         if (!rt.sharing) {
-            ImGui::BeginDisabled(rt.me.username.empty());
+            const bool partial = app.wstore.partial();
+            ImGui::BeginDisabled(rt.me.username.empty() || partial);
             if (ImGui::Button(ICON_FA_SHARE_NODES "  Share over local network", ImVec2(-1, 34))) {
                 std::string err;
                 app.run_busy("Preparing the database to share", [&app] {
@@ -290,6 +291,10 @@ void LanRuntime::draw_share(HormigaApp& app) {
                 (void)err;
             }
             ImGui::EndDisabled();
+            if (partial)
+                ImGui::TextWrapped("This database is larger than this computer holds at once, so sharing would "
+                                   "send only the loaded part. It is refused until sharing can send the whole "
+                                   "database (issue #6).");
             if (ImGui::SmallButton("Show what would be sent")) rt.plan = build_plan(app, nullptr);
         } else {
             ImGui::TextColored(ImVec4(0.4f, 0.85f, 0.5f, 1), ICON_FA_WIFI "  %s", status.c_str());

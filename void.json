@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -260,38 +260,38 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.4.0",
-    "previous": "0.3.0",
+    "version": "0.5.0",
+    "previous": "0.4.0",
     "change": "compatible",
-    "date": "2026-11-18",
-    "summary": "the .miga is the file you work in, and every list selects the same way",
+    "date": "2026-12-03",
+    "summary": "Hormiga Calendar, Maps and Notes; the Calendar doubles as a tasks app; Notes becomes a workspace; the website comes first",
     "adds": [
-      "Hormiga works directly on the .miga you open. Its working files are kept out of sight in your user folder and rebuilt from the .miga if they are ever lost, so nothing appears beside the .miga and the window title names it",
-      "Ctrl+S and File > Save save the .miga itself, and closing the window saves it when it has changes. Unsaved changes from a session that ended unexpectedly are still there when you reopen that file",
-      "Every list selects the same way: click, Ctrl+click to add or remove one, Shift+click for a run, Ctrl+A for all, Escape or a click on empty space to clear, a drag across rows to select them, and Delete to delete what is selected (one undo brings it back). This includes the map's Overview, the Data list and cards, Notes, the calendar, the Antfarm and lists on tabs a database adds",
-      "Several selected show one panel everywhere: how many, which, tag them all, delete them all",
-      "On the map, Ctrl+click adds or removes like Shift+click, and dragging with the middle mouse button pans the map and the connections view",
-      "A button on a database's own tab that acts on the selected item now acts on each selected item, as one undo",
-      "The Allomone tab lists values decided by a tie (two equally sharp rules disagreeing) and lets you keep one by decision",
-      "Settings can no longer be hidden by a database, so there is always a way back to every other tab",
-      "Faster: checks of a path's reach no longer take seconds, and the Notes and Allomone tabs no longer redo work every frame",
-      "A .miga written without its data or its default document opens cleanly instead of showing errors in every tab",
-      "On a touch screen, a tap on a row of the Data list selects it"
+      "Three dedicated apps over the same Hormiga and the same .miga: Hormiga Calendar (a blue square), Hormiga Maps (a green circle) and Hormiga Notes (a purple triangle), on Android as their own APKs and on the desktop as voidhormiga-calendar, -maps and -notes. An edit in one is an ordinary edit everywhere",
+      "Tasks in the Calendar: any event can be a task with a box to tick, a task does not need a day, and a private task can become the organization's event and back. A Tasks screen lists what is overdue, today, upcoming and someday; ticking a repeating task moves it to its next day",
+      "Notes as a workspace: [[links]] between notes and anything else, kept as real connections; a note for each day beside it in the calendar; templates; to-do lines you can tick",
+      "Each sibling app has its own colour, kept in the .miga (app.calendar.accent and app.calendar.mode), and its own icon",
+      "The website: a header that condenses as you scroll, a phone menu, a sticky section bar, a gallery block, cost, ages and registration on events with a Free badge and filters, and new Studio and Hub presets",
+      "Edit many at once: tag, recolour, set a shared field or delete every selected thing in one undoable step"
     ],
     "behavior_changes": [
       {
-        "what": "SAVING MEANS THE .miga. Ctrl+S used to save only the working files; it now saves the .miga (with a backup first), and closing the window saves it too. A database not yet saved asks where to save it.",
-        "who_is_affected": "Everyone who uses Ctrl+S or closes the window with changes."
+        "what": "PHOTOS ON A WEBSITE LOSE THEIR GPS POSITION. Every JPEG a Hormiga website published kept the location the camera wrote into it; it is now removed when the site is staged.",
+        "who_is_affected": "Anyone who publishes photos taken on a phone."
       },
       {
-        "what": "THE WORKING FILES MOVED out of the folder Hormiga was started in (demo-org.json, demo-org.db, org.miga, assets) into your user folder. On the first start, an old working copy there is kept as a .miga among the backups, and the saved credentials are carried over. Backups and the window layout now live in your user folder too; exports go to an exports folder beside the .miga.",
-        "who_is_affected": "Anyone who looked for those files beside where Hormiga was started, or kept credentials there."
+        "what": "NOTES AND PRIVATE TASKS NEVER LEAVE. A note can now carry a day, and a task is a person's own: both are withheld from the website, the newsletter, map pictures and the calendar export.",
+        "who_is_affected": "No one loses anything; a note tagged like an event can no longer reach the website's calendar."
+      },
+      {
+        "what": "ANDROID ASKS FOR MORE. Every app now declares notifications, exact alarms, start at boot and vibration, for reminders. Nothing is scheduled yet and nothing is asked until reminders arrive.",
+        "who_is_affected": "Anyone installing the Android apps sees the longer permission list."
       }
     ],
     "read_more": [
-      "okf/concepts/platform/miga-format.md",
-      "okf/concepts/platform/conventions.md",
-      "okf/concepts/platform/app-as-program.md"
+      "okf/concepts/sections/sibling-apps.md",
+      "okf/concepts/sections/tasks.md",
+      "okf/concepts/sections/notes.md",
+      "okf/concepts/website/index.md"
     ]
   },
   "update": {

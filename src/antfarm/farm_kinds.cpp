@@ -283,6 +283,12 @@ const std::vector<Question>& questions() {
         {"import-rows", "Bring rows in from a spreadsheet", "spreadsheet", "records"},
         {"send-newsletter", "Send this newsletter to the people on its list", "newsletter + recipients", "a send report"},
         {"send-to-device", "Send this to a device", "text", "a report, and anything it answers"},
+        // The grocery workflow's two asks (issue #3, 2026-11-14). Listed before a
+        // node kind answers them, the same way a question always is: it says what
+        // is missing. `lookup-product` is barcode in, product fields out;
+        // `print-label` is label data in, a print report out.
+        {"lookup-product", "Look this barcode up and give me the product", "barcode", "product fields"},
+        {"print-label", "Print this label", "label data", "a print report"},
     };
     return q;
 }

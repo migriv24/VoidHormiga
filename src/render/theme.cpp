@@ -112,13 +112,21 @@ std::string site_css(const SiteTheme& t) {
     const std::string prose_ink = meet_contrast(shade(t.ink, 0.12), t.bg, floor_ratio);
     const int gaps[] = {8, 14, 20, 28, 40};
     const int gap = gaps[std::clamp(t.grid_gap, 0, 4)];
+    /* A CARD IS A SHADE OF THE PAGE, NOT ALWAYS WHITE (2026-11-18). `--card`
+     * was `#fff` and `--line` a cream grey whatever `theme.bg` was, so a site
+     * with a dark ground and the dark-mode switch off (the Spotlight template)
+     * put its light text on white cards. A dark ground now gets cards a step
+     * lighter than itself and rules that read on it. */
+    const bool dark_ground = srgb_luminance(t.bg) < 0.25;
+    const std::string card_tok = dark_ground ? shade(t.bg, 0.07) : std::string("#fff");
+    const std::string line_tok = dark_ground ? shade(t.bg, 0.16) : std::string("#e7e3d9");
     css +=
         ":root{--accent:" + t.accent + ";--accent2:" + t.accent2 +
         ";--accent-lite:" + t.accent_lite + ";--accent-dark:" + t.accent_dark +
         ";--on-accent:" + on_accent + ";--on-accent2:" + on_accent2 +
         ";--on-accent-dark:" + on_accent_dark +
         ";--ink:" + t.ink + ";--muted:" + muted + ";--prose:" + prose_ink +
-        ";--line:#e7e3d9;--bg:" + t.bg + ";--card:#fff;"
+        ";--line:" + line_tok + ";--bg:" + t.bg + ";--card:" + card_tok + ";"
         "--gap:" + std::to_string(gap) + "px;"
         "--shadow:0 10px 40px -12px rgba(0,0,0,.18);--r:" +
         std::to_string(radii[std::clamp(t.radius, 0, 4)]) + "px;"

@@ -407,7 +407,7 @@ std::string HormigaApp::export_map_png(const std::string& view_name,
     int placed = 0;
     for (const auto& node : scene.nodes) {
         if (node.glyph == "refpoint") continue; // gizmos never export
-        if (node.glyph == "note") continue;     // a note is internal: it never leaves through a picture
+        if (node.glyph == "note" || node.glyph == "task") continue; // internal: never leaves through a picture
         if (on_hidden_layer(node)) continue;
         double la, lo;
         int sx, sy;

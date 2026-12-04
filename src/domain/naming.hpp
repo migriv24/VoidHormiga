@@ -54,7 +54,7 @@ namespace hormiga::naming {
 inline std::string title_field(const std::string& glyph) {
     if (glyph == "contact" || glyph == "organization") return "display_name";
     if (glyph == "event" || glyph == "job") return "title_en";
-    if (glyph == "note") return "title";
+    if (glyph == "note" || glyph == "task") return "title";
     if (glyph == "mapshape") return "label";
     const kinds::Kind* k = kinds::current().find(glyph);
     if (k && !k->builtin) return "title"; // a database's own kind (and legacy `product`)

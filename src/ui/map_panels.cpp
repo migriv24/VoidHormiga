@@ -25,6 +25,7 @@
  * canvas colour. */
 #include "app/app_internal.hpp"
 #include "domain/bestow.hpp"
+#include "domain/bulk.hpp" // the bulk-operation engine (plan §6, §12)
 #include "voidmaiz/mobile.hpp" // dim_wrapped
 
 #include <cfloat>
@@ -62,12 +63,13 @@ void HormigaApp::draw_map_panels() {
         if (ImGui::Button("Icon all")) ImGui::OpenPopup("##multiicon");
         ImGui::SameLine();
         if (ImGui::Button("Remove from map")) {
-            std::string fld = geo_field_for(active_channel);
-            for (const auto& nm : ed.selection) {
-                std::vector<std::string> c = {"set " + nm + " " + fld + " \"\""};
-                if (fld == "geo") c.push_back("tag " + nm + " -located");
-                pending_cmds.push_back(maiz::compile_commit(c));
-            }
+            const std::string fld = geo_field_for(active_channel);
+            hormiga::bulk::BulkOp op;
+            op.op = hormiga::bulk::Op::Unplace;
+            op.payload = fld;
+            op.targets = ed.selection;
+            const hormiga::bulk::BulkPlan plan = hormiga::bulk::compile(op, scene);
+            if (!plan.commands.empty()) pending_cmds.push_back(maiz::compile_commit(plan.commands));
             ed.selection.clear();
         }
         if (ImGui::BeginPopup("##multicolor")) {
@@ -76,30 +78,28 @@ void HormigaApp::draw_map_panels() {
                                       ImGui::ColorConvertU32ToFloat4(c.col));
                 bool pick = ImGui::MenuItem(c.tag);
                 ImGui::PopStyleColor();
-                if (pick)
-                    for (const auto& nm : ed.selection) {
-                        const maiz::SceneNode* n = scene.find(nm);
-                        std::string cur = n ? tag_value(*n, "color") : "";
-                        std::string cmd = "tag " + nm;
-                        if (!cur.empty()) cmd += " -color:" + cur;
-                        cmd += " +color:" + std::string(c.tag);
-                        pending_cmds.push_back(cmd);
-                    }
+                if (pick) {
+                    hormiga::bulk::BulkOp op;
+                    op.op = hormiga::bulk::Op::TagSwap;
+                    op.payload = std::string("color:") + c.tag;
+                    op.targets = ed.selection;
+                    const hormiga::bulk::BulkPlan plan = hormiga::bulk::compile(op, scene);
+                    if (!plan.commands.empty()) pending_cmds.push_back(maiz::compile_commit(plan.commands));
+                }
             }
             ImGui::EndPopup();
         }
         if (ImGui::BeginPopup("##multiicon")) {
             for (const auto& ic : kMarkerIcons) {
                 std::string lbl = std::string(ic.glyph) + "  " + ic.label;
-                if (ImGui::MenuItem(lbl.c_str()))
-                    for (const auto& nm : ed.selection) {
-                        const maiz::SceneNode* n = scene.find(nm);
-                        std::string cur = n ? tag_value(*n, "icon") : "";
-                        std::string cmd = "tag " + nm;
-                        if (!cur.empty()) cmd += " -icon:" + cur;
-                        cmd += " +icon:" + std::string(ic.tag);
-                        pending_cmds.push_back(cmd);
-                    }
+                if (ImGui::MenuItem(lbl.c_str())) {
+                    hormiga::bulk::BulkOp op;
+                    op.op = hormiga::bulk::Op::TagSwap;
+                    op.payload = std::string("icon:") + ic.tag;
+                    op.targets = ed.selection;
+                    const hormiga::bulk::BulkPlan plan = hormiga::bulk::compile(op, scene);
+                    if (!plan.commands.empty()) pending_cmds.push_back(maiz::compile_commit(plan.commands));
+                }
             }
             ImGui::EndPopup();
         }

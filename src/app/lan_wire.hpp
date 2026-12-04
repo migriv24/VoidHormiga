@@ -116,4 +116,15 @@ bool safe_rel(const std::string& rel);
 /* A folder-safe version of a database's name, for the file it arrives as. */
 std::string file_stem(const std::string& name);
 
+/* Why sharing over the local network is refused while a database is open in a
+ * store (issue #6, 2026-11-25): Core holds only the loaded working set, so
+ * `export_state()` would pack a database missing most of its runes, and packing
+ * the whole .miga would send the private runes the plan exists to strip. Empty
+ * when sharing may proceed. */
+inline std::string sharing_refusal(bool partial) {
+    return partial ? "this database is larger than this computer holds at once, so sharing it would send only the "
+                     "loaded part - sharing is not offered until it can send the whole database"
+                   : std::string();
+}
+
 }  // namespace hormiga::lan

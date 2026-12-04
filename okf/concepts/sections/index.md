@@ -43,6 +43,17 @@ rather than a rewrite ([application boundaries](/concepts/foundation/application
   never appears on a fantasy map), the research the map rests on, and its
   roadmap. The first step toward a separable GIS, taken in the OKF before the
   code.
+- [The sibling apps](/concepts/sections/sibling-apps.md) — **opened
+  2026-11-30.** Hormiga Calendar, Maps and Notes: the same application with
+  three faces (one core, one dispatcher, one `.miga`), a flavour choosing the
+  home screen, the screens and the bar. The desktop's are the full binary under
+  three names; Android's are an APK each.
+- [Tasks](/concepts/sections/tasks.md) — **built 2026-12-03.** The Calendar
+  doubles as a tasks app: on the calendar, a task and done are three switches on
+  any entry; who may see it is the kind (`event`, or a private `task`).
+- [Notes](/concepts/sections/notes.md) — **built 2026-11-30.** Notes as a
+  workspace: `[[links]]` that are real edges kept in step with the text, daily
+  notes beside their day, templates, to-dos; never public.
 - [Hormiga on a phone](/concepts/sections/mobile.md) — **opened
   2026-09-22.** Which rooms exist on a phone, and in what form. The phone is a
   *member doing field work*, never the host or the composer. The Builder is

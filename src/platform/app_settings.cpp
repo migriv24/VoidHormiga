@@ -36,6 +36,11 @@ Settings load() {
     if (j.contains("phone_nav") && j["phone_nav"].is_array())
         for (const auto& k : j["phone_nav"])
             if (k.is_string()) s.phone_nav.push_back(k.get<std::string>());
+    if (j.contains("app_nav") && j["app_nav"].is_object())
+        for (const auto& [app, keys] : j["app_nav"].items())
+            if (keys.is_array())
+                for (const auto& k : keys)
+                    if (k.is_string()) s.app_nav[app].push_back(k.get<std::string>());
     return s;
 }
 
@@ -44,6 +49,8 @@ bool save(const Settings& s) {
     fs::create_directories(file().parent_path(), ec);
     json j = {{"default_database", s.default_database}, {"recent", s.recent}, {"migrated", s.migrated}};
     if (!s.phone_nav.empty()) j["phone_nav"] = s.phone_nav;
+    for (const auto& [app, keys] : s.app_nav)
+        if (!keys.empty()) j["app_nav"][app] = keys;
     const fs::path tmp = fs::path(file()).concat(".part");
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);

@@ -170,7 +170,12 @@ BUDGET = {
     # whether it is a perimeter, two lines (domain/shape_geom.hpp does the rest).
     # 2335 -> 2340 (2026-11-17): and its further rings (`rings`: holes, detached
     # parts), so a boundary imported as one shape is one shape on the website too.
-    'src/render/site.cpp': 2340,
+    # 2340 -> 2102 (2026-11-18): THE SPLIT, at last. The directory and the event
+    # grid left for render/web_directory.cpp and render/web_events.cpp, and every
+    # new website block is written against render/web_blocks.hpp instead of
+    # inside this lambda. What is left is the page shell and the older blocks;
+    # moving those out one at a time is how this reaches ~700.
+    'src/render/site.cpp': 2102,
     'src/domain/allomone_legacy.hpp': 900,  # unshipped, frozen
     # NEW ENTRY 2026-09-15 (was on the 1000 default): the newsletter's own theme,
     # bands, the hero banner and the preview of images not uploaded yet. The
@@ -288,7 +293,13 @@ BUDGET = {
     # draw_many_selected and delete_selected_on_key (okf conventions.md).
     # 1349 -> 1353 (2026-11-18): the working copy is a cache of the .miga: one
     # WorkingCopy member, its entry points and an include (app/working_copy.cpp).
-    'src/app/app.hpp': 1353,
+    # 1353 -> 1368 (2026-11-30): Hormiga split into Calendar, Maps and Notes
+    # apps over one core: the `phone_flavor` member and its include, the
+    # `bulk` verb, and the notes workspace's seven entry points (links, daily
+    # notes, templates; their documentation is in app/notes_app.cpp, not here).
+    # 1368 -> 1374 (2026-12-03): tasks as facets in Hormiga Calendar, five
+    # entry points documented in app/tasks_app.cpp, not here.
+    'src/app/app.hpp': 1374,
     'src/domain/hormiga_allomone.cpp': 900,
     # NEW ENTRY 2026-08-28 (was on the 1000 default): two effects the field
     # report asked for -- `query`, which is `ls --tag` plus the clock because
@@ -359,7 +370,8 @@ BUDGET = {
     # into a command line, where "goes with" silently became "goes" and an
     # apostrophe produced a SPEC §6.1 quoting error at somebody typing a word
     # into a text box.
-    'src/ui/data.cpp': 1020,        # icons in "+ New"; the clamp_fit note
+    # 1020 -> 882 (2026-11-30): the Notes tab moved to ui/notes_tab.cpp.
+    'src/ui/data.cpp': 882,
 }
 
 

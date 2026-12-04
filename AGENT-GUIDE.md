@@ -419,6 +419,32 @@ and want it fast. **Never name one and then publish.** `deploy-site` refuses if
 the languages are missing or were not built in one pass, but do not rely on
 that — build them all.
 
+## Building a website (since 2026-11-18, read this before section 7)
+
+**The website is Hormiga's first output now, and it has its own guide:
+`okf/concepts/website/recipe.md`**, the commands in order, from shaping the
+data to publishing, and `okf/concepts/website/blocks.md` for every block. The
+newsletter sections below still hold for the shared grid (rows, columns,
+spans, bands), but a website has blocks and behaviour an email cannot carry:
+`gallery`, `feature`, `marquee`, `faq`, facet chips and Show more on
+`event_grid`, a sticky section bar per page, and a theme per document
+(`config set <doc>:theme.preset 6`).
+
+Four things to know before you start:
+
+- **Events answer cost, ages and registration**: `set <ev> cost Free`,
+  `set <ev> ages 0-4`, `set <ev> register https://…`. Tag them for filters
+  (`+region:north`) and name the prefixes on the grid (`set <grid> facets
+  'region,free'`).
+- **A gallery needs `image` runes**, not just files: `path`, `description_en`,
+  `alt_en`, and links to the event a photo was taken at (albums) and to the
+  people in it (named only if `clearance:public`).
+- **A person's organization prints only if the organization is
+  `clearance:public` too.**
+- **Look at what you built.** Render, then screenshot it with a headless
+  browser at desktop and phone width. Two defects shipped for months because
+  every check read the output as text.
+
 ## 7. Building a newsletter
 
 A newsletter is **its own mantle** of block runes laid out on a **grid**. Rows

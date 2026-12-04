@@ -188,6 +188,9 @@ std::string HormigaApp::export_calendar_ics() {
     for (int i = 0; i < 545; ++i) {
         for (const auto& e : cal_entries_on(y, m, d)) {
             const maiz::SceneNode& n = *e.node;
+            // a person's own task is on THEIR calendar, never in a file handed
+            // to a partner (domain/tasks.hpp; an event that is a task still goes)
+            if (n.glyph == "task") continue;
             if (!written.insert(n.name).second) continue;
             hormiga::ical::Event ie;
             // the FROZEN id: a UID from the editable name tells a subscriber

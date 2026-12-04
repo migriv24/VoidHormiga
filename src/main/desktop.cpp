@@ -36,6 +36,7 @@
 #include "rancho/authority.hpp" // keep_root: the window layout is a keepsake // --phone-screen / --safe / --script
 #include "platform/device_paths.hpp" // a phone run keeps its own folders
 #include "voidmaiz/mobile.hpp"    // reserve_safe_area
+#include "render/app_icon.hpp"     // each application's icon, drawn from its shape
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -334,12 +335,20 @@ int main(int argc, char** argv) {
      * core and sync, so the phone's UX and its networking can be tested on any
      * Windows or Linux machine before there is an APK. `--touch` also draws the
      * on-screen keyboard. The mouse is the finger. */
-    bool phone_mode = false, touch_mode = false;
+    /* ── WHICH APP THIS RUN IS (2026-11-30): the full Hormiga, or one of its
+     * dedicated siblings. A flavoured binary (HORMIGA_APP_FLAVOR) starts in
+     * phone mode as that app; `--app calendar|maps|notes|full` overrides it on
+     * the full desktop binary, and implies phone mode too. */
+    hormiga::phone::Flavor flavor = hormiga::phone::default_flavor();
+    if (flavor == hormiga::phone::Flavor::Full && argc > 0) flavor = hormiga::phone::flavor_from_program(argv[0]);
+    bool phone_mode = flavor != hormiga::phone::Flavor::Full;
+    bool touch_mode = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--phone") phone_mode = true;
         if (a == "--touch") phone_mode = touch_mode = true;
         if (a == "--phone-screen" || a == "--safe") phone_mode = true; // --script alone drives the desktop
+        if (a == "--app" && i + 1 < argc) { flavor = hormiga::phone::flavor_from_key(argv[++i]); phone_mode = true; }
     }
     // a phone's screen, density and safe area, and a script of taps (main/phone_harness.hpp)
     PhoneHarness sim;
@@ -348,11 +357,23 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "%s\n", sim.error.c_str());
         return 2;
     }
+    const std::string app_label = hormiga::phone::flavor_full_name(flavor);
     GLFWwindow* window = phone_mode
-                             ? glfwCreateWindow(sim.window_w(), sim.window_h(), "Hormiga (phone)", nullptr, nullptr)
+                             ? glfwCreateWindow(sim.window_w(), sim.window_h(), (app_label + " (phone)").c_str(), nullptr, nullptr)
                              : glfwCreateWindow(1360, 800, "Hormiga", nullptr, nullptr);
     const float font_scale = phone_mode ? sim.density : 1.0f; // a phone's faces, at its density
     if (!window) { glfwTerminate(); return 1; }
+    { // THE WINDOW WEARS ITS APPLICATION'S ICON (2026-12-03): the ant, or the
+      // sibling's shape (render/app_icon.hpp), at the sizes a taskbar picks from
+        std::vector<std::uint8_t> px[3];
+        GLFWimage img[3];
+        const int sizes[3] = {16, 32, 64};
+        for (int i = 0; i < 3; ++i) {
+            px[i] = hormiga::app_icon::render(hormiga::phone::flavor_key(flavor), sizes[i]);
+            img[i] = {sizes[i], sizes[i], px[i].data()};
+        }
+        glfwSetWindowIcon(window, 3, img);
+    }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
     lap("window + GL context");
@@ -477,7 +498,7 @@ int main(int argc, char** argv) {
             if (a.size() > 5 && a[0] != '-' && a.substr(a.size() - 5) == ".miga") continue; // a bundle, not a working copy
             if (a == "--state" && i + 1 < argc) { given = argv[++i]; continue; }
             if (a.rfind("--state=", 0) == 0) { given = a.substr(8); continue; }
-            if (a == "--phone-screen" || a == "--safe" || a == "--script") { ++i; continue; } // their values are not a database
+            if (a == "--phone-screen" || a == "--safe" || a == "--script" || a == "--app") { ++i; continue; } // their values are not a database
             if (given.empty() && !a.empty() && a[0] != '-') given = a;
         }
         named_database = !given.empty();
@@ -543,7 +564,7 @@ int main(int argc, char** argv) {
         // profile and databases, as a second device would (platform/device_paths.hpp).
         // Before enable_phone: it reads this device's settings (the bar).
         hormiga::device::set(hormiga::device::phone(app.base_dir));
-        app.enable_phone(touch_mode, nullptr, sim.density);
+        app.enable_phone(touch_mode, nullptr, sim.density, flavor);
         if (const char* pick = std::getenv("HORMIGA_SIM_PICK")) {
             const std::string picked = pick;
             app.on_pick_document = [picked](int request, const std::string&) {

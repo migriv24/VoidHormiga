@@ -45,8 +45,15 @@ exist** (2026-09-14; `src/domain/glyphs_blocks.hpp` is the source, and
 
 | palette group | blocks |
 |---|---|
-| Content | `hero`, `section_header`, `narrative`, `image_text`, `quote`, `stat`, `divider`, `link`, `download`, `video`, `audio`, `footer` |
-| Data (query- or rune-backed) | `event_grid`, `event_feature`, `event_flier`, `job_grid`, `image_grid`, `directory`, `calendar_embed`, `map_embed` |
+| Content | `hero`, `section_header`, `narrative`, `image_text`, `quote`, `stat`, `divider`, `link`, `download`, `video`, `audio`, `footer`, **`feature`, `marquee`, `faq`** (2026-11-18) |
+| Data (query- or rune-backed) | `event_grid`, `event_feature`, `event_flier`, `job_grid`, `image_grid`, **`gallery`** (2026-11-18), `directory`, `calendar_embed`, `map_embed` |
+
+**Since 2026-11-18 the website has its own folder,
+[the website](/concepts/website/index.md)**, and its block catalog,
+[blocks](/concepts/website/blocks.md), is the current one for what each block
+does on a page and in an email. This page keeps the model underneath: documents
+as block stacks, queries, `materialize`, domains, and the reasoning behind each
+block as it arrived.
 
 Every one renders in both domains. Where email cannot do what the web does
 (a video, an interactive map, a live search box) it degrades to a link or a

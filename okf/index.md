@@ -53,7 +53,7 @@ encrypted, and eventually collaborative.**
 
 # Map
 
-**The concepts live in six folders** (restructured 2026-08-27 — seventeen
+**The concepts live in seven folders** (restructured 2026-08-27 — seventeen
 files in one directory had stopped being a structure and started being a pile).
 Each folder has its own index explaining its boundary, and
 `tools/lint_okf_links.py` runs in CI so a moved page takes its inbound links
@@ -63,6 +63,7 @@ with it.
 |---|---|
 | [foundation](/concepts/foundation/index.md) | what the application *is*, prior to any feature |
 | [sections](/concepts/sections/index.md) | the rooms: Data, Builder, Calendar, the map (a GIS folder), the phone |
+| [website](/concepts/website/index.md) | **the first output since 2026-11-18**: chrome, blocks, the community calendar, the gallery, themes, templates, privacy, and the recipe an agent follows |
 | [platform](/concepts/platform/index.md) | the machine underneath: storage, backends, privacy, network |
 | [allomone](/concepts/allomone/index.md) | the rules engine, adopted from Void Maiz |
 | [projects](/concepts/projects/index.md) | the neighbours: sibling repos and the test colony |
@@ -131,6 +132,25 @@ with it.
   phone is a member doing field work, never the host or the composer. On a
   phone the Builder is the Data tab, because blocks are query-backed. A third
   front-end, and what Void Maiz does and does not yet carry for it.
+
+## website — the first output
+
+- [The website](/concepts/website/index.md) — **its own folder since
+  2026-11-18**, when the author made websites "a bit more important than
+  newsletters". The rules every part keeps (the database is the model,
+  progressive enhancement, the compute boundary, the render seam as the
+  privacy seam, generic blocks, bilingual). Then: [chrome](/concepts/website/chrome.md)
+  (a header that condenses, a phone menu, the page's own sticky section bar),
+  [blocks](/concepts/website/blocks.md) (every block, on a page and in an
+  inbox), [events](/concepts/website/events.md) (cost, ages, register, facet
+  chips, Free-only, Show more), [gallery](/concepts/website/gallery.md) (views,
+  a viewer with palettes and EXIF, albums, shareable photos),
+  [themes](/concepts/website/themes.md) (Studio and Hub presets, a document's
+  own theme), [templates](/concepts/website/templates.md) (Community Hub,
+  Studio, Spotlight; the cat colony's three sites),
+  [privacy](/concepts/website/privacy.md), the
+  [recipe](/concepts/website/recipe.md) for an agent, and the
+  [roadmap](/concepts/website/roadmap.md).
 
 ## platform — the machine underneath
 
@@ -328,6 +348,15 @@ with it.
   reply 2026-07-21), not the message files.
 
 # Status
+
+**2026-11-18: the website comes first.** The website has its own OKF folder,
+and its features are now designed for the web rather than adapted from email:
+a header that follows, a section bar per page, a community calendar with
+facets and a Free switch, a photo gallery with a viewer, marquee/FAQ/feature
+blocks, the Studio and Hub presets, a theme per document, and three templates
+the cat colony builds as three live sites. Two long-standing defects were
+found by looking at screenshots: fluid type had never applied, and photos were
+published with their GPS position. See [the website](/concepts/website/index.md).
 
 **2026-10-19: one Antfarm.** The old Antfarm is no longer a choice, on any
 screen or in the CLI: every database is converted to the Antfarm when it

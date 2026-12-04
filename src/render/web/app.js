@@ -8,10 +8,17 @@
     if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target);}});},
     {threshold:.12,rootMargin:'0px 0px -8% 0px'});
     rev.forEach(function(e){io.observe(e);});}
+  // the page can tell CSS that scripting runs, so a control that needs it
+  // (Show more, a facet bar's hiding) only takes effect when it can work
+  document.documentElement.classList.add('js');
   // carousels: prev/next scroll the swipe track by ~one viewport (touch/
-  // trackpad swipe works natively via overflow scroll + snap)
+  // trackpad swipe works natively via overflow scroll + snap).
+  /* THE TRACK IS FOUND BY ITS ROLE, NOT BY WHICH BLOCK MADE IT (2026-11-18).
+     This looked for `.gallery.carousel` only, so a directory in carousel mode
+     (`.cards.directory.carousel`) drew two arrows that did nothing. Any
+     `.carousel` inside a `.carousel-wrap` is the track. */
   document.querySelectorAll('.carousel-wrap').forEach(function(w){
-    var track=w.querySelector('.gallery.carousel');if(!track)return;
+    var track=w.querySelector('.carousel');if(!track)return;
     var by=function(){return Math.max(track.clientWidth*0.8,240);};
     var p=w.querySelector('.prev'),n=w.querySelector('.next');
     if(p)p.addEventListener('click',function(){track.scrollBy({left:-by(),behavior:'smooth'});});
@@ -420,5 +427,201 @@
        one until a reload. Debounced, because resize fires continuously. */
     var rt;window.addEventListener('resize',function(){
       clearTimeout(rt);rt=setTimeout(render,150);});
+  });
+  /* ═══ THE SITE'S CHROME (2026-11-18, okf/concepts/website/chrome.md) ═══════
+     Learned from a community hub the author pointed at: the header follows the
+     visitor and gets out of the way, a second bar of the page's own sections
+     forms under it and follows too, and a filter bar sticks while its list
+     scrolls. Every one of these is CSS `position:sticky` with the header's
+     height in a variable; the script only measures and toggles classes. */
+  var head=document.querySelector('.site-head');
+  function setHeadH(){if(head)document.documentElement.style.setProperty('--head-h',head.offsetHeight+'px');
+    var sn=document.querySelector('.subnav');
+    document.documentElement.style.setProperty('--sub-h',sn?sn.offsetHeight+'px':'0px');}
+  setHeadH();
+  if(head&&'ResizeObserver'in window)new ResizeObserver(setHeadH).observe(head);
+  // the header condenses once the page has moved; the back-to-top appears later
+  var totop=document.querySelector('.totop');
+  var ticking=false;
+  function onScroll(){ticking=false;var y=window.scrollY||0;
+    if(head)head.classList.toggle('scrolled',y>24);
+    if(totop)totop.classList.toggle('show',y>700);}
+  window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});
+  onScroll();
+  // the phone's menu: one button, the nav as a sheet under the header
+  var mb=document.querySelector('.menu-btn');
+  if(mb&&head)mb.addEventListener('click',function(){
+    var open=head.classList.toggle('nav-open');mb.setAttribute('aria-expanded',open?'true':'false');});
+  if(head)head.querySelectorAll('nav a').forEach(function(a){a.addEventListener('click',function(){
+    head.classList.remove('nav-open');if(mb)mb.setAttribute('aria-expanded','false');});});
+  // the page's own sections: the link for the one being read is lit, and kept in view
+  var sub=document.querySelector('.subnav');
+  if(sub&&'IntersectionObserver'in window){
+    var links={};sub.querySelectorAll('a[href^="#"]').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+    var seen={};
+    var so=new IntersectionObserver(function(es){
+      es.forEach(function(en){seen[en.target.id]=en.isIntersecting?en.boundingClientRect.top:undefined;});
+      // the topmost heading that has scrolled into the upper part of the screen
+      var best=null,bt=Infinity;Object.keys(seen).forEach(function(id){var t=seen[id];if(t!==undefined&&t<bt){bt=t;best=id;}});
+      if(!best)return;
+      Object.keys(links).forEach(function(id){links[id].classList.toggle('on',id===best);});
+      var a=links[best];if(a&&a.scrollIntoView&&sub.scrollWidth>sub.clientWidth){
+        sub.scrollTo({left:a.offsetLeft-sub.clientWidth/2+a.offsetWidth/2,behavior:'smooth'});}
+    },{rootMargin:'-20% 0px -55% 0px'});
+    Object.keys(links).forEach(function(id){var el=document.getElementById(id);if(el)so.observe(el);});
+  }
+
+  /* ═══ THE FACET BAR (render/web_events.cpp) ══════════════════════════════
+     Within one facet the chips are OR (north OR south); across facets AND
+     (north AND ages 0-4); the Free switch and the search box AND on top. The
+     renderer wrote every fact the decision needs onto the cards. */
+  document.querySelectorAll('.facetbar').forEach(function(bar){
+    var grid=document.getElementById(bar.getAttribute('data-for'));if(!grid)return;
+    var cards=[].slice.call(grid.querySelectorAll('.card'));
+    var search=bar.querySelector('.facet-search'),free=bar.querySelector('.facet-free');
+    var count=bar.querySelector('.facet-count'),clear=bar.querySelector('.facet-clear');
+    var empty=document.querySelector('.facet-empty[data-for="'+grid.id+'"]');
+    var more=document.querySelector('.show-more[data-for="'+grid.id+'"]');
+    function apply(){
+      var on={};bar.querySelectorAll('.chip[aria-pressed="true"]').forEach(function(ch){
+        var f=ch.parentNode.getAttribute('data-facet');(on[f]=on[f]||[]).push(ch.getAttribute('data-value'));});
+      var q=search?search.value.trim().toLowerCase():'',fr=free&&free.checked;
+      var active=q||fr||Object.keys(on).length;var n=0;
+      cards.forEach(function(c){
+        var fs=' '+(c.getAttribute('data-facets')||'')+' ';
+        var ok=Object.keys(on).every(function(f){return on[f].some(function(v){return fs.indexOf(' '+v+' ')>-1;});});
+        if(ok&&fr)ok=c.getAttribute('data-free')==='1';
+        if(ok&&q)ok=((c.getAttribute('data-tags')||'')+' '+c.textContent).toLowerCase().indexOf(q)>-1;
+        c.classList.toggle('filtered-out',!ok);
+        // a filter shows every match: paging is for browsing, not for finding
+        c.classList.toggle('paged',!!active);
+        if(ok)n++;});
+      if(count)count.textContent=n+' '+count.getAttribute(n===1?'data-one':'data-many');
+      if(clear)clear.hidden=!active;
+      if(empty)empty.hidden=n>0;
+      if(more)more.hidden=!!active||!grid.querySelector('.card[data-more]:not(.revealed)');
+    }
+    bar.addEventListener('click',function(e){var ch=e.target.closest('.chip[data-value]');if(!ch)return;
+      ch.setAttribute('aria-pressed',ch.getAttribute('aria-pressed')==='true'?'false':'true');apply();});
+    if(search)search.addEventListener('input',apply);
+    if(free)free.addEventListener('change',apply);
+    if(clear)clear.addEventListener('click',function(){
+      bar.querySelectorAll('.chip[aria-pressed="true"]').forEach(function(ch){ch.setAttribute('aria-pressed','false');});
+      if(search)search.value='';if(free)free.checked=false;apply();});
+  });
+  // SHOW MORE: the next page of cards; with scripting off every card was shown
+  document.querySelectorAll('.show-more').forEach(function(b){
+    var grid=document.getElementById(b.getAttribute('data-for'));if(!grid)return;
+    var step=+grid.getAttribute('data-page')||12;
+    b.addEventListener('click',function(){
+      var hidden=[].slice.call(grid.querySelectorAll('.card[data-more]:not(.revealed)'));
+      hidden.slice(0,step).forEach(function(c){c.classList.add('revealed');});
+      if(hidden.length<=step)b.hidden=true;});
+  });
+
+  /* ═══ THE GALLERY (render/web_gallery.cpp, website/gallery.md) ═══════════
+     Views switch a class. Filters (tags OR'd, colours OR'd, the two AND'd)
+     hide figures. The viewer reads the figure's data-* and never fetches
+     anything: what it shows, the renderer already decided may be shown. */
+  document.querySelectorAll('.gx').forEach(function(gx){
+    var figs=[].slice.call(gx.querySelectorAll('.gx-item'));
+    var count=gx.querySelector('.gx-count'),clear=gx.querySelector('.gx-clear'),none=gx.querySelector('.gx-none');
+    var L=function(k){return gx.getAttribute('data-l-'+k)||k;};
+    gx.querySelectorAll('.gx-views button').forEach(function(b){b.addEventListener('click',function(){
+      gx.setAttribute('data-view',b.getAttribute('data-v'));
+      gx.querySelectorAll('.gx-views button').forEach(function(o){o.setAttribute('aria-pressed',o===b?'true':'false');});});});
+    function filter(){
+      var tags=[],cols=[];gx.querySelectorAll('.gx-chips .chip[aria-pressed="true"]').forEach(function(c){
+        (c.getAttribute('data-k')==='c'?cols:tags).push(c.getAttribute('data-val'));});
+      var n=0;figs.forEach(function(f){
+        var t=' '+(f.getAttribute('data-tags')||'')+' ',fm=' '+(f.getAttribute('data-fam')||'')+' ';
+        var ok=(!tags.length||tags.some(function(v){return t.indexOf(' '+v+' ')>-1;}))&&
+               (!cols.length||cols.some(function(v){return fm.indexOf(' '+v+' ')>-1;}));
+        f.hidden=!ok;if(ok)n++;});
+      gx.querySelectorAll('.gx-album').forEach(function(a){a.hidden=!a.querySelector('.gx-item:not([hidden])');});
+      if(count)count.textContent=n+' '+count.getAttribute(n===1?'data-one':'data-many');
+      if(clear)clear.hidden=!(tags.length||cols.length);if(none)none.hidden=n>0;
+    }
+    function press(kind,val,only){gx.querySelectorAll('.gx-chips .chip').forEach(function(c){
+      if(only)c.setAttribute('aria-pressed','false');
+      if(c.getAttribute('data-k')===kind&&c.getAttribute('data-val')===val)c.setAttribute('aria-pressed','true');});filter();}
+    gx.addEventListener('click',function(e){var c=e.target.closest('.gx-chips .chip');if(!c)return;
+      c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');filter();});
+    if(clear)clear.addEventListener('click',function(){gx.querySelectorAll('.gx-chips .chip').forEach(function(c){
+      c.setAttribute('aria-pressed','false');});filter();});
+
+    // ── the viewer ──
+    var v=null,cur=-1,noinfo=gx.hasAttribute('data-noinfo');
+    function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+    function build(){
+      v=el('div','gv');v.hidden=true;v.setAttribute('role','dialog');v.setAttribute('aria-modal','true');
+      v.innerHTML='<button class="gv-x" aria-label="close">×</button><button class="gv-prev" aria-label="previous">‹</button>'+
+        '<figure class="gv-stage"><img alt=""></figure><button class="gv-next" aria-label="next">›</button>'+
+        '<aside class="gv-info"></aside><div class="gv-pos"></div>';
+      document.body.appendChild(v);
+      v.querySelector('.gv-x').onclick=close;v.querySelector('.gv-prev').onclick=function(){step(-1);};
+      v.querySelector('.gv-next').onclick=function(){step(1);};
+      v.addEventListener('click',function(e){if(e.target===v||e.target.classList.contains('gv-stage'))close();});
+      var sx=null;v.addEventListener('touchstart',function(e){sx=e.touches[0].clientX;},{passive:true});
+      v.addEventListener('touchend',function(e){if(sx===null)return;var dx=e.changedTouches[0].clientX-sx;sx=null;
+        if(Math.abs(dx)>50)step(dx<0?1:-1);});
+    }
+    function shown(){return figs.filter(function(f){return !f.hidden&&!(f.closest('.gx-album')||{}).hidden;});}
+    function open(f){if(!v)build();var list=shown();cur=list.indexOf(f);if(cur<0){list=figs;cur=figs.indexOf(f);}
+      paint(list);v.hidden=false;document.documentElement.classList.add('gv-open');
+      try{history.replaceState(null,'','#p='+encodeURIComponent(f.getAttribute('data-name')));}catch(_){}
+      v.querySelector('.gv-x').focus();}
+    function close(){if(!v)return;v.hidden=true;document.documentElement.classList.remove('gv-open');
+      try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}}
+    function step(d){var list=shown();if(!list.length)return;var f=list[cur];var i=list.indexOf(f);
+      cur=((i<0?cur:i)+d+list.length)%list.length;paint(list);
+      try{history.replaceState(null,'','#p='+encodeURIComponent(list[cur].getAttribute('data-name')));}catch(_){}}
+    function row(info,label,val){if(!val)return;var d=el('div','gv-row');d.appendChild(el('span','k',label));
+      d.appendChild(el('span','v',val));info.appendChild(d);}
+    function paint(list){
+      var f=list[cur];if(!f)return;var g=function(k){return f.getAttribute('data-'+k)||'';};
+      var img=v.querySelector('.gv-stage img');img.src=g('full');img.alt=g('cap');
+      v.querySelector('.gv-stage').style.background=getComputedStyle(f).getPropertyValue('--dom')||'';
+      v.querySelector('.gv-pos').textContent=(cur+1)+' '+L('of')+' '+list.length;
+      var info=v.querySelector('.gv-info');info.innerHTML='';
+      info.appendChild(el('h3',null,g('cap')));
+      if(g('date'))info.appendChild(el('p','meta',g('date')));
+      row(info,L('album'),g('album'));row(info,L('with'),g('feat'));
+      if(!noinfo){
+        row(info,L('camera'),g('cam'));
+        if(g('exp'))info.appendChild(el('p','gv-exp',g('exp')));
+        row(info,L('taken'),g('taken'));
+        var pal=g('pal');if(pal){var pr=el('div','gv-pal');pr.setAttribute('aria-label',L('colors'));
+          pal.split(',').forEach(function(hx){var s=el('span','sw');s.style.background=hx;s.title=hx;pr.appendChild(s);});
+          info.appendChild(el('p','k',L('colors')));info.appendChild(pr);
+          // the photo's colour families are chips too: one tap finds its neighbours
+          var fams=(g('fam')||'').split(' ').filter(Boolean);
+          if(fams.length){var fr=el('div','gv-chips');fams.forEach(function(fm){
+            var src=gx.querySelector('.gx-chips .chip[data-k="c"][data-val="'+fm+'"]');if(!src)return;
+            var b=el('button','chip sw');b.innerHTML=src.innerHTML.replace(/<span class="n">.*?<\/span>/,'');
+            b.onclick=function(){close();press('c',fm,true);gx.scrollIntoView({behavior:'smooth'});};fr.appendChild(b);});
+            info.appendChild(fr);}}
+        row(info,L('file'),g('file'));
+      }
+      var tg=(g('tags')||'').split(' ').filter(Boolean);
+      if(tg.length){var tr=el('div','gv-chips');tg.forEach(function(t){
+        var src=gx.querySelector('.gx-chips .chip[data-k="t"][data-val="'+t.replace(/"/g,'')+'"]');
+        var b=el('button','chip',src?src.firstChild.textContent.trim():t);
+        if(src)b.onclick=function(){close();press('t',t,true);gx.scrollIntoView({behavior:'smooth'});};
+        else b.disabled=true;tr.appendChild(b);});info.appendChild(tr);}
+      var acts=el('p','gv-acts');var a=el('a','btn ghost small',L('open'));a.href=g('full');a.target='_blank';a.rel='noopener';
+      acts.appendChild(a);
+      if(navigator.clipboard){var cp=el('button','btn ghost small',L('copy'));cp.onclick=function(){
+        navigator.clipboard.writeText(location.href).then(function(){cp.textContent=L('copied');});};acts.appendChild(cp);}
+      info.appendChild(acts);
+    }
+    figs.forEach(function(f){var a=f.querySelector('.gx-link');if(!a)return;
+      a.addEventListener('click',function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();open(f);});});
+    document.addEventListener('keydown',function(e){if(!v||v.hidden)return;
+      if(e.key==='Escape')close();else if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);});
+    // a shared link to one photo opens it
+    var m=/^#p=(.+)$/.exec(location.hash||'');
+    if(m){var want=decodeURIComponent(m[1]);var f=figs.filter(function(x){return x.getAttribute('data-name')===want;})[0];
+      if(f){f.scrollIntoView();open(f);}}
   });
 })();

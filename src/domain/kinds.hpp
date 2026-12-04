@@ -335,11 +335,21 @@ inline bool is_own(const maiz::SceneNode& dn) {
     return k && !k->builtin;
 }
 /* ...and withheld from every public output until it carries `clearance:public`. */
-inline bool withheld(const maiz::SceneNode& dn) { return is_own(dn) && !has_tag(dn, "clearance:public"); }
+/* A NOTE IS WITHHELD ALWAYS (2026-11-30). Notes gained a `date` for Hormiga
+ * Notes' daily notes, and the website's calendar block places ANY dated rune
+ * its query matches: a daily note tagged like an event would have been
+ * published. A note is the internal-notes class (Q101: never public), so the
+ * one public-output check says so rather than each block remembering. */
+/* A TASK TOO (2026-12-03): a person's own to-do or appointment, by kind
+ * (domain/tasks.hpp); an event that is ALSO a task stays an event. */
+inline bool withheld(const maiz::SceneNode& dn) {
+    if (dn.glyph == "note" || dn.glyph == "task") return true;
+    return is_own(dn) && !has_tag(dn, "clearance:public");
+}
 
 inline bool on_public_map(const maiz::SceneNode& dn) {
     if (dn.glyph == "contact" || dn.glyph == "map" || dn.glyph == "image" || dn.glyph == "note" ||
-        dn.glyph == "refpoint")
+        dn.glyph == "task" || dn.glyph == "refpoint")
         return false;
     const Kind* k = current().find(dn.glyph);
     if (k && !k->builtin) return has_tag(dn, "clearance:public");

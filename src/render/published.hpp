@@ -46,7 +46,9 @@
 #include "render/text.hpp"        // display_name
 #include "voidmaiz/scene.hpp"
 
+#include <algorithm>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -64,6 +66,18 @@ struct Person {
     std::string display; // display_name, or the humanized slug
     std::string role;    // contact: role. organization: abbreviation
     std::string place;   // organization: location
+    /* The PUBLIC organizations a contact is `member-of` (2026-11-18), joined
+     * with ", ". A reader most wants this line on a member card, and a
+     * database already says it as an edge, so writing it into `role` by hand
+     * (the workaround a real directory used) was duplicating the model.
+     *
+     * Only an organization that is ITSELF `clearance:public` is printed, and
+     * that is a privacy rule, not a tidiness one: a person consented to being
+     * listed, not to the name of every group they belong to. "Member of" a
+     * support group, a clinic's patient circle or a legal-aid caseload can say
+     * more about someone than their phone number does. The organization's own
+     * consent is the one that publishes the organization. */
+    std::string org;
     std::string bio;
     std::string website; // contact: website. organization: url
     std::string avatar;  // the raw field; STAGING an asset is the caller's job
@@ -137,11 +151,37 @@ inline std::string dated_card(const maiz::SceneNode& dn, const std::string& when
  * PROSE — a bio, a project description — and until 2026-09-03 that prose was
  * the one text on a bilingual site that could not be bilingual, because the
  * data glyphs had no `_es` sibling. See `lang_text` in render/text.hpp. */
+/* The relation names "belongs to" goes by in real data — both spellings and
+ * both tenses, for the reason kFlierRelations gives: which word somebody typed
+ * is an authoring accident a reader should not pay for. */
+inline bool is_membership(const std::string& r) {
+    return r == "member-of" || r == "works-at" || r == "works-for" || r == "staff-of" ||
+           r == "employed-by" || r == "part-of" || r == "volunteers-at";
+}
+
 inline Directory directory(const maiz::Scene& data, const std::string& query,
                            const std::string& kind,
                            const std::function<bool(const std::string&)>& hidden,
                            std::string_view lang = "en") {
     Directory out;
+    /* Memberships, ONE pass over the wires for the whole block: a lookup per
+     * person would be O(people x wires), and a directory is exactly the block
+     * that grows with the database (okf: the infinite-dataset premise). */
+    std::map<std::string, std::vector<std::string>> orgs_of;
+    for (const auto& w : data.wires) {
+        if (!is_membership(w.relation)) continue;
+        const maiz::SceneNode* a = data.find(w.from);
+        const maiz::SceneNode* b = data.find(w.to);
+        if (!a || !b) continue;
+        const maiz::SceneNode* person = a->glyph == "organization" ? b : a;
+        const maiz::SceneNode* org = a->glyph == "organization" ? a : b;
+        if (org->glyph != "organization" || person == org) continue;
+        if (!maiz::node_matches("clearance:public", *org)) continue; // its own consent
+        if (hidden && hidden(org->name)) continue;
+        auto& v = orgs_of[person->name];
+        const std::string nm = listed_name(*org);
+        if (std::find(v.begin(), v.end(), nm) == v.end()) v.push_back(nm);
+    }
     for (const auto& dn : data.nodes) {
         const bool is_c = dn.glyph == "contact";
         const bool is_o = dn.glyph == "organization";
@@ -178,6 +218,8 @@ inline Directory directory(const maiz::Scene& data, const std::string& query,
             p.email = hormiga::temper::field_value(dn, "email");
             p.phone = hormiga::temper::field_value(dn, "phone");
         }
+        if (auto it = orgs_of.find(dn.name); it != orgs_of.end())
+            for (const std::string& o : it->second) p.org += (p.org.empty() ? "" : ", ") + o;
         p.tags = dn.tags;
         out.people.push_back(std::move(p));
     }

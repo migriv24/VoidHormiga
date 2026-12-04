@@ -24,6 +24,7 @@
 // 65,535-section ceiling was actually made of).
 #include "domain/date_query.hpp"     // date: predicates in the block grammar
 #include "domain/seed.hpp"           // the shipped demo transcript (pulls nlohmann/json)
+#include "domain/cat_sites.hpp"      // the colony's photos and websites
 #include "domain/rescue_import.hpp"  // recovering a damaged org file (ditto)
 #include "domain/allomone_legacy.hpp" // the frozen dialect: still DERIVES, never shipped as a tab
 #include "sodium.h"           // sodium_memzero - wipe passphrase buffers after use
@@ -501,8 +502,50 @@ void HormigaApp::install_host() {
     });
 }
 
+/* A SIBLING APP'S PALETTE (2026-12-03). The author: "for these 3 simplified
+ * apps, having a set color scheme and basic pallete is ok (this should be
+ * configured in the app's miga file)". So each flavour has a colour of its own
+ * (the shape on its icon: Calendar blue, Maps green, Notes purple) and the
+ * database may say otherwise, in its config tier, which rides the .miga:
+ *
+ *   config set app.calendar.accent "#2f7fd8"     the accent every control takes
+ *   config set app.calendar.mode dark            light | dark | (unset: the device's)
+ *
+ * Nothing more is customizable there on purpose; the full Hormiga keeps its
+ * own Style tab. Read here, because this is where the style is rebuilt. */
+namespace {
+struct AppPalette {
+    bool on = false;
+    float accent[3] = {0, 0, 0};
+    int mode = -1; // -1 the device's, 0 dark, 1 light
+};
+AppPalette app_palette(maiz::Core& core, hormiga::phone::Flavor f) {
+    AppPalette p;
+    if (f == hormiga::phone::Flavor::Full) return p;
+    p.on = true;
+    const unsigned dflt = f == hormiga::phone::Flavor::Calendar ? 0x2f7fd8u
+                          : f == hormiga::phone::Flavor::Maps   ? 0x2e9e5bu
+                                                                : 0x8a5cd1u;
+    unsigned rgb = dflt;
+    const std::string key = std::string("config get app.") + hormiga::phone::flavor_key(f);
+    const std::string a = core.dispatch(key + ".accent").data;
+    if (const size_t hp = a.find('#'); hp != std::string::npos) {
+        unsigned v = 0;
+        if (std::sscanf(a.c_str() + hp, "#%06x", &v) == 1) rgb = v;
+    }
+    p.accent[0] = ((rgb >> 16) & 0xFF) / 255.0f;
+    p.accent[1] = ((rgb >> 8) & 0xFF) / 255.0f;
+    p.accent[2] = (rgb & 0xFF) / 255.0f;
+    const std::string m = core.dispatch(key + ".mode").data;
+    if (m.find("dark") != std::string::npos) p.mode = 0;
+    else if (m.find("light") != std::string::npos) p.mode = 1;
+    return p;
+}
+} // namespace
+
 void HormigaApp::apply_theme() {
-    if (light_mode) {
+    const AppPalette pal = app_palette(core, phone_flavor);
+    if (pal.mode >= 0 ? pal.mode == 1 : light_mode) {
         ImGui::StyleColorsLight();
         canvas_style.theme = maiz::CanvasTheme::light();
     } else {
@@ -545,6 +588,25 @@ void HormigaApp::apply_theme() {
         tint(ImGuiCol_SeparatorHovered, 0.60f);
         tint(ImGuiCol_TabHovered, 0.55f);
         tint(ImGuiCol_TextSelectedBg, 0.35f);
+    }
+    if (pal.on) { // the sibling app's own colour, on every control that takes one
+        const ImVec4 a(pal.accent[0], pal.accent[1], pal.accent[2], 1.0f);
+        auto tint = [&](ImGuiCol c, float alpha) { s.Colors[c] = ImVec4(a.x, a.y, a.z, alpha); };
+        tint(ImGuiCol_Button, 0.30f);
+        tint(ImGuiCol_ButtonHovered, 0.55f);
+        tint(ImGuiCol_ButtonActive, 0.80f);
+        tint(ImGuiCol_Header, 0.32f);
+        tint(ImGuiCol_HeaderHovered, 0.50f);
+        tint(ImGuiCol_HeaderActive, 0.70f);
+        tint(ImGuiCol_FrameBgHovered, 0.22f);
+        tint(ImGuiCol_FrameBgActive, 0.32f);
+        tint(ImGuiCol_CheckMark, 1.0f);
+        tint(ImGuiCol_SliderGrab, 0.85f);
+        tint(ImGuiCol_SliderGrabActive, 1.0f);
+        tint(ImGuiCol_SeparatorHovered, 0.60f);
+        tint(ImGuiCol_TabHovered, 0.55f);
+        tint(ImGuiCol_TextSelectedBg, 0.35f);
+        tint(ImGuiCol_NavCursor, 0.90f);
     }
     // a phone: finger-sized metrics scaled to the screen, HERE because this rebuilds the style (fonts: the shell)
     if (density > 1.0f) maiz::apply_touch_metrics(density); // its font scale is replaced on the next line
@@ -1194,6 +1256,9 @@ void HormigaApp::init() {
                                         // being filled from its .miga starts empty instead (working_copy.cpp)
         for (const auto& cmd : hormiga::seed_cat_transcript()) core.dispatch(cmd);
         for (const auto& cmd : hormiga::seed_cat_issue_transcript()) core.dispatch(cmd);
+        // the colony's photos, event facts, consents and three websites (cat_sites.hpp)
+        for (const auto& cmd : hormiga::seed_cat_web_transcript()) core.dispatch(cmd);
+        for (const auto& cmd : hormiga::seed_cat_sites_transcript()) core.dispatch(cmd);
         // The LEGACY example library is no longer seeded (2026-08-11): its tab
         // is unshipped, so twelve uneditable `script` runes in every new
         // database would be scaffolding a user cannot act on. The eight
@@ -1336,7 +1401,7 @@ void HormigaApp::init() {
                     break;
                 }
         };
-        read_int("theme.preset", theme_preset, 0, 4);
+        read_int("theme.preset", theme_preset, 0, 6);
         read_int("theme.font", theme_font, 0, kNumFonts - 1);
         read_int("theme.bodyfont", theme_bodyfont, 0, kNumFonts - 1);
         read_int("theme.scale", theme_scale, 0, 4);
@@ -2439,7 +2504,9 @@ void HormigaApp::frame_prelude() {
         std::vector<std::string> cmds;
         cmds.swap(pending_cmds);
         for (const auto& c : cmds)
-            if (!try_map_verb(c) && !try_doc_verb(c) && !try_farm_verb(c) && !try_shell_verb(c)) dispatch_and_reproject(c);
+            if (!try_map_verb(c) && !try_doc_verb(c) && !try_farm_verb(c) && !try_shell_verb(c) &&
+                !try_bulk_verb(c) && !try_note_verb(c) && !try_task_verb(c))
+                dispatch_and_reproject(c);
     }
     if (fv2.convert && pending_cmds.empty() && !busy.action) convert_antfarm(); // after a load's own commands
     // a date-tag temper pass runs once the import's commands have all landed

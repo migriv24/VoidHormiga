@@ -49,6 +49,14 @@ int main() {
     CHECK(lan::file_stem("Cat Colony") == "Cat-Colony");
     CHECK(lan::file_stem("../../x") == "x");
 
+    // ── a store-backed database refuses to share (issue #6) ──────────────────
+    // When the working copy is partial (Core holds a working set of the store),
+    // sharing must not proceed: it would pack only the loaded part. The refusal
+    // message is the one start_sharing hands back, so it is pinned here.
+    CHECK(lan::sharing_refusal(false).empty());
+    CHECK(!lan::sharing_refusal(true).empty());
+    CHECK(lan::sharing_refusal(true).find("loaded part") != std::string::npos);
+
     // ── presence is sealed to the room ───────────────────────────────────────
     const std::string key = lan::new_room_key(), other = lan::new_room_key();
     CHECK(key.size() == 32 && other.size() == 32 && key != other);

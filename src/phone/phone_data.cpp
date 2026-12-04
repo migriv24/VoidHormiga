@@ -5,6 +5,8 @@
 
 #include "domain/date_query.hpp" // days_from_civil, today_days
 #include "domain/quick_add.hpp"  // the calendar's one-line creation grammar
+#include "domain/notes.hpp"      // a day's notes, beside it (2026-11-30)
+#include "domain/tasks.hpp"      // a task wears its box on its day (2026-12-03)
 
 #include <cfloat>
 #include <cmath>
@@ -41,10 +43,10 @@ std::string subtitle_of(const maiz::SceneNode& n) {
         if (!f("phone").empty()) r += (r.empty() ? "" : "  ·  ") + f("phone");
         return r.empty() ? f("email") : r;
     }
-    if (n.glyph == "event" || n.glyph == "incident" || n.glyph == "job") {
+    if (n.glyph == "event" || n.glyph == "incident" || n.glyph == "job" || n.glyph == "task") {
         std::string d = f("date");
         if (!f("start_time").empty()) d += "  " + f("start_time");
-        return d.empty() ? n.label : d;
+        return d.empty() ? (n.glyph == "task" ? std::string("Someday") : n.label) : d;
     }
     if (n.glyph == "organization") return f("kind").empty() ? n.label : f("kind");
     if (n.glyph == "note") { // the first line of the text
@@ -65,6 +67,7 @@ ImU32 kind_colour(const std::string& glyph) {
     if (glyph == "organization") return k[1];
     if (glyph == "event") return k[2];
     if (glyph == "note") return k[6];
+    if (glyph == "task") return k[0]; // the Calendar's blue: the app tasks live in
     if (const auto* kd = hormiga::kinds::current().find(glyph); kd && (!kd->builtin || kd->defined))
         return (ImU32)kind_colour_u32(kd->color, k[3]); // a kind of the database's own, in its colour
     unsigned h = 2166136261u;
@@ -79,6 +82,7 @@ const char* kind_icon(const std::string& glyph) {
     if (glyph == "incident") return ICON_FA_TRIANGLE_EXCLAMATION;
     if (glyph == "job") return ICON_FA_BRIEFCASE;
     if (glyph == "note") return ICON_FA_NOTE_STICKY;
+    if (glyph == "task") return ICON_FA_SQUARE_CHECK;
     if (const auto* kd = hormiga::kinds::current().find(glyph); kd && (!kd->builtin || kd->defined))
         return kind_icon_named(kd->icon);
     if (glyph == "image") return ICON_FA_IMAGE;
@@ -166,6 +170,8 @@ void HormigaApp::PhoneUi::detail(HormigaApp& app, PhoneUi& ph, Frame& f, const m
                           ImVec2(-FLT_MIN, 0)))
             map_focus(app, ph, n.name);
     }
+    // a task, done, on the calendar, private or the organization's (phone_tasks.cpp)
+    task_facets(app, ph, f, n);
     ImGui::Spacing();
     // LABELS ABOVE, fields full width: a phone reads down, not across. The
     // field's own right-hand label is pushed past the edge by the width.
@@ -306,6 +312,11 @@ void HormigaApp::PhoneUi::data(HormigaApp& app, PhoneUi& ph, Frame& f) {
  * a month of dots. The week strip picks a day; the day lists what is on it;
  * "Coming up" is the next fortnight at a glance. */
 void HormigaApp::PhoneUi::calendar(HormigaApp& app, PhoneUi& ph, Frame& f) {
+    // a day's note opens here, on the calendar's own stack (Hormiga Calendar)
+    if (f.route.rfind("note:", 0) == 0) {
+        note_page(app, ph, f, f.route.substr(5));
+        return;
+    }
     const long long today = hormiga::today_days();
     const long long monday = ph.day - weekday_mon0(ph.day);
     int y, m, d;
@@ -341,21 +352,30 @@ void HormigaApp::PhoneUi::calendar(HormigaApp& app, PhoneUi& ph, Frame& f) {
         std::snprintf(num, sizeof num, "%d", dd);
         const ImVec2 ns = ImGui::CalcTextSize(num);
         dl->AddText(ImVec2(c.x - ns.x * 0.5f, c.y + 6 + ws.y), col, num);
-        if (!app.cal_entries_on(yy, mm, dd).empty()) dl->AddCircleFilled(ImVec2(c.x, c.y + ch - 7), 3.0f, col);
+        // a dot for what is on, a second, the notes' colour, for a day with notes
+        const bool on = !app.cal_entries_on(yy, mm, dd).empty(), noted = !app.notes_on(yy, mm, dd).empty();
+        if (on) dl->AddCircleFilled(ImVec2(c.x - (noted ? 4.0f : 0.0f), c.y + ch - 7), 3.0f, col);
+        if (noted) dl->AddCircleFilled(ImVec2(c.x + (on ? 4.0f : 0.0f), c.y + ch - 7), 3.0f, kind_colour("note"));
     }
     ImGui::SetCursorScreenPos(ImVec2(strip.x, strip.y + ch + 8));
 
     // the day, and a one-line add for it ("Food drive 3pm-5pm")
     ImGui::SeparatorText(
         (std::string(kWeekday[weekday_mon0(ph.day)]) + ", " + std::to_string(d) + " " + kMonth[m - 1]).c_str());
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Add").x - ImGui::GetStyle().FramePadding.x * 2 - 10);
-    const bool go = ImGui::InputTextWithHint("##quick", "Add: Food drive 3pm-5pm", ph.quick, sizeof ph.quick,
-                                             ImGuiInputTextFlags_EnterReturnsTrue);
+    /* AN EVENT OR A TASK, the person's choice (2026-12-03): the box beside the
+     * line says which this one is, and either can become the other later. */
+    const float task_w = ImGui::GetFrameHeight() + ImGui::CalcTextSize("Task").x + ImGui::GetStyle().ItemInnerSpacing.x;
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Add").x - task_w - ImGui::GetStyle().FramePadding.x * 2 - 20);
+    const bool go = ImGui::InputTextWithHint("##quick", ph.quick_task ? "Add a task: Buy chairs 3pm" : "Add: Food drive 3pm-5pm",
+                                             ph.quick, sizeof ph.quick, ImGuiInputTextFlags_EnterReturnsTrue);
     maiz::text_input_kind(maiz::InputKind::Text, maiz::InputAction::Go); // "Go" adds it
+    ImGui::SameLine();
+    ImGui::Checkbox("Task", &ph.quick_task);
     ImGui::SameLine();
     if ((ImGui::Button("Add") || go) && ph.quick[0]) {
         hormiga::quick::Parsed qa;
         if (hormiga::quick::parse(ph.quick, qa)) {
+            if (ph.quick_task && qa.glyph == "event") qa.glyph = hormiga::tasks::kGlyph; // `!` still says incident
             app.cal_new_dated(qa.glyph.c_str(), y, m, d, qa.t0, qa.t1, qa.name.c_str());
             ph.quick[0] = 0;
         } else {
@@ -368,6 +388,11 @@ void HormigaApp::PhoneUi::calendar(HormigaApp& app, PhoneUi& ph, Frame& f) {
         if (when.empty()) when = hormiga::temper::field_value(n, "time");
         if (when.empty()) when = "all day";
         ImGui::PushID(n.name.c_str());
+        const bool is_task = hormiga::tasks::is_task(n), done = is_task && hormiga::tasks::is_done(n);
+        if (is_task) { // its box, before it: a task is ticked where it is seen
+            task_box(app, f, n);
+            ImGui::SameLine();
+        }
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(e.col));
         const bool hit =
             ImGui::Selectable(("##e" + n.name).c_str(), false, 0, ImVec2(0, ImGui::GetTextLineHeight() * 2.2f));
@@ -377,15 +402,50 @@ void HormigaApp::PhoneUi::calendar(HormigaApp& app, PhoneUi& ph, Frame& f) {
         const ImVec2 r0 = ImGui::GetItemRectMin();
         ImGui::GetWindowDrawList()->AddText(ImVec2(r0.x + 6, r0.y + 4), ImGui::GetColorU32(ImGuiCol_TextDisabled),
                                             when.c_str());
-        ImGui::GetWindowDrawList()->AddText(ImVec2(r0.x + 6 + ImGui::CalcTextSize("00:00  all").x, r0.y + 4),
-                                            e.incident ? IM_COL32(220, 90, 70, 255) : ImGui::GetColorU32(ImGuiCol_Text),
-                                            ((e.incident ? "! " : "") + title_of(n)).c_str());
+        const std::string shown = (e.incident ? "! " : "") + title_of(n);
+        const ImVec2 at(r0.x + 6 + ImGui::CalcTextSize("00:00  all").x, r0.y + 4);
+        const ImU32 ink = e.incident ? IM_COL32(220, 90, 70, 255)
+                          : done     ? ImGui::GetColorU32(ImGuiCol_TextDisabled)
+                                     : ImGui::GetColorU32(ImGuiCol_Text);
+        ImGui::GetWindowDrawList()->AddText(at, ink, shown.c_str());
+        if (done) { // finished, struck through, still on its day
+            const float my = at.y + ImGui::GetFontSize() * 0.55f;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(at.x, my), ImVec2(at.x + ImGui::CalcTextSize(shown.c_str()).x, my),
+                                                ink, 1.5f * ph.dp);
+        }
         ImGui::PopID();
         if (hit) f.stack->push("detail:" + n.name);
     };
     const auto today_list = app.cal_entries_on(y, m, d);
     if (today_list.empty()) ImGui::TextDisabled("Nothing on this day.");
     for (const auto& e : today_list) entry_row(e);
+
+    /* THE DAY'S NOTES (2026-11-30): its daily note and any note about it, beside
+     * the day and never among its entries (those are what a calendar exports;
+     * a note is never public). One tap opens or starts the daily note. */
+    {
+        const auto noted = app.notes_on(y, m, d);
+        ImGui::Spacing();
+        bool has_daily = false;
+        for (const maiz::SceneNode* n : noted) {
+            has_daily |= hormiga::notes::is_daily(*n);
+            ImGui::PushID(n->name.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kind_colour("note")));
+            const bool hit = ImGui::Selectable((std::string(ICON_FA_NOTE_STICKY "  ") + marker_caption(*n)).c_str(),
+                                               false, 0, ImVec2(0, ImGui::GetFrameHeight()));
+            ImGui::PopStyleColor();
+            ImGui::PopID();
+            if (hit) {
+                f.stack->push("note:" + n->name);
+                return;
+            }
+        }
+        if (!has_daily && ImGui::Button(ICON_FA_CALENDAR_DAY "  Write the day's note", ImVec2(-FLT_MIN, 0))) {
+            const std::string made = app.note_daily(y, m, d, true);
+            if (!made.empty()) f.stack->push("note:" + made);
+            return;
+        }
+    }
 
     ImGui::SeparatorText("Coming up");
     int shown = 0;

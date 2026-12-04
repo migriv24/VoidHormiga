@@ -9,6 +9,7 @@
 #include "domain/quick_add.hpp" // C1f: the one-line creation grammar (pure)
 #include "domain/rrule.hpp"     // C3a: recurrence, expanded for the grid
 #include "domain/naming.hpp"    // a quick-added title is its name
+#include "domain/tasks.hpp"     // a private task is minted with its own title field
 
 #include <unordered_map>
 
@@ -37,11 +38,15 @@ void HormigaApp::cal_new_dated(const char* glyph, int y, int m, int d, float t0,
     std::vector<std::string> cmds = {
         "rune new " + std::string(glyph) + " " + name,
         "set " + name + " date \"" + date + "\"",
-        "tag " + name + " +type:" + glyph};
-    if (title && *title) // `incident` has no title_en; its prose field is
-        cmds.push_back("set " + name +                       // `description`
-                       (std::string(glyph) == "incident" ? " description "
-                                                         : " title_en ") +
+        "tag " + name + " +type:" + glyph +
+            (std::string(glyph) == hormiga::tasks::kGlyph ? std::string(" +") + hormiga::tasks::kTaskTag : "")};
+    // the title goes in the kind's title field: `incident` has only its prose
+    // (`description`), a private `task` its `title` (domain/tasks.hpp)
+    if (title && *title)
+        cmds.push_back("set " + name +
+                       (std::string(glyph) == "incident"                ? " description "
+                        : std::string(glyph) == hormiga::tasks::kGlyph ? " title "
+                                                                        : " title_en ") +
                        text_arg(title));
     if (t0 >= 0) {
         if (std::string(glyph) == "incident") // a POINT in time, not a span
@@ -106,6 +111,10 @@ std::vector<HormigaApp::CalEntry> HormigaApp::cal_entries_on(int y, int m,
             // `day` runes are date-keyed TAG holders, not scheduled entries — they
             // get a subtle cell indicator (cal_day_tags), never an entry row.
             if (node.glyph == "day") continue;
+            // a NOTE about a day sits beside it (HormigaApp::notes_on), never
+            // among its entries: these are what the calendar exports and
+            // publishes, and a note is the internal-notes class (2026-11-30)
+            if (node.glyph == "note") continue;
             int yy, mm, dd;
             std::string ds = hormiga::temper::field_value(node, "date");
             const auto* own = hormiga::kinds::current().find(node.glyph);
@@ -167,6 +176,7 @@ std::vector<HormigaApp::CalEntry> HormigaApp::cal_entries_on(int y, int m,
         CalEntry e{&node, nullptr, 0, node.glyph == "incident"};
         e.col = e.incident                ? IM_COL32(200, 50, 50, 255)
                 : node.glyph == "event"   ? IM_COL32(63, 111, 174, 255)
+                : node.glyph == "task"    ? IM_COL32(47, 127, 216, 255)
                 : own                     ? (ImU32)kind_colour_u32(own->color, IM_COL32(110, 110, 118, 255))
                                           : IM_COL32(110, 110, 118, 255);
         if (own) e.icon = kind_icon_named(own->icon);

@@ -32,16 +32,25 @@ void HormigaApp::draw_publish_body() {
     const maiz::Scene farm = maiz::project_scene(core, ao);
 
     // ── what is being published ────────────────────────────────────────────
-    std::vector<std::string> sites;
+    std::vector<std::string> sites, websites; // websites: documents with pages
     for (const auto& m : project_all_mantles())
         for (const auto& n : m.nodes)
             if (n.glyph == "page" || n.glyph == "hero") {
                 if (std::find(sites.begin(), sites.end(), m.mantle) == sites.end())
                     sites.push_back(m.mantle);
-                break;
+                if (n.glyph == "page") { websites.push_back(m.mantle); break; }
             }
-    if (publish_doc.empty())
-        publish_doc = cur_doc.empty() ? (sites.empty() ? "" : sites.front()) : cur_doc;
+    /* NEVER DEFAULT TO A DOCUMENT THAT IS NOT A WEBSITE (2026-11-18, a field
+     * report). This was `cur_doc`, which every open sets to the sample
+     * newsletter, and "Publish now" re-renders WHAT before uploading: a person
+     * who pressed it without touching WHAT replaced their live site with a
+     * near-empty page. The open document is the default only when it HAS pages;
+     * otherwise the first website. */
+    if (publish_doc.empty()) {
+        if (std::find(websites.begin(), websites.end(), cur_doc) != websites.end()) publish_doc = cur_doc;
+        else if (!websites.empty()) publish_doc = websites.front();
+        else publish_doc = sites.empty() ? "" : sites.front();
+    }
 
     ImGui::TextDisabled("WHAT");
     ImGui::SetNextItemWidth(260);

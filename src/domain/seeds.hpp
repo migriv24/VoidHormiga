@@ -182,6 +182,21 @@ inline std::vector<std::string> seed_transcript() {
     };
 }
 
+/* The fifty cats, in the order their photos are numbered (cat-01 is the first).
+ * A function so the colony's media and websites (domain/cat_sites.hpp) name
+ * the same cats the colony does. */
+inline const std::vector<std::string>& cat_colony_names() {
+    static const std::vector<std::string> names = {
+        "garfield","whiskers","luna","simba","mittens","shadow","tigger","oreo",
+        "felix","cleo","milo","nala","jasper","pepper","socks","binx","salem",
+        "pumpkin","biscuit","noodle","waffles","mochi","pickles","gizmo","toby",
+        "chairman-meow","sir-pounce","dr-mittens","admiral-fluff","captain-whisker",
+        "professor-paws","duchess","tibbers","marmalade","clementine","hobbes",
+        "bandit","ziggy","cricket","olive","hazel","poppy","bean","tofu","dumpling",
+        "goose","moose","biscotti","espresso","latte"};
+    return names;
+}
+
 /* The CAT COLONY — Hormiga's shipped DEFAULT dataset (okf/concepts/projects/cat-dataset.md).
  * A public, fictional, freely-editable demo so anyone can try Hormiga (and so we
  * can exercise Allomone on data we're free to reshape, unlike a real org). Built
@@ -198,14 +213,7 @@ inline std::vector<std::string> seed_cat_transcript() {
 
     say("mantle new demo-org");
 
-    const std::vector<std::string> names = {
-        "garfield","whiskers","luna","simba","mittens","shadow","tigger","oreo",
-        "felix","cleo","milo","nala","jasper","pepper","socks","binx","salem",
-        "pumpkin","biscuit","noodle","waffles","mochi","pickles","gizmo","toby",
-        "chairman-meow","sir-pounce","dr-mittens","admiral-fluff","captain-whisker",
-        "professor-paws","duchess","tibbers","marmalade","clementine","hobbes",
-        "bandit","ziggy","cricket","olive","hazel","poppy","bean","tofu","dumpling",
-        "goose","moose","biscotti","espresso","latte"};
+    const std::vector<std::string>& names = cat_colony_names();
     const std::vector<std::string> coats = {"orange","black","white","gray",
         "calico","tabby","tuxedo","tortoiseshell"};
     const std::vector<std::string> breeds = {"tabby","siamese","persian",

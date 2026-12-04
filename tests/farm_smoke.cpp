@@ -90,6 +90,11 @@ int main() {
         CHECK(!farm::kind_by_id("image-host")->answer("host-file")->after_publish);
         // a planned answerer is listed, and says so
         CHECK(answering("send-newsletter") == "mail-domain " && farm::kind_by_id("mail-domain")->planned);
+        // the grocery workflow's two asks (issue #3) are named as questions, listed
+        // before any node kind answers them -- a question no kind answers yet is
+        // still listed, because it says what is missing.
+        CHECK(farm::question("lookup-product") && farm::question("print-label"));
+        CHECK(answering("lookup-product").empty() && answering("print-label").empty());
         for (const auto& k : farm::kinds()) // every answer names a question the catalogue knows
             for (const auto& a : k.answers) CHECK(farm::question(a.id));
         // in the glyph Hormiga registers with Void Core, so every surface reads one shape (a built-in

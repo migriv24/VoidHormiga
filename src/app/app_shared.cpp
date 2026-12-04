@@ -396,6 +396,10 @@ std::string marker_caption(const maiz::SceneNode& n) {
     const auto nl = t.find_first_of("\r\n");
     if (nl != std::string::npos) t.resize(nl);
     while (!t.empty() && t.back() == ' ') t.pop_back();
+    // a markdown heading reads as its words (`# Monday` is "Monday")
+    std::size_t lead = 0;
+    while (lead < t.size() && t[lead] == '#') ++lead;
+    if (lead && lead < t.size() && t[lead] == ' ') t.erase(0, lead + 1);
     if (t.size() > 32) { // cut on a character boundary, not inside one
         size_t k = 31;
         while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) --k;
@@ -834,15 +838,31 @@ std::string meet_contrast(const std::string& fg, const std::string& bg,
     return ink_on(bg);
 }
 
-SiteTheme read_site_theme(maiz::Core& core) {
+SiteTheme read_site_theme(maiz::Core& core, const std::string& doc) {
     SiteTheme t;
+    /* ── A DOCUMENT MAY WEAR ITS OWN THEME (2026-11-18) ──────────────────────
+     *
+     * The theme was one set of `theme.*` keys for the whole organization, so a
+     * database with two websites had one look: a community hub and a design
+     * studio's portfolio could not both exist in it, and the cat colony could
+     * not test more than one template at a time. A key written as
+     * `<document>:theme.<key>` now wins for that document, and every key it
+     * does not state falls through to the organization's. Config, like the rest
+     * of the theme: logged, replayable, no new verb (okf/concepts/website/themes.md). */
+    auto get = [&](const std::string& key) {
+        if (!doc.empty()) {
+            std::string v = core.dispatch("config get " + doc + ":" + key).data;
+            if (!v.empty() && v != "null" && v != "\"\"") return v;
+        }
+        return core.dispatch("config get " + key).data;
+    };
     auto hex = [&](const char* key, const char* def) {
-        std::string s = core.dispatch(std::string("config get ") + key).data;
+        std::string s = get(key);
         size_t hp = s.find('#');
         return hp != std::string::npos ? s.substr(hp, 7) : std::string(def);
     };
     auto digit = [&](const char* key, int def) {
-        std::string s = core.dispatch(std::string("config get ") + key).data;
+        std::string s = get(key);
         for (char c : s)
             if (c >= '0' && c <= '9') return c - '0';
         return def;
@@ -851,16 +871,16 @@ SiteTheme read_site_theme(maiz::Core& core) {
     t.accent2 = hex("theme.accent2", t.accent.c_str()); // default: same as accent
     t.bg = hex("theme.bg", "#faf8f3");
     t.ink = hex("theme.ink", "#20201d");
-    t.preset = std::clamp(digit("theme.preset", 0), 0, 4);
+    t.preset = std::clamp(digit("theme.preset", 0), 0, 6);
     t.font = std::clamp(digit("theme.font", 0), 0, kNumFonts - 1);
     t.bodyfont = std::clamp(digit("theme.bodyfont", 0), 0, kNumFonts - 1);
     t.scale = std::clamp(digit("theme.scale", 2), 0, 4);
     t.radius = std::clamp(digit("theme.radius", 2), 0, 4);
     t.texture = std::clamp(digit("theme.texture", 0), 0, 3);
-    t.dark = core.dispatch("config get theme.dark").data.find('0') ==
+    t.dark = get("theme.dark").find('0') ==
              std::string::npos;
     auto str = [&](const char* key) {
-        std::string v = core.dispatch(std::string("config get ") + key).data;
+        std::string v = get(key);
         if (v.size() >= 2 && v.front() == '"' && v.back() == '"')
             v = v.substr(1, v.size() - 2);
         return v == "null" ? std::string() : v;

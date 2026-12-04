@@ -55,3 +55,8 @@ entry itself stays as it was written.
   imported administrative boundaries froze 0.2.7's map Inspector at 900 ms a
   frame. Every polygon measure had been made on shapes of four to six corners,
   and the position writer's "~1 cm" was a comment, not a test.
+- [2026-11-18 — the size nobody saw](/discussion/2026-11-18-the-size-nobody-saw.md):
+  every fluid font size in the website's stylesheet was invalid CSS (no spaces
+  around `+` inside `clamp`), so headings had rendered at the browser default
+  since the first site. Found by screenshotting a template; every check before
+  had read the output as text.

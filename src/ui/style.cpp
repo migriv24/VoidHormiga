@@ -219,11 +219,25 @@ void HormigaApp::draw_style_tab() {
         if (ImGui::BeginTabItem("Layout")) {
             ImGui::SeparatorText("Preset (aesthetic mode)");
             const char* presets[] = {"Clean", "Soft (neumorphic)", "Bold (maximal)",
-                                     "Editorial", "Glass"};
-            int_combo("##preset", theme_preset, presets, 5, "theme.preset");
+                                     "Editorial", "Glass", "Studio", "Hub"};
+            int_combo("##preset", theme_preset, presets, 7, "theme.preset");
             ImGui::TextDisabled("Clean = cards + shadows; Soft = neumorphic;\n"
                                 "Bold = hard edges, huge type; Editorial =\n"
-                                "print-like hairlines; Glass = frosted cards");
+                                "print-like hairlines; Glass = frosted cards;\n"
+                                "Studio = dark, giant type, motion; Hub =\n"
+                                "friendly, rounded, colourful community site");
+            /* A document may wear its own theme (`<doc>:theme.*`, 2026-11-18).
+             * This tab edits the ORGANIZATION's, so say when the open document
+             * overrides it — otherwise a change here looks like it did nothing. */
+            if (!cur_doc.empty()) {
+                const std::string probe = core.dispatch("config get " + cur_doc + ":theme.preset").data +
+                                          core.dispatch("config get " + cur_doc + ":theme.accent").data;
+                if (probe.find_first_not_of("\" null") != std::string::npos)
+                    ImGui::TextColored(ImVec4(0.85f, 0.6f, 0.2f, 1.0f),
+                                       "This document has its own theme (%s:theme.*),\n"
+                                       "which wins over these settings for it.",
+                                       cur_doc.c_str());
+            }
 
             ImGui::SeparatorText("Shape & texture");
             const char* radii[] = {"Square (0)", "Subtle (6)", "Rounded (14)",

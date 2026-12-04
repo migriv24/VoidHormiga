@@ -7,6 +7,9 @@
 
 #include "app/app_internal.hpp"
 #include "render/text.hpp" // the helpers both output domains share
+#include "render/exif.hpp" // a published photo carries no location
+#include <fstream>
+#include <iterator>
 #include "json.hpp" // theme/menu/embed payloads are JSON on the wire
 #include "stb_image_write.h" // decls only - gallery thumbnails; the ONE
 #include "lucide_icons.hpp"  // vendored SVG icon paths (ISC; vendor/icons)
@@ -41,8 +44,31 @@ std::string HormigaApp::stage_site_asset(const std::string& rel) {
         const auto dtm = fs::last_write_time(dest, e2);
         stale = e1 || e2 || ssz != dsz || stm > dtm;
     }
-    if (stale)
+    if (stale) {
         fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
+        /* ── A PUBLISHED PHOTO CARRIES NO LOCATION (2026-11-18) ───────────────
+         *
+         * Until today this was the whole of staging: a byte-for-byte copy, so
+         * every JPEG on a Hormiga website kept its EXIF, and a phone writes the
+         * GPS position of every photo it takes. The copy on the site is the one
+         * that is cleaned (the organization's own file is left as it is), in
+         * place and at the same size, so the size-and-time check above stays
+         * true. render/exif.hpp says what is removed and why. */
+        std::string ext = dest.extension().string();
+        for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+        if (!ec && (ext == ".jpg" || ext == ".jpeg")) {
+            std::ifstream in(dest, std::ios::binary);
+            std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)), {});
+            in.close();
+            if (hormiga::exif::strip_gps(bytes)) {
+                std::ofstream o(dest, std::ios::binary | std::ios::trunc);
+                o.write((const char*)bytes.data(), (std::streamsize)bytes.size());
+                log.push_back({"info", "render",
+                               "removed the GPS position from " + src.filename().string() +
+                                   " before publishing it (the file beside the database is unchanged)"});
+            }
+        }
+    }
     return "assets/" + src.filename().string(); // site-relative href
 }
 
@@ -232,6 +258,15 @@ std::string HormigaApp::site_thumb(const std::string& staged_rel, int max_w) {
     if (!fs::exists(src, ec)) return {};
     // under ~200 KB is already a thumbnail's worth of bytes; leave it be
     if (fs::file_size(src, ec) < 200u * 1024u || ec) return {};
+    /* AN ANIMATION IS NEVER THUMBNAILED (2026-11-18). stb decodes a GIF's
+     * first frame, so the "thumbnail" of a moving picture was a still JPEG and
+     * every GIF on a page stood still. The original is served instead; a
+     * gallery that wants life on the page has to be given the moving file. */
+    {
+        std::string ext = src.extension().string();
+        for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+        if (ext == ".gif" || ext == ".webp" || ext == ".apng") return {};
+    }
     const std::string stem = src.stem().string();
     const fs::path dest = src.parent_path() / (stem + "-thumb.jpg");
     const std::string rel = "assets/" + dest.filename().string();

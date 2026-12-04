@@ -686,8 +686,9 @@ struct SiteTheme {
     bool grid_even = true;
     bool icons = true;  // icons beside dates/places/roles on generated cards
     const char* body_class() const {
-        static const char* c[] = {"clean", "soft", "bold", "editorial", "glass"};
-        return c[std::clamp(preset, 0, 4)];
+        // studio + hub joined 2026-11-18 with the website templates (website/themes.md)
+        static const char* c[] = {"clean", "soft", "bold", "editorial", "glass", "studio", "hub"};
+        return c[std::clamp(preset, 0, 6)];
     }
     // preset + texture + grid rhythm, the full <body> class list
     std::string body_classes() const {
@@ -708,7 +709,7 @@ struct SiteTheme {
 /* The theme from CONFIG (the persisted, authoritative source — the Style tab
  * writes it on every change, and console/agent `config set theme.*` reaches it
  * too). Rendering reads config, not the ImGui members, so both paths agree. */
-SiteTheme read_site_theme(maiz::Core& core);
+SiteTheme read_site_theme(maiz::Core& core, const std::string& doc = {}); // doc: its own <doc>:theme.* keys win
 
 /* ── colour arithmetic, shared by the renderer and the Style tab ─────────────
  *

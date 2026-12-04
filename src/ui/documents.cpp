@@ -66,6 +66,8 @@ void HormigaApp::apply_template(const hormiga::DocTemplate& t) {
         theme_dark = (t.dark != 0);
         pending_cmds.push_back(std::string("config set theme.dark \"") + (t.dark ? "1" : "0") + "\"");
     }
+    for (const auto& [k, v] : t.theme_extra) // accent2, bodyfont, radius, ...
+        pending_cmds.push_back("config set theme." + k + " \"" + v + "\"");
     pending_cmds.push_back(std::string("use ") + kDataMantle);
     ed.selection.clear();
     cur_page.clear();

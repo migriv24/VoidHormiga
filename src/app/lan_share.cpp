@@ -193,8 +193,8 @@ std::string LanRuntime::strip_private(HormigaApp& app, const std::string& state_
 Plan LanRuntime::build_plan(HormigaApp& app, std::string* state_out) {
     Plan p;
     if (app.wstore.partial())
-        p.notes.push_back("this database is larger than this computer holds at once, and sharing it waits for "
-                          "sharing to work on the database itself");
+        p.notes.push_back("this database is larger than this computer holds at once, so sharing over the local "
+                          "network is refused until sharing can send the whole database (not just the loaded part)");
     maiz::Scene farm = project(app.core, kAntfarmMantle);
     const auto share = hormiga::collab::share_settings(farm);
     const std::vector<fs::path> dirs = app.key_dirs();
@@ -300,6 +300,17 @@ bool LanRuntime::start_sharing(HormigaApp& app, std::string& error) {
     }
     if (rt.me.username.empty()) {
         error = "set a username in your Profile first - it is how the other device sees you";
+        return false;
+    }
+    /* THE STORE-BACKED DATABASE IS REFUSED (issue #6, 2026-11-25). Core holds
+     * only the loaded working set of a partial store, so `export_state()` would
+     * pack a database missing most of its runes, and packing the whole .miga
+     * would send the private runes the plan exists to strip. Until sharing works
+     * on the database itself (the store file, stripped rune by rune), sharing is
+     * refused rather than sending a partial database silently. The words live in
+     * lan::sharing_refusal, pinned in lan_smoke. */
+    if (const std::string why = hormiga::lan::sharing_refusal(app.wstore.partial()); !why.empty()) {
+        error = why;
         return false;
     }
     /* THE SHARED HISTORY STARTS HERE. The database gets its sync id before it is

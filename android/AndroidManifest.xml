@@ -47,8 +47,24 @@
   <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
   <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
 
+  <!-- Reminders (Q146, decided 2026-12-03): a calendar's notification at the
+       minute it is due, and again after the phone restarts. Every app declares
+       them, because every app is one Hormiga that may hold a dated thing.
+       POST_NOTIFICATIONS is the one the person is ASKED for (Android 13+);
+       the rest are granted at install. USE_EXACT_ALARM is the calendar/alarm
+       apps' permission (Android 13+); SCHEDULE_EXACT_ALARM is its older form,
+       capped where USE_EXACT_ALARM takes over. No camera, no microphone, no
+       contacts and no device calendar until a feature uses one (the author:
+       "right now we don't need camera, and kinda don't need microphone"). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+
   <application
       android:label="Void Hormiga"
+      android:icon="@mipmap/ic_launcher"
       android:hasCode="true"
       android:extractNativeLibs="true"
       android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

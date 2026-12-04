@@ -76,10 +76,10 @@ body.tx-grid{background-image:linear-gradient(color-mix(in srgb,var(--ink) 6%,tr
 body.tx-hatch{background-image:repeating-linear-gradient(45deg,color-mix(in srgb,var(--ink) 5%,transparent) 0 1px,transparent 1px 9px)}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 /* fluid type scale: readable on a phone, generous on a wide screen */
-h1{font-family:var(--headf);font-size:clamp(2.1rem,1.2rem+3.6vw,4rem);line-height:1.05;
+h1{font-family:var(--headf);font-size:clamp(2.1rem,1.2rem + 3.6vw,4rem);line-height:1.05;
   letter-spacing:-.02em;font-weight:800;margin:.2em 0}
-body.bold h1{font-size:clamp(2.6rem,1.4rem+5vw,5.5rem);letter-spacing:-.03em;text-transform:uppercase}
-h2.section{font-family:var(--headf);font-size:clamp(1.5rem,1.1rem+1.4vw,2.3rem);font-weight:800;letter-spacing:-.01em;
+body.bold h1{font-size:clamp(2.6rem,1.4rem + 5vw,5.5rem);letter-spacing:-.03em;text-transform:uppercase}
+h2.section{font-family:var(--headf);font-size:clamp(1.5rem,1.1rem + 1.4vw,2.3rem);font-weight:800;letter-spacing:-.01em;
   margin:2.4em 0 .4em;scroll-margin-top:80px;position:relative;padding-bottom:.3em}
 h2.section::after{content:"";position:absolute;left:0;bottom:0;width:64px;height:4px;
   border-radius:3px;background:var(--accent)}
@@ -158,12 +158,12 @@ nav a.on{color:var(--accent);font-weight:700;background:color-mix(in srgb,var(--
 a.clickable{display:block;color:inherit;text-decoration:none;cursor:pointer}
 /* W3 richer sections: pull-quote, stat/metric, divider */
 .pullquote{margin:24px 0;padding:8px 0 8px 24px;border-left:4px solid var(--accent);
-  font-size:clamp(1.15rem,1rem+.6vw,1.5rem);line-height:1.4;font-style:italic;color:var(--ink)}
+  font-size:clamp(1.15rem,1rem + .6vw,1.5rem);line-height:1.4;font-style:italic;color:var(--ink)}
 .pullquote p{margin:0}
 .pullquote cite{display:block;margin-top:10px;font-size:.85rem;font-style:normal;
   color:var(--muted);letter-spacing:.02em}
 .stat{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 8px}
-.stat-num{font-size:clamp(2.2rem,1.5rem+2.4vw,3.4rem);font-weight:800;line-height:1;
+.stat-num{font-size:clamp(2.2rem,1.5rem + 2.4vw,3.4rem);font-weight:800;line-height:1;
   color:var(--accent);letter-spacing:-.02em}
 .stat-label{margin-top:8px;color:var(--muted);font-size:.95rem}
 .divider{margin:22px 0}
@@ -350,7 +350,7 @@ body.even-grid .cards>.card>p:last-child{margin-bottom:0}
 .feature .feature-in{position:relative;padding:clamp(20px,3.4vw,40px);width:100%;
   max-width:70ch;min-width:0}
 .feature h2{font-family:var(--headf);font-weight:800;letter-spacing:-.015em;
-  margin:0 0 .35em;font-size:clamp(1.5rem,1.1rem+1.9vw,2.6rem);line-height:1.1}
+  margin:0 0 .35em;font-size:clamp(1.5rem,1.1rem + 1.9vw,2.6rem);line-height:1.1}
 /* over a photograph the text is white with a shadow; on the plain variant it
    is the page's own ink, because there is nothing to read it against */
 .feature.imaged .feature-in{color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.5)}
@@ -374,7 +374,7 @@ body.even-grid .cards>.card>p:last-child{margin-bottom:0}
 .evflier .tile.flier img{height:auto;object-fit:contain}
 .evflier-body{min-width:0}
 .evflier-body h3{font-family:var(--headf);margin:0 0 .4em;
-  font-size:clamp(1.15rem,1rem+.7vw,1.5rem)}
+  font-size:clamp(1.15rem,1rem + .7vw,1.5rem)}
 .evflier-body p{overflow-wrap:anywhere}
 @media(max-width:720px){.evflier.side{grid-template-columns:1fr}}
 
@@ -464,7 +464,7 @@ nav a.langswitch{margin-left:8px;border:1px solid var(--line);font-weight:600}
    and giving both the same decoration would flatten the two levels back into
    one. */
 .prose-heading{font-family:var(--headf);font-weight:800;
-  font-size:clamp(1.1rem,1rem+.4vw,1.35rem);line-height:1.25;
+  font-size:clamp(1.1rem,1rem + .4vw,1.35rem);line-height:1.25;
   margin:1.6em 0 .2em;letter-spacing:-.01em}
 .prose-heading + .prose{margin-top:0}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
@@ -589,7 +589,7 @@ nav a.langswitch{margin-left:8px;border:1px solid var(--line);font-weight:600}
 .calwidget{margin:14px 0;border:1px solid var(--line);border-radius:10px;
   background:var(--card);padding:12px}
 .calwidget .cal-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.calwidget .cal-bar button{border:1px solid var(--line);background:#fff;border-radius:6px;
+.calwidget .cal-bar button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;
   padding:4px 10px;cursor:pointer;font-size:13px}
 .calwidget .cal-bar button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .calwidget .cal-bar .cal-title{font-weight:700;margin:0 6px}
@@ -597,8 +597,8 @@ nav a.langswitch{margin-left:8px;border:1px solid var(--line);font-weight:600}
 .calwidget table{width:100%;border-collapse:collapse;table-layout:fixed}
 .calwidget th{font-size:12px;color:var(--muted);padding:4px;border-bottom:1px solid var(--line)}
 .calwidget td{vertical-align:top;border:1px solid var(--line);padding:3px;height:84px;font-size:12px}
-.calwidget td.other{background:#faf9f6}
-.calwidget td.today{background:#fff7e4}
+.calwidget td.other{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.calwidget td.today{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .calwidget .dnum{color:var(--muted);font-size:11px}
 .calwidget .ent{display:block;margin:2px 0;padding:1px 5px;border-radius:4px;
   color:#fff;text-decoration:none;overflow:hidden;white-space:nowrap;
@@ -610,7 +610,7 @@ nav a.langswitch{margin-left:8px;border:1px solid var(--line);font-weight:600}
 .calwidget .cols{display:grid;gap:8px}
 .calwidget .col{border:1px solid var(--line);border-radius:8px;padding:6px;min-height:180px}
 .calwidget .col h4{margin:0 0 6px;font-size:13px}
-.calwidget .col.today{background:#fff7e4}
+.calwidget .col.today{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 /* ── MOBILE (2026-08-20) ─────────────────────────────────────────────────────
    The author: *"calendar doesn't work well in mobile. overall, we really need
    to consider mobile too."* Both halves are addressed here, and the calendar
@@ -728,3 +728,291 @@ nav a.langswitch{margin-left:8px;border:1px solid var(--line);font-weight:600}
 .prose-list{margin:0 0 .9em;padding-left:1.4em}
 .prose-list li{margin:.28em 0}
 .prose-list li::marker{color:var(--accent)}
+
+/* ═══ 2026-11-18: THE WEBSITE'S OWN FEATURES (okf/concepts/website/) ═══════
+   Everything below arrived the day the website stopped being an afterthought
+   of the newsletter: the chrome that follows the visitor, the community
+   calendar's facet bar, the gallery, three new blocks, two new presets. Each
+   rule reads the theme's tokens; none states a colour of its own except where
+   it sits on a photograph and must read on any picture. */
+
+/* ── the header condenses once the page moves; the phone gets a menu ─────── */
+:root{--head-h:64px;--sub-h:0px}
+.site-head{transition:box-shadow .25s,background .25s}
+.site-head .wrap{transition:padding .25s}
+.site-head.scrolled{box-shadow:0 6px 24px -14px rgba(0,0,0,.35)}
+.site-head.scrolled .wrap{padding-top:8px;padding-bottom:8px}
+.site-head.scrolled .brand-mark{height:28px}
+.menu-btn{display:none;margin-left:auto;background:none;border:1px solid var(--line);color:var(--ink);
+  border-radius:10px;width:44px;height:44px;align-items:center;justify-content:center;cursor:pointer}
+.menu-btn .ico{width:22px;height:22px;margin:0;opacity:1}
+h2.section{scroll-margin-top:calc(var(--head-h) + var(--sub-h) + 16px)}
+@media(max-width:640px){
+  .js .menu-btn{display:flex}
+  .js .site-head nav{display:none;width:100%;flex-direction:column;gap:2px;padding:6px 0 10px}
+  .js .site-head.nav-open nav{display:flex}
+  .js .site-head nav a{justify-content:flex-start}
+}
+/* ── the page's own sections: a second bar that forms and follows ───────── */
+.subnav{position:sticky;top:var(--head-h);z-index:15;margin:0 -24px 8px;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px) saturate(1.3);
+  border-bottom:1px solid var(--line)}
+.subnav-in{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:8px 24px}
+.subnav-in::-webkit-scrollbar{display:none}
+.subnav a{flex:0 0 auto;color:var(--muted);text-decoration:none;font-size:.88rem;font-weight:600;
+  padding:6px 12px;border-radius:999px;white-space:nowrap;transition:background .2s,color .2s}
+.subnav a:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.subnav a.on{color:var(--on-accent);background:var(--accent)}
+@media(max-width:900px){.subnav{margin-left:-18px;margin-right:-18px}.subnav-in{padding-left:18px;padding-right:18px}}
+/* ── back to top ─────────────────────────────────────────────────────────── */
+.totop{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:30;
+  width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:var(--accent);color:var(--on-accent);text-decoration:none;font-size:20px;font-weight:700;
+  box-shadow:var(--shadow);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .25s,transform .25s}
+.totop.show{opacity:1;transform:none;pointer-events:auto}
+html:not(.js) .totop{display:none}
+
+/* ── buttons: a smaller one and a quiet one ──────────────────────────────── */
+.btn.small{padding:7px 14px;font-size:.88rem;border-radius:8px;margin:4px 0}
+.btn.small .ico{width:1em;height:1em;margin-right:.35em;vertical-align:-.12em;opacity:1}
+.btn.ghost{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.btn.ghost:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+
+/* ── the directory: a monogram for a missing photo, links that fit ───────── */
+.avatar.mono{display:flex;align-items:center;justify-content:center;width:104px;height:104px;margin:0 auto 10px;
+  border-radius:50%;background:var(--mono,var(--accent));color:#fff;font-family:var(--headf);font-weight:800;
+  font-size:2.1rem;letter-spacing:.02em;border:2px solid var(--line);user-select:none}
+.cards.directory.list .avatar.mono{width:56px;height:56px;margin:0;font-size:1.15rem;flex:0 0 auto}
+.card.person .person-body{min-width:0}
+.cards.directory.list .card.person .person-body{flex:1}
+.card.person .bio{margin:.5em 0}
+.card.person .meta-row{justify-content:center}
+.cards.directory.list .card.person .meta-row{justify-content:flex-start}
+.short-link{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  vertical-align:bottom;overflow-wrap:normal}
+.cards.directory.carousel{scroll-behavior:smooth;scrollbar-width:thin}
+
+/* ── the community calendar: facts, a free badge, a facet bar ────────────── */
+.card.event{position:relative}
+.card.event .eyebrow{margin:0 0 4px;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent)}
+.badge{display:inline-block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+  padding:3px 9px;border-radius:999px}
+.badge.free{background:#1f7a4d;color:#fff;position:absolute;top:12px;right:12px}
+.card.event .meta-row.when span{font-weight:700;color:var(--ink)}
+.card-cta{margin:.6em 0 0}
+.facetbar{position:sticky;top:calc(var(--head-h) + var(--sub-h));z-index:12;margin:14px 0 6px;padding:10px 12px;
+  border:1px solid var(--line);border-radius:var(--r);background:color-mix(in srgb,var(--bg) 92%,transparent);
+  backdrop-filter:blur(10px) saturate(1.3)}
+.facet-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.facet-row + .facet-row{margin-top:8px}
+.facet-name{font-size:.75rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+  margin-right:4px}
+.facet-search{flex:1 1 200px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:999px;
+  background:var(--card);color:var(--ink);font:inherit}
+.facet-count{margin-left:auto;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.facet-clear{border:none;background:none;color:var(--accent);font-weight:700;cursor:pointer;font:inherit}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:.85rem;
+  transition:background .15s,border-color .15s,color .15s}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip .n{font-size:.75em;opacity:.7;font-variant-numeric:tabular-nums}
+.chip.toggle input{accent-color:var(--accent);margin:0}
+html:not(.js) .facetbar .chip,html:not(.js) .facet-clear,html:not(.js) .facet-search{display:none}
+.card.filtered-out{display:none!important}
+.js .cards [data-more]:not(.revealed):not(.paged){display:none}
+.more-wrap{text-align:center;margin:18px 0}
+html:not(.js) .more-wrap{display:none}
+
+/* ── the gallery ─────────────────────────────────────────────────────────── */
+.gx{margin:16px 0 28px;--row-h:clamp(160px,22vw,260px)}
+.gx-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 10px}
+.gx-count{font-weight:700;font-variant-numeric:tabular-nums}
+.gx-views{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-left:auto}
+.gx-views button{border:none;background:var(--card);color:var(--muted);padding:7px 14px;cursor:pointer;font:inherit;
+  font-size:.85rem;font-weight:600}
+.gx-views button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.gx-clear{border:none;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
+.gx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+html:not(.js) .gx-chips,html:not(.js) .gx-views{display:none}
+.chip .dot{width:12px;height:12px;border-radius:50%;display:inline-block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.dot.f-black{background:#151515}.dot.f-white{background:#f6f6f2}.dot.f-gray{background:#9a9a9a}
+.dot.f-brown{background:#7b5233}.dot.f-red{background:#d23b3b}.dot.f-orange{background:#ee8a2a}
+.dot.f-yellow{background:#ecc832}.dot.f-green{background:#3f9e4f}.dot.f-teal{background:#1fa3a0}
+.dot.f-blue{background:#3270d6}.dot.f-purple{background:#7f4cc7}.dot.f-pink{background:#e46aa6}
+.gx-album{margin:0 0 22px}
+.gx-album-head{display:flex;align-items:baseline;gap:10px;margin:18px 0 10px;
+  padding-bottom:6px;border-bottom:1px solid var(--line)}
+.gx-album-head h3{margin:0;font-family:var(--headf)}
+.gx-album-head .n{margin-left:auto}
+.gx-item{margin:0;position:relative}
+.gx-link{display:block;position:relative;overflow:hidden;border-radius:calc(var(--r) * .5);
+  background:var(--dom,var(--card));cursor:zoom-in}
+.gx-item img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.2,.7,.3,1)}
+.gx-link:hover img{transform:scale(1.035)}
+.gx-badge{position:absolute;left:8px;top:8px;font-size:.66rem;font-weight:800;letter-spacing:.08em;padding:2px 6px;
+  border-radius:4px;background:rgba(0,0,0,.6);color:#fff}
+.gx-cap{display:none}
+.gx-cap .t{display:block;font-weight:600}
+/* JUSTIFIED ROWS, in CSS: each photo grows in proportion to its own shape, so a
+   row fills the width at one height; the spacer keeps the last row honest. */
+.gx[data-view="justified"] .gx-grid{display:flex;flex-wrap:wrap;gap:var(--gap,8px)}
+.gx[data-view="justified"] .gx-grid::after{content:"";flex-grow:999999}
+.gx[data-view="justified"] .gx-item{flex:calc(var(--ar) * 100) 1 calc(var(--ar) * var(--row-h));
+  aspect-ratio:var(--ar)}
+.gx[data-view="justified"] .gx-link{height:100%}
+/* THE FEED: one column, the photo at full width, its words under it */
+.gx[data-view="feed"] .gx-grid{display:flex;flex-direction:column;gap:34px;max-width:760px;margin:0 auto}
+.gx[data-view="feed"] .gx-item img{height:auto;object-fit:contain}
+.gx[data-view="feed"] .gx-cap{display:block;margin-top:10px}
+.gx[data-view="feed"] .gx-link{border-radius:4px}
+/* THE GRID: squares, edge to edge */
+.gx[data-view="grid"] .gx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}
+.gx[data-view="grid"] .gx-item{aspect-ratio:1}
+.gx[data-view="grid"] .gx-link{height:100%;border-radius:2px}
+@media(max-width:640px){.gx{--row-h:120px}.gx-views{margin-left:0}
+  .gx[data-view="grid"] .gx-grid{grid-template-columns:repeat(3,1fr);gap:2px}}
+/* THE VIEWER: the photo large, what is known about it beside it */
+html.gv-open{overflow:hidden}
+.gv{position:fixed;inset:0;z-index:200;background:rgba(8,8,10,.94);color:#eee;display:grid;
+  grid-template-columns:56px 1fr 56px minmax(260px,340px);grid-template-rows:1fr;align-items:center}
+.gv[hidden]{display:none}
+.gv-stage{grid-column:2;margin:0;height:100vh;display:flex;align-items:center;justify-content:center;padding:28px 0;
+  background:transparent!important}
+.gv-stage img{max-width:100%;max-height:calc(100vh - 56px);object-fit:contain;border-radius:4px;
+  box-shadow:0 20px 60px -20px rgba(0,0,0,.8)}
+.gv-prev,.gv-next,.gv-x{background:rgba(255,255,255,.08);border:none;color:#fff;cursor:pointer;border-radius:50%;
+  width:44px;height:44px;font-size:28px;line-height:1;justify-self:center}
+.gv-prev{grid-column:1}.gv-next{grid-column:3}
+.gv-prev:hover,.gv-next:hover,.gv-x:hover{background:rgba(255,255,255,.18)}
+.gv-x{position:absolute;top:14px;right:14px;z-index:2}
+.gv-info{grid-column:4;height:100vh;overflow-y:auto;padding:64px 22px 28px;background:#141417;
+  border-left:1px solid rgba(255,255,255,.08)}
+.gv-info h3{margin:0 0 4px;font-family:var(--headf);font-size:1.25rem;color:#fff}
+.gv-info .meta{color:#aaa;margin:0 0 14px}
+.gv-row{display:flex;flex-direction:column;margin:0 0 12px}
+.gv-row .k,.gv-info p.k{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:#888;margin:0 0 2px}
+.gv-row .v{color:#eee}
+.gv-exp{font-variant-numeric:tabular-nums;color:#cfcfcf;font-size:.9rem;margin:-6px 0 12px}
+.gv-pal{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:0 0 10px}
+.gv-pal .sw{flex:1}
+.gv-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.gv .chip{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#eee}
+.gv .chip:disabled{cursor:default;opacity:.7}
+.gv-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.gv .btn.ghost{color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.gv-pos{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:.8rem;color:#aaa;
+  font-variant-numeric:tabular-nums}
+@media(max-width:820px){
+  .gv{grid-template-columns:1fr;grid-template-rows:auto auto;overflow-y:auto;align-items:start}
+  .gv-stage{grid-column:1;height:auto;min-height:58vh;padding:56px 8px 8px}
+  .gv-stage img{max-height:70vh}
+  .gv-prev,.gv-next{position:fixed;top:34vh;z-index:3}.gv-prev{left:6px}.gv-next{right:6px}
+  .gv-info{grid-column:1;height:auto;border-left:none;padding:18px 18px 60px}
+  .gv-pos{position:fixed;top:22px;bottom:auto}
+}
+
+/* ── marquee ─────────────────────────────────────────────────────────────── */
+.marquee{overflow:hidden;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.mq-track{display:flex;width:max-content;animation:mq var(--mq-dur,38s) linear infinite}
+.marquee.sp-slow{--mq-dur:70s}.marquee.sp-fast{--mq-dur:20s}
+.marquee.rtl .mq-track{animation-direction:reverse}
+.marquee:hover .mq-track{animation-play-state:paused}
+.mq-run{display:flex;align-items:center;flex:0 0 auto}
+.mq-item{font-family:var(--headf);font-weight:800;font-size:clamp(1.4rem,1rem + 2.4vw,3rem);letter-spacing:-.02em;
+  white-space:nowrap;padding:0 .5em;line-height:1.1}
+.mq-sep{color:var(--accent);font-size:1.2rem;padding:0 .3em}
+.marquee.outline .mq-item{color:transparent;-webkit-text-stroke:1.5px var(--ink)}
+.marquee.accent .mq-item{color:var(--accent)}
+.marquee.small .mq-item{font-size:1rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mq-item.logo{padding:0 28px}
+.mq-item.logo img{height:clamp(28px,4vw,44px);width:auto;display:block;filter:grayscale(1);opacity:.75;
+  transition:filter .2s,opacity .2s}
+.mq-item.logo img:hover{filter:none;opacity:1}
+@keyframes mq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){
+  .mq-track{animation:none;width:auto;flex-wrap:wrap;justify-content:center}
+  .mq-run[aria-hidden]{display:none}.marquee{-webkit-mask-image:none;mask-image:none}
+}
+
+/* ── FAQ ─────────────────────────────────────────────────────────────────── */
+.faq{margin:14px 0;border-top:1px solid var(--line)}
+.faq-item{border-bottom:1px solid var(--line)}
+.faq-item summary{cursor:pointer;list-style:none;padding:16px 40px 16px 2px;font-weight:700;font-size:1.06rem;
+  position:relative}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary::after{content:"+";position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  font-size:1.5rem;font-weight:400;color:var(--accent);transition:transform .2s}
+.faq-item[open] summary::after{transform:translateY(-50%) rotate(45deg)}
+.faq-item .prose{margin:0 0 16px}
+
+/* ── feature card ────────────────────────────────────────────────────────── */
+.feature{height:100%;padding:22px;border-radius:var(--r);margin:8px 0;display:flex;flex-direction:column;
+  align-items:flex-start;width:100%}
+.feature .feature-link{margin-top:auto}
+.feature.card{background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
+.feature.tint{background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.feature.bold{background:var(--accent);color:var(--on-accent)}
+.feature.bold .prose,.feature.bold .feature-link{color:var(--on-accent)}
+.feature-ico{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;
+  background:color-mix(in srgb,var(--accent) 14%,transparent);margin-bottom:12px}
+.feature-ico .ico{width:24px;height:24px;margin:0;opacity:1;color:var(--accent)}
+.feature.bold .feature-ico{background:rgba(255,255,255,.18)}
+.feature.bold .feature-ico .ico{color:var(--on-accent)}
+.feature h3{margin:0 0 6px;font-family:var(--headf);font-size:1.2rem}
+.feature .prose{margin:0 0 10px;font-size:1rem}
+.feature-link{font-weight:700;color:var(--accent);text-decoration:none}
+.feature-link span{display:inline-block;transition:transform .2s}
+.feature-link:hover span{transform:translateX(4px)}
+
+/* ═══ PRESET: STUDIO — dark grounds, giant type, things that move ═════════
+   For a portfolio, a studio, an artist: the site IS the work. Pair it with a
+   dark `theme.bg` (the studio template sets one). */
+body.studio{--r:14px;--shadow:none;--line:color-mix(in srgb,var(--ink) 14%,transparent);
+  --card:color-mix(in srgb,var(--ink) 5%,var(--bg))}
+body.studio .wrap{max-width:1240px}
+body.studio h1{font-size:clamp(2.8rem,1.2rem + 7vw,7.4rem);letter-spacing:-.045em;line-height:.95;font-weight:800}
+body.studio .hero.plain{text-align:left;padding:clamp(60px,12vw,150px) 0 clamp(30px,6vw,70px)}
+body.studio .hero.plain h1{background:linear-gradient(100deg,var(--ink) 30%,var(--accent) 70%,var(--accent2));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+body.studio .hero-sub{font-size:clamp(1.05rem,.9rem + .8vw,1.5rem);max-width:46ch;opacity:.75}
+body.studio h2.section{font-size:clamp(1.8rem,1rem + 3vw,3.6rem);letter-spacing:-.035em;margin-top:2em}
+body.studio h2.section::after{width:100%;height:1px;background:var(--line)}
+body.studio .card{border:1px solid var(--line);transition:transform .3s,border-color .3s,box-shadow .3s}
+body.studio .card:hover{transform:translateY(-4px);border-color:var(--accent);
+  box-shadow:0 20px 50px -24px color-mix(in srgb,var(--accent) 70%,transparent)}
+body.studio .btn{border-radius:999px;padding:13px 26px;box-shadow:none}
+body.studio .btn:not(.small)::after{content:" \2192";display:inline-block;transition:transform .2s}
+body.studio .btn:hover::after{transform:translateX(4px)}
+body.studio .stat-num{font-size:clamp(3rem,2rem + 4vw,5.6rem);letter-spacing:-.05em}
+body.studio .gx-link,body.studio .tile{border-radius:10px}
+body.studio .site-head{border-bottom-color:transparent}
+body.studio .pullquote{font-size:clamp(1.4rem,1rem + 1.6vw,2.3rem);font-style:normal;border-left-width:2px}
+
+/* ═══ PRESET: HUB — friendly, rounded, colourful: a community's front door ═
+   For an outreach organization, a library, a parents' network: big soft
+   corners, tinted sections, a hand-drawn underline under each heading. */
+body.hub{--r:22px;--shadow:0 12px 30px -18px color-mix(in srgb,var(--accent) 55%,rgba(0,0,0,.4))}
+body.hub h1{letter-spacing:-.02em}
+body.hub h2.section{padding-bottom:.45em}
+body.hub h2.section::after{width:120px;height:10px;border-radius:0;background-color:var(--accent2);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10'%3E%3Cpath d='M2 6 Q 12 1 22 6 T 42 6 T 62 6 T 82 6 T 102 6 T 118 6' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10'%3E%3Cpath d='M2 6 Q 12 1 22 6 T 42 6 T 62 6 T 82 6 T 102 6 T 118 6' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat}
+body.hub .hero.plain{background:radial-gradient(60% 80% at 85% 20%,color-mix(in srgb,var(--accent2) 22%,transparent),transparent 70%),
+  radial-gradient(50% 70% at 10% 90%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%);
+  text-align:left;padding:clamp(48px,8vw,96px) 0 clamp(28px,4vw,48px)}
+body.hub .hero.plain h1{color:color-mix(in srgb,var(--accent) 75%,var(--ink))}
+body.hub .card.event{border-top:6px solid var(--card-accent,var(--accent))}
+body.hub .btn{border-radius:999px}
+body.hub .facetbar{background:var(--accent-dark);border:none;color:var(--on-accent-dark)}
+body.hub .facetbar .facet-name,body.hub .facetbar .facet-count,body.hub .facetbar .facet-clear,
+body.hub .facetbar .chip.toggle{color:var(--on-accent-dark)}
+body.hub .facetbar .chip.toggle{background:transparent;border-color:color-mix(in srgb,var(--on-accent-dark) 40%,transparent)}
+body.hub .subnav a.on{background:var(--accent-dark);color:var(--on-accent-dark)}
+body.hub .feature.card{border:none}
+body.hub .band.tint{background:color-mix(in srgb,var(--accent2) 14%,var(--bg))}
+.calwidget .cal-links a{color:var(--accent)}
+@media(max-width:640px){body.even-grid .cards{grid-auto-rows:auto}}

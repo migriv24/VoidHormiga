@@ -33,7 +33,9 @@
 #include "domain/date_query.hpp" // today_days
 #include "voidmaiz/location.hpp"   // the map's "where am I", stopped off the map
 
+#include <cctype>
 #include <cfloat>
+#include <filesystem>
 
 namespace hormiga::phone {
 
@@ -49,6 +51,7 @@ const ScreenInfo kInfo[kScreens] = {
     {"profile", ICON_FA_USER, "Profile", "Who you are to the people you share with"},
     {"settings", ICON_FA_GEAR, "Settings", "This app on this phone: the look, the bar"},
     {"antfarm", ICON_FA_DIAGRAM_PROJECT, "Antfarm", "The database's machinery: backends and devices"},
+    {"tasks", ICON_FA_SQUARE_CHECK, "Tasks", "What to do: overdue, today, coming up and someday"},
 };
 
 } // namespace
@@ -61,25 +64,115 @@ int screen_by_key(const std::string& key) {
     return -1;
 }
 
+/* ── WHICH APPLICATION THIS FRONT-END IS (2026-11-30) ────────────────────────
+ * Calendar, Maps and Notes are Hormiga's front-end split into dedicated
+ * sibling apps over the same core, sync and .miga. See phone/flavor.hpp. */
+const char* flavor_key(Flavor f) {
+    switch (f) {
+    case Flavor::Calendar: return "calendar";
+    case Flavor::Maps: return "maps";
+    case Flavor::Notes: return "notes";
+    default: return "full";
+    }
+}
+
+const char* flavor_name(Flavor f) {
+    switch (f) {
+    case Flavor::Calendar: return "Calendar";
+    case Flavor::Maps: return "Maps";
+    case Flavor::Notes: return "Notes";
+    default: return "Hormiga";
+    }
+}
+
+const char* flavor_full_name(Flavor f) {
+    switch (f) {
+    case Flavor::Calendar: return "Hormiga Calendar";
+    case Flavor::Maps: return "Hormiga Maps";
+    case Flavor::Notes: return "Hormiga Notes";
+    default: return "Void Hormiga";
+    }
+}
+
+Flavor flavor_from_key(const std::string& key) {
+    if (key == "calendar") return Flavor::Calendar;
+    if (key == "maps" || key == "map") return Flavor::Maps;
+    if (key == "notes" || key == "note") return Flavor::Notes;
+    return Flavor::Full;
+}
+
+Flavor default_flavor() {
+#ifdef HORMIGA_APP_FLAVOR
+    return flavor_from_key(HORMIGA_APP_FLAVOR);
+#else
+    return Flavor::Full;
+#endif
+}
+
+Flavor flavor_from_program(const std::string& argv0) {
+    std::string stem = std::filesystem::path(argv0).stem().string();
+    for (auto& c : stem) c = (char)std::tolower((unsigned char)c);
+    const std::string prefix = "voidhormiga-";
+    return stem.rfind(prefix, 0) == 0 ? flavor_from_key(stem.substr(prefix.size())) : Flavor::Full;
+}
+
+std::vector<int> flavor_screens(Flavor f) {
+    switch (f) {
+    case Flavor::Calendar: return {kCalendar, kTasks, kNotes, kMigos, kMigas, kSettings, kProfile};
+    case Flavor::Maps: return {kMap, kNotes, kMigos, kMigas, kSettings, kProfile};
+    case Flavor::Notes: return {kNotes, kCalendar, kTasks, kMigos, kMigas, kSettings, kProfile};
+    default: {
+        std::vector<int> all;
+        for (int i = 0; i < kScreens; ++i) all.push_back(i);
+        return all;
+    }
+    }
+}
+
+std::vector<int> flavor_default_bar(Flavor f) {
+    switch (f) {
+    case Flavor::Calendar: return {kCalendar, kTasks, kNotes, kMigos};
+    case Flavor::Maps: return {kMap, kMigas, kMigos};
+    case Flavor::Notes: return {kNotes, kCalendar, kMigos};
+    default: return default_bar();
+    }
+}
+
+int flavor_home(Flavor f) {
+    const auto bar = flavor_default_bar(f);
+    return bar.empty() ? kData : bar.front();
+}
+
+bool flavor_allows(Flavor f, int s) {
+    const auto screens = flavor_screens(f);
+    return std::find(screens.begin(), screens.end(), s) != screens.end();
+}
+
 /* Map joined the default bar on 2026-10-04 (the clients' ask: a map on the
  * phone), in the place Notes had; Notes is a tap away in the gallery, and its
  * notes that are about a place show on the map. A bar someone arranged keeps
  * what they chose. */
 std::vector<int> default_bar() { return {kData, kMap, kCalendar, kMigos}; }
 
-std::vector<int> load_bar() {
+std::vector<int> load_bar(Flavor f) {
     std::vector<int> bar;
-    for (const auto& k : hormiga::app_settings::load().phone_nav) {
+    const auto st = hormiga::app_settings::load();
+    const auto mine = st.app_nav.find(flavor_key(f));
+    const std::vector<std::string> none;
+    const auto& saved = f == Flavor::Full ? st.phone_nav : mine == st.app_nav.end() ? none : mine->second;
+    for (const auto& k : saved) {
         const int s = screen_by_key(k);
-        if (s >= 0 && std::find(bar.begin(), bar.end(), s) == bar.end()) bar.push_back(s);
+        if (s >= 0 && flavor_allows(f, s) && std::find(bar.begin(), bar.end(), s) == bar.end())
+            bar.push_back(s);
     }
-    return bar.empty() ? default_bar() : bar;
+    return bar.empty() ? flavor_default_bar(f) : bar;
 }
 
-void save_bar(const std::vector<int>& bar) {
+void save_bar(const std::vector<int>& bar, Flavor f) {
     auto st = hormiga::app_settings::load();
-    st.phone_nav.clear();
-    for (int s : bar) st.phone_nav.push_back(screen_info(s).key);
+    auto& keys = f == Flavor::Full ? st.phone_nav : st.app_nav[flavor_key(f)];
+    keys.clear();
+    for (int s : bar) keys.push_back(screen_info(s).key);
     hormiga::app_settings::save(st);
 }
 
@@ -87,13 +180,18 @@ void save_bar(const std::vector<int>& bar) {
 
 using namespace hormiga::phone;
 
-void HormigaApp::enable_phone(bool touch, std::unique_ptr<maiz::TextInputPlatform> keyboard, float screen_density) {
+void HormigaApp::enable_phone(bool touch, std::unique_ptr<maiz::TextInputPlatform> keyboard, float screen_density,
+                              Flavor flavor) {
     phone = std::make_shared<PhoneUi>();
+    phone->flavor = flavor;
+    phone_flavor = flavor;
     phone->dp = density = screen_density < 1.0f ? 1.0f : screen_density;
     phone->touch = touch;
     phone->text_input = std::move(keyboard);
     phone->day = hormiga::today_days();
-    phone->bar = load_bar();
+    phone->screen = phone->before_home = flavor_home(flavor);
+    phone->bar = load_bar(flavor);
+    if (ImGui::GetCurrentContext()) apply_theme(); // a sibling app wears its own colour (app.cpp, app_palette)
 }
 
 /* ── THE HORMIGA BUTTON'S GALLERY ─────────────────────────────────────────────
@@ -113,7 +211,7 @@ void HormigaApp::PhoneUi::home(HormigaApp& app, PhoneUi& ph, Frame&) {
         ImGui::BeginGroup();
         ImGui::Dummy(ImVec2(0, r * 0.25f));
         ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.2f);
-        ImGui::TextUnformatted("Void Hormiga");
+        ImGui::TextUnformatted(flavor_full_name(ph.flavor));
         ImGui::PopFont();
         const std::string db = app.cur_miga.empty() ? std::string("an unsaved database")
                                                     : std::filesystem::path(app.cur_miga).stem().string();
@@ -123,9 +221,11 @@ void HormigaApp::PhoneUi::home(HormigaApp& app, PhoneUi& ph, Frame&) {
     ImGui::Spacing();
     const float gap = 10.0f * dp;
     const float w = (ImGui::GetContentRegionAvail().x - gap) * 0.5f, h = 118.0f * dp;
-    for (int s = 0; s < kScreens; ++s) {
+    const std::vector<int> screens = flavor_screens(ph.flavor);
+    for (std::size_t i = 0; i < screens.size(); ++i) {
+        const int s = screens[i];
         const ScreenInfo& in = screen_info(s);
-        if (s % 2) ImGui::SameLine(0, gap);
+        if (i % 2) ImGui::SameLine(0, gap);
         ImGui::PushID(s);
         const bool tapped = ImGui::InvisibleButton("##tile", ImVec2(w, h));
         const bool held = ImGui::IsItemActive();
@@ -152,10 +252,11 @@ void HormigaApp::PhoneUi::home(HormigaApp& app, PhoneUi& ph, Frame&) {
         }
     }
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_BARS_STAGGERED "  Arrange the bar", ImVec2(-FLT_MIN, 0))) {
-        ph.screen = kSettings;
-        ph.stacks[kSettings].reset();
-    }
+    if (flavor_allows(ph.flavor, kSettings))
+        if (ImGui::Button(ICON_FA_BARS_STAGGERED "  Arrange the bar", ImVec2(-FLT_MIN, 0))) {
+            ph.screen = kSettings;
+            ph.stacks[kSettings].reset();
+        }
 }
 
 void HormigaApp::phone_frame() {
@@ -213,7 +314,8 @@ void HormigaApp::phone_frame() {
     }
     if (hormiga::phone::back_pressed() && !PhoneUi::map_back(ph)) {
         if (ph.screen == kHome) ph.screen = ph.before_home;
-        else if (!ph.stacks[ph.screen].pop() && ph.screen != kData) ph.screen = kData; // Back at a root goes home
+        else if (!ph.stacks[ph.screen].pop() && ph.screen != flavor_home(ph.flavor))
+            ph.screen = flavor_home(ph.flavor); // Back at a root goes home
     }
     const bool home_screen = ph.screen == kHome;
     PhoneUi::Frame f;
@@ -223,7 +325,8 @@ void HormigaApp::phone_frame() {
     const std::string rune = is_detail ? f.route.substr(7) : std::string();
 
     // Data, Calendar and Notes read the organization's mantle; the Antfarm its own
-    const char* want = ph.screen == kData || ph.screen == kCalendar || ph.screen == kNotes || ph.screen == kMap
+    const char* want = ph.screen == kData || ph.screen == kCalendar || ph.screen == kNotes || ph.screen == kMap ||
+                               ph.screen == kTasks
                            ? kDataMantle
                        : ph.screen == kAntfarm                                             ? nullptr
                                                                                            : nullptr;
@@ -242,7 +345,7 @@ void HormigaApp::phone_frame() {
 
     // ── the app bar ──────────────────────────────────────────────────────────
     const maiz::SceneNode* open_node = is_detail ? scene.find(rune) : nullptr;
-    const std::string title = home_screen ? std::string("Everything")
+    const std::string title = home_screen ? std::string(flavor_name(ph.flavor))
                               : is_detail ? (open_node ? title_of(*open_node) : std::string("Removed"))
                               : f.route == "search" ? std::string("Search the map")
                               : f.route == "layers" ? std::string("Layers")
@@ -253,7 +356,7 @@ void HormigaApp::phone_frame() {
         if (home_screen) ph.screen = ph.before_home;
         else f.stack->pop();
     }
-    if (!is_detail && (ph.screen == kData || ph.screen == kCalendar || ph.screen == kNotes ||
+    if (!is_detail && (ph.screen == kData || ph.screen == kCalendar || ph.screen == kNotes || ph.screen == kTasks ||
                        (ph.screen == kMap && f.route == "list")))
         LanRuntime::draw_presence_strip(*this); // who else is here
     if (ph.screen == kCalendar && !is_detail) {
@@ -318,6 +421,7 @@ void HormigaApp::phone_frame() {
         case kProfile: PhoneUi::profile(*this, ph, f); break;
         case kSettings: PhoneUi::settings(*this, ph, f); break;
         case kAntfarm: PhoneUi::antfarm(*this, ph, f); break;
+        case kTasks: PhoneUi::tasks(*this, ph, f); break;
         default: break;
         }
     }
@@ -356,9 +460,6 @@ void HormigaApp::PhoneUi::add_button(HormigaApp& app, PhoneUi& ph, Frame& f) {
             if (!app.ed.selection.empty()) f.stack->push("detail:" + app.ed.selection.front());
         }
     } else if (ph.screen == kNotes) {
-        if (maiz::fab(ICON_FA_PLUS "##note-add")) {
-            app.new_rune("note");
-            if (!app.ed.selection.empty()) f.stack->push("note:" + app.ed.selection.front());
-        }
+        notes_add(app, ph, f); // a blank note, today's, or one from a template (phone_notes.cpp)
     }
 }

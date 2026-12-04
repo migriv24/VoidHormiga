@@ -11,6 +11,42 @@ fold into concepts and clear from here.
 
 # Open
 
+- **Q142 — credentials inside the `.miga`: what unseals them?** (Opened
+  2026-11-18 by a field report, relayed by the author.) The author: *"keys
+  should be in the miga file though? that's the point? ... the whole point is i
+  would be able to easily share the miga file with others and they also have
+  access to things, such as keys and credentials."* 0.4.0 made the credentials
+  vault a per-user keepsake (Void Rancho's authority rule 6), which contradicts
+  the 2026-07-22 Antfarm design ("the `.miga` saves the node topology **and its
+  encrypted credentials**") and three interface strings that still say a vault
+  key "travels with the .miga". The ask: the `.miga` carries every key node's
+  value, sealed, in a table of its own; opening it puts them in the person's
+  vault; the bundle wins on a difference; and a "Save a copy without
+  credentials" for a file leaving the organization. **The decision is the
+  seal**: (a) none, so anyone holding the file can publish the site, and every
+  backup and attachment is a live token; (b) **a passphrase for the
+  database's keys** (Argon2id + XChaCha20, already in `platform/vault.cpp`),
+  told out of band, asked once and then kept in the person's vault; (c) sealed
+  to the database's room key, so members who joined open it with no prompt but
+  a file emailed to someone new stays sealed. **Lean (the report's, and
+  ours): (b) now, (c) once joining is how people normally arrive**, with
+  Void Verguenza's per-member vault replacing both later
+  ([keys](/concepts/platform/antfarm/v2/keys.md)). Q93 ("which members receive
+  key values") then becomes "who is told the passphrase". **Not built:** until
+  the author picks, the three interface strings should say what is true.
+
+- **Q143 — the moving pictures in `demo-assets/gifs/`: commit them?** (Opened
+  2026-11-18.) The author added six GIFs and animated WebPs so the cat sites
+  "have more life". `.gitignore` ships `demo-assets/` on purpose, so they would
+  be committed and go into every installer (about 12 MB). Their source and
+  license are not recorded, and at least one filename looks like it came from
+  a social-media upload. CLAUDE.md rule 5 vendors third-party pieces *with
+  their licenses*, and the cat photos' source is written down in the cat
+  dataset page. **Lean: leave them untracked** (the cat sites skip a missing
+  file and say so) **until each has a known license**, then commit them with a
+  line on the cat dataset page, or replace them with animations made for
+  Hormiga. **Left untracked on 2026-11-18.**
+
 - **Q138 — the mouse wheel on a canvas: zoom, or pan?** (Opened 2026-11-17,
   [conventions](/concepts/platform/conventions.md).) The author: *"to pan over
   a canvas like area, you should be able to use the mouse wheel."* Every canvas
@@ -2461,6 +2497,47 @@ settled it named. They are not a place to think out loud forever.
   structure does not depend on the words.
 
 # Decided
+
+## By the author, 2026-12-03 (the sibling apps)
+
+- **Q144 — one `.miga` per phone, or a replica per app? Answered: a replica
+  each, synced.** *"i would like for them to share a file, i think its easier.
+  and uses less space. however, whatever you think is more resiliant is best."*
+  A replica per app is the more resilient: a lost or corrupt file in one app is
+  restored from its siblings by the next sync, and no two processes ever write
+  one SQLite file. On the desktop they already share the file literally. What
+  would revisit it: replicas costing real space, which a signature-protected
+  document provider (one file, served by one app to the others) would answer
+  without giving up a single writer.
+- **Q145 — a calendar layer. Answered: up to us; a `calview` rune**, as leaned:
+  it syncs, is undoable, and sharing a layer is sharing a rune. Not built yet.
+- **Q146 — permissions. Answered: ask for what the apps use, notifications
+  above all.** *"almost all these apps should ask for basically all permissions
+  ... right now we don't need camera, and kinda don't need microphone? but like,
+  location yes (map). alarm and other yes - calander ... especially
+  notifications."* Every app now declares notifications, exact alarms
+  (`USE_EXACT_ALARM`, the calendar apps' permission; `SCHEDULE_EXACT_ALARM` up
+  to Android 12), start-at-boot and vibration beside location and the radios;
+  no camera, microphone, contacts or device calendar until a feature uses one.
+  ASKING for notifications at first run needs a general permission request in
+  Void Maiz's Android activity (it has only location's); drafted as a message,
+  not patched, because Void Maiz carries another project's unreleased work.
+  Researched: Android 13 made notifications a runtime permission, and Play
+  reserves `USE_EXACT_ALARM` for alarm and calendar apps that notify.
+- **Q147 — application ids. Answered: ours to decide; kept.**
+  `org.voidhormiga.app`, `.calendar`, `.maps`, `.notes`: the shape a family of
+  apps from one publisher uses (Fossify's `org.fossify.calendar` and
+  `org.fossify.notes`), one release key for all four.
+- **Icons: shapes and colours.** *"Green Circle = maps, blue square = calander,
+  purple triangle = notes, hormiga sybmol = hormiga"*. Drawn as geometry
+  (`render/app_icon.hpp`), one source for the window and the launcher.
+- **A set palette per sibling app, in the `.miga`, and little else.** *"having
+  a set color scheme and basic pallete is ok (this should be configured in the
+  app's miga file) ... i don't want too much customization on those other apps
+  yet."* `app.<flavour>.accent` and `app.<flavour>.mode` in the database's
+  config; the shape's colour by default.
+- **Tasks in the Calendar, at the person's discretion**: built as facets
+  ([tasks](/concepts/sections/tasks.md)).
 
 ## By the author, 2026-11-15 (the application as data)
 

@@ -16,6 +16,7 @@
 #include "app/app_internal.hpp"
 #include "app/lan_share.hpp"
 #include "platform/app_settings.hpp"
+#include "phone/flavor.hpp"
 #include "phone/nav.hpp"
 #include "voidmaiz/mobile.hpp"
 #include "voidmaiz/textinputview.hpp"
@@ -28,7 +29,8 @@
 
 namespace hormiga::phone {
 
-enum Screen { kData, kCalendar, kMap, kNotes, kMigos, kMigas, kProfile, kSettings, kAntfarm, kScreens };
+// appended, never reordered: a screen's number is an index, its key (kInfo) is what is saved
+enum Screen { kData, kCalendar, kMap, kNotes, kMigos, kMigas, kProfile, kSettings, kAntfarm, kTasks, kScreens };
 inline constexpr int kHome = 100; // the Hormiga button's gallery: not a screen, not on the bar
 
 struct ScreenInfo {
@@ -42,8 +44,10 @@ int screen_by_key(const std::string& key); // -1 when unknown
 
 /* The bar's four slots. Defaults: Data, Calendar | Hormiga | Notes, Migos. */
 std::vector<int> default_bar();
-std::vector<int> load_bar();                 // from this device's settings, defaults if unset
-void save_bar(const std::vector<int>& bar);
+/* From this device's settings, filtered to the flavour's screens; the flavour's
+ * default bar if unset or everything it saved is off the flavour. */
+std::vector<int> load_bar(Flavor f);
+void save_bar(const std::vector<int>& bar, Flavor f);
 
 // ── what a card says (phone_data.cpp) ─────────────────────────────────────────
 std::string title_of(const maiz::SceneNode& n);
@@ -60,6 +64,7 @@ enum DocRequest { kDocPhoto = 1, kDocImportMiga = 2, kDocExportMiga = 3, kDocOpe
 } // namespace hormiga::phone
 
 struct HormigaApp::PhoneUi {
+    hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full; // full, calendar, maps or notes
     int screen = hormiga::phone::kData;
     int before_home = hormiga::phone::kData; // where the Hormiga button was pressed
     hormiga::phone::Stack stacks[hormiga::phone::kScreens];
@@ -80,6 +85,11 @@ struct HormigaApp::PhoneUi {
     std::string kind;                 // "" = every kind
     long long day = 0;                // the calendar's selected day (days since 1970)
     char quick[160] = {};             // the calendar's one-line add
+    bool quick_task = false;          // ...adds a private task, not an event
+    // Tasks (phone_tasks.cpp, 2026-12-03)
+    char task_quick[160] = {};        // the Tasks screen's one-line add
+    int task_when = 0;                // what it adds: 0 someday, 1 today, 2 tomorrow
+    bool task_show_done = false;
     float dp = 1.0f;                  // pixels per design pixel: the screen's density
     double use_failed_at = -100.0;    // the last time switching to a screen's mantle was refused
     std::string scroll_key;           // the place on show (screen and route), and where each was left
@@ -91,6 +101,14 @@ struct HormigaApp::PhoneUi {
     std::vector<char> note_buf = std::vector<char>(16384, 0);
     bool note_dirty = false;          // typed into, not yet committed
     int note_frame = -1;              // the last frame the editor was drawn
+    // Hormiga Notes (phone_notes.cpp, 2026-11-30)
+    int note_view = 0;                // the list: 0 all, 1 daily, 2 tasks, 3 templates
+    bool note_read = false;           // the note as it reads (boxes to tick), not its source
+    int note_caret = -1;              // the editor's caret, in bytes
+    bool link_live = false;           // the caret is inside an open `[[`
+    std::string link_typed;           // what is typed after it
+    std::size_t link_start = 0;       // where that `[[` starts
+    char link_search[96] = {};        // "Link to…"
 
     // a photo on its way from the system picker: where it goes when it lands
     std::string photo_rune, photo_field;
@@ -138,7 +156,18 @@ struct HormigaApp::PhoneUi {
     static bool map_back(PhoneUi& ph);
     /* Is this rune a kind that may sit on the map? */
     static bool map_placeable(const maiz::SceneNode& n);
-    static void notes(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_more.cpp
+    static void notes(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_notes.cpp
+    static void tasks(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_tasks.cpp
+    /* The switches on one rune: a task, done, on the calendar, who may see it
+     * (domain/tasks.hpp). The detail screen draws them; phone_tasks.cpp. */
+    static void task_facets(HormigaApp& app, PhoneUi& ph, Frame& f, const maiz::SceneNode& n);
+    /* A task's box, drawn before a row: true when it was ticked this frame
+     * (the command is already in f.out). */
+    static bool task_box(HormigaApp& app, Frame& f, const maiz::SceneNode& n);
+    static void note_page(HormigaApp& app, PhoneUi& ph, Frame& f, const std::string& name);
+    static void notes_add(HormigaApp& app, PhoneUi& ph, Frame& f); // the +: blank, today's, a template
+    static void open_rune(Frame& f, const maiz::SceneNode& n);      // a note in the editor, else its detail
+    static void set_note_text(PhoneUi& ph, const std::string& text); // the editor's text, committed this frame
     static void antfarm(HormigaApp& app, PhoneUi& ph, Frame& f);
     static void farm(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_farm.cpp: Antfarm v2
     static void settings(HormigaApp& app, PhoneUi& ph, Frame& f);

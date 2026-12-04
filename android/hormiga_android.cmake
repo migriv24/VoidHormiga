@@ -43,3 +43,40 @@ endif()
 # the glue's entry point is only referenced by the framework: keep it
 target_link_options(voidhormiga PRIVATE -u ANativeActivity_onCreate)
 target_compile_options(voidhormiga PRIVATE -Wall -Wextra)
+
+# ── THE SIBLING APPS (2026-11-30): the same library, one per app flavour. ───
+#
+# The default APK is the full Hormiga (above). Set HORMIGA_BUILD_FLAVORS=ON to
+# also build libvoidhormiga-calendar.so, libvoidhormiga-maps.so and
+# libvoidhormiga-notes.so — the same sources, with HORMIGA_APP_FLAVOR telling
+# the phone front-end which app it is. build_apk.ps1 gains a -Flavor switch
+# that picks the library and the APK name to package.
+if(HORMIGA_BUILD_FLAVORS)
+  function(hormiga_android_app NAME FLAVOR)
+    add_library(${NAME} SHARED
+      ${HORMIGA_APP_SOURCES}
+      src/platform/stb_impl.cpp
+      android/src/main_android.cpp
+      "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c")
+    target_include_directories(${NAME} PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/../VoidCore/core/include
+      src vendor/stb vendor/json vendor/fonts vendor/icons vendor/blake3 vendor/qrcodegen ${HORMIGA_GEN}
+      "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
+    target_compile_definitions(${NAME} PRIVATE
+      HORMIGA_VERSION="${PROJECT_VERSION}" HORMIGA_PLATFORM="${HORMIGA_PLATFORM_TAG}"
+      HORMIGA_APP_FLAVOR="${FLAVOR}")
+    add_dependencies(${NAME} hormiga_web_assets)
+    target_link_libraries(${NAME} PRIVATE
+      voidmaiz_view hormiga_allomone voidmaiz_headless sqlite3 sodium hormiga_sync hormiga_bundle
+      android log EGL GLESv3)
+    if(TARGET voidmaiz_net)
+      target_link_libraries(${NAME} PRIVATE voidmaiz_net)
+      target_compile_definitions(${NAME} PRIVATE HORMIGA_HAVE_NET=1)
+    endif()
+    target_link_options(${NAME} PRIVATE -u ANativeActivity_onCreate)
+    target_compile_options(${NAME} PRIVATE -Wall -Wextra)
+  endfunction()
+  hormiga_android_app(voidhormiga-calendar calendar)
+  hormiga_android_app(voidhormiga-maps maps)
+  hormiga_android_app(voidhormiga-notes notes)
+endif()

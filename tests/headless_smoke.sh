@@ -1728,6 +1728,122 @@ check $? "...and names no path on this machine"
 check $? "report --feature links the feature form"
 cd ..
 
+# ── THE WEBSITE'S OWN FEATURES (2026-11-18, okf/concepts/website/) ──────────
+# The directory's buttons, links and missing photos; the organization line and
+# its privacy rule; the community calendar's facts and facets; the gallery; the
+# page's own section bar; a document wearing its own theme.
+mkdir -p web-own && cd web-own
+mkdir -p assets && printf 'not really a png' > assets/pic.png
+cat > web.txt <<'EOF'
+mantle new demo-org
+use demo-org
+rune new contact wa
+set wa display_name 'Ana Ruiz'
+set wa website 'https://www.example.org/programs/housing/working-group/2026/meeting-notes/'
+tag wa +type:contact +clearance:public
+rune new organization wpub
+set wpub display_name 'Riverton Housing Alliance'
+tag wpub +type:organization +clearance:public
+rune new organization wpriv
+set wpriv display_name 'A Private Support Circle'
+tag wpriv +type:organization
+link wa wpub --relation member-of
+link wa wpriv --relation member-of
+rune new event wfree
+set wfree title_en 'Storytime'
+set wfree date '2099-01-10'
+set wfree cost 'free'
+set wfree register 'https://example.org/r'
+tag wfree +type:event +region:north
+rune new event wpaid
+set wpaid title_en 'Pottery'
+set wpaid date '2099-01-12'
+set wpaid cost '$15'
+tag wpaid +type:event +region:south
+rune new event wpast
+set wpast title_en 'Old Fair'
+set wpast date '2001-01-12'
+set wpast register 'https://example.org/old'
+tag wpast +type:event
+rune new image wpic
+set wpic path 'assets/pic.png'
+set wpic description_en 'A picture'
+tag wpic +type:image +album
+link wpic wfree --relation taken-at
+mantle new wsite
+use wsite
+rune new page home
+set home slug home
+set home order 0
+rune new page more
+set more slug more
+set more order 1
+rune new section_header ws1
+set ws1 title_en 'People'
+set ws1 row 0
+rune new directory wdir
+set wdir query 'type:contact'
+set wdir display carousel
+set wdir row 1
+rune new section_header ws2
+set ws2 title_en 'Events'
+set ws2 row 2
+rune new event_grid weg
+set weg query 'type:event'
+set weg facets 'region,free'
+set weg page_size 1
+set weg row 3
+rune new section_header ws3
+set ws3 title_en 'Photos'
+set ws3 row 4
+rune new gallery wgal
+set wgal query 'album'
+set wgal group event
+set wgal row 5
+rune new faq wfaq
+set wfaq items_en 'Is it free?
+Mostly.'
+set wfaq row 6
+config set wsite:theme.preset '6'
+EOF
+"$CLI" --script web.txt >/dev/null 2>&1
+check $? "a site with the website's own blocks applies"
+"$CLI" --allow-effects=render-site effect render-site en wsite >/dev/null 2>&1
+P=site/index-en.html
+grep -q 'class="avatar mono"' "$P" && grep -q '>AR<' "$P"
+check $? "directory: a person with no photo gets a monogram with their initials"
+grep -q '>example.org/programs/housing/' "$P" && grep -q 'title="https://www.example.org/programs' "$P"
+check $? "directory: a long website prints short, and the href and title keep it whole"
+grep -q 'Riverton Housing Alliance' "$P"
+check $? "directory: the PUBLIC organization a person belongs to is printed"
+! grep -q 'A Private Support Circle' "$P"
+check $? "...and an organization that is not clearance:public is never named"
+grep -q "var track=w.querySelector('.carousel')" site/app.js
+check $? "directory: a carousel's arrows find any .carousel track, not only a gallery's"
+grep -q 'class="cards directory carousel' "$P" && ! grep -q 'class="cards directory card ' "$P"
+check $? "...and a card wall's container is not itself drawn as a card"
+grep -q 'class="badge free"' "$P" && grep -q 'data-free="1"' "$P"
+check $? "events: a free event gets a badge and a data-free for the switch"
+grep -q 'data-value="region:north"' "$P" && grep -q 'class="chip toggle"' "$P"
+check $? "events: facet chips from the events' own tags, and a Free-only switch"
+grep -q 'data-more="1"' "$P" && grep -q 'class="btn ghost show-more"' "$P"
+check $? "events: page_size holds the rest behind Show more"
+grep -q 'example.org/r' "$P" && ! grep -q 'example.org/old' "$P"
+check $? "events: a past event keeps its facts but loses its Register button"
+grep -q 'class="gx ' "$P" && grep -q 'data-album="Storytime"' "$P"
+check $? "gallery: photos are albums by the event they were taken at"
+grep -q '<nav class="subnav"' "$P" && grep -q 'href="#s3">Photos' "$P"
+check $? "a page with three sections gets its own sticky section bar"
+grep -q '<details class="faq-item"><summary>Is it free?' "$P"
+check $? "faq: a question that opens without any script"
+grep -q '<body class="hub' "$P"
+check $? "a document can wear its own theme (<doc>:theme.preset)"
+grep -q 'class="menu-btn"' "$P" && grep -q 'class="totop"' "$P"
+check $? "every multi-page site has a phone menu and a back-to-top"
+grep -q 'clamp(2.1rem,1.2rem + 3.6vw,4rem)' site/style.css
+check $? "CSS math has spaces around + (without them the browser drops the size)"
+cd ..
+
 # A failed command must exit non-zero: a shell and an agent both branch on it.
 "$CLI" rune new no-such-glyph x >/dev/null 2>&1
 [ $? -ne 0 ]

@@ -15,6 +15,13 @@ This page is the general answer. The map's own decision is
 [Q42](/developer_questions.md); the map's design is
 [territory](/concepts/sections/gis/territory.md).
 
+> **2026-11-30: a fourth shape, which is not a dependency at all.** Hormiga
+> Calendar, Maps and Notes are the same application with different faces — one
+> core, one dispatcher, one `.miga` — so a person who installs one has no
+> second mental model and no version skew to meet. The table below still prices
+> a *sibling application* correctly; the split was designed to avoid paying it
+> ([sibling apps](/concepts/sections/sibling-apps.md)).
+
 # 1. Three kinds of dependency, distinguished by what a USER experiences
 
 The author's framing, which is right and is the load-bearing idea here:

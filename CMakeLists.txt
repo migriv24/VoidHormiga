@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.4.0 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.5.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -290,14 +290,16 @@ add_custom_target(hormiga_web_assets
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/void.json HORMIGA_MANIFEST_JSON)
 string(JSON HORMIGA_REPOSITORY GET "${HORMIGA_MANIFEST_JSON}" repository)
 set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
-  src/ui/data.cpp src/ui/documents.cpp src/render/site.cpp
+  src/ui/data.cpp src/ui/notes_tab.cpp src/ui/documents.cpp src/render/site.cpp
     src/render/index.cpp src/render/email.cpp
+    src/render/web_common.cpp src/render/web_directory.cpp src/render/web_events.cpp
+    src/render/web_gallery.cpp src/render/web_extra.cpp
   src/render/theme.cpp src/render/assets.cpp src/ui/allomone.cpp
   src/ui/builder.cpp src/ui/antfarm.cpp src/ui/map.cpp src/ui/map_panels.cpp src/ui/map_shapes.cpp src/app/shell_app.cpp src/app/working_copy.cpp src/ui/screens.cpp src/platform/device_link.cpp src/ui/inspector.cpp src/ui/calendar.cpp src/ui/calendar_panels.cpp
   src/ui/calendar_export.cpp src/ui/calendar_toolbar.cpp src/ui/builder_ext.cpp
   src/ui/tags.cpp src/ui/store_strip.cpp src/ui/connections.cpp src/domain/connections.cpp src/ui/niche_tools.cpp vendor/qrcodegen/qrcodegen.cpp
-  src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/updates.cpp
-  src/app/database.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/render/map_png.cpp
+  src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
+  src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/render/map_png.cpp
   src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
   src/publish/publish.cpp src/publish/cloudflare.cpp src/publish/aws.cpp src/publish/push.cpp src/publish/panel.cpp
   src/publish/github.cpp
@@ -308,7 +310,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/app/lan_net.cpp src/app/lan_radio.cpp
   src/ui/share.cpp src/ui/profile_window.cpp src/ui/console.cpp
   src/ui/databases.cpp
-  src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp
+  src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
   src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
   src/antfarm/farm_kinds.cpp src/antfarm/farm_graph.cpp src/antfarm/farm_eval.cpp
@@ -432,6 +434,26 @@ if(NOT MSVC)
     target_link_options(voidhormiga PRIVATE ${HORMIGA_STATIC_RUNTIME})
   endif()
 endif()
+
+# ── THE SIBLING APPS (2026-11-30): Calendar, Maps and Notes ─────────────────
+#
+# Each is the SAME application as `voidhormiga` — the same binary, byte for
+# byte, under another name. The phone front-end reads which app it is from the
+# name it was started as (`voidhormiga-calendar` → Calendar; phone/flavor.hpp),
+# and `--app calendar|maps|notes|full` overrides that. They were first written
+# as three more executables compiled from HORMIGA_APP_SOURCES with a define,
+# which compiled the whole application four times for one string; a copy costs
+# nothing and cannot drift from the full app. (Android builds one APK at a time
+# and keeps the define: android/hormiga_android.cmake.)
+add_custom_target(hormiga_sibling_apps ALL
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
+          "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-calendar${CMAKE_EXECUTABLE_SUFFIX}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
+          "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-maps${CMAKE_EXECUTABLE_SUFFIX}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
+          "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-notes${CMAKE_EXECUTABLE_SUFFIX}"
+  DEPENDS voidhormiga
+  COMMENT "Staging Hormiga Calendar, Maps and Notes (the same binary, three names)")
 
 # ── the HEADLESS front-end (Void Maiz's voidmaiz_headless, adopted 2026-08-18) ──
 #
@@ -878,6 +900,14 @@ add_executable(hormiga_niche_smoke tests/niche_smoke.cpp vendor/qrcodegen/qrcode
 target_include_directories(hormiga_niche_smoke PRIVATE src vendor/qrcodegen)
 add_test(NAME hormiga_niche_smoke COMMAND hormiga_niche_smoke)
 
+# The bulk-operation engine (plan §6, §12): Scene in, commands out, the
+# compatibility partition and its laws, checked headless. Links voidmaiz for
+# maiz::arg and the scene structs; the decision procedure itself is pure.
+add_executable(hormiga_bulk_smoke tests/bulk_smoke.cpp)
+target_link_libraries(hormiga_bulk_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_bulk_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_bulk_smoke COMMAND hormiga_bulk_smoke)
+
 # The store's own unit tests (the reader, the round trip, the model-based
 # working-set walk, the plan) moved to Void Rancho with the code (its
 # tests/store_test, working_set_test, plan_test). What stays is Hormiga's: the
@@ -907,6 +937,28 @@ add_executable(hormiga_dates_smoke tests/dates_smoke.cpp)
 target_link_libraries(hormiga_dates_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_dates_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_dates_smoke COMMAND hormiga_dates_smoke)
+
+# What a note's text means (2026-11-30, Hormiga Notes): [[links]] and the edges
+# they keep in step by difference, to-dos, templates, days. domain/notes.hpp.
+add_executable(hormiga_notes_smoke tests/notes_smoke.cpp)
+target_link_libraries(hormiga_notes_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_notes_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_notes_smoke COMMAND hormiga_notes_smoke)
+
+# Tasks as facets (2026-12-03, domain/tasks.hpp): a task, done, on the calendar,
+# and the private kind; ticking a recurring task; converting without loss.
+add_executable(hormiga_tasks_smoke tests/tasks_smoke.cpp)
+target_link_libraries(hormiga_tasks_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_tasks_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_tasks_smoke COMMAND hormiga_tasks_smoke)
+
+# The website's pure pieces (2026-11-18): short links, monogram initials, "is it
+# free", and EXIF — read for the gallery, and the GPS position stripped from
+# every published JPEG. Pure headers only (render/web_text.hpp, exif.hpp).
+add_executable(hormiga_web_smoke tests/web_smoke.cpp)
+target_link_libraries(hormiga_web_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_web_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_web_smoke COMMAND hormiga_web_smoke)
 
 # Antfarm v2's core, ALONE (okf/concepts/platform/antfarm/v2/): src/antfarm/ plus
 # Void Maiz and nothing of Hormiga's, which is the test that the layer is
@@ -959,6 +1011,12 @@ target_compile_definitions(hormiga_update_smoke PRIVATE HORMIGA_VERSION="${PROJE
 target_include_directories(hormiga_update_smoke PRIVATE src vendor/json)
 target_link_libraries(hormiga_update_smoke PRIVATE sodium)
 add_test(NAME hormiga_update_smoke COMMAND hormiga_update_smoke)
+
+# Each application's launcher icon (tools/app_icons.cpp, render/app_icon.hpp):
+# writes android/res/<flavor>/mipmap-*/ic_launcher.png. Not part of ALL: the
+# PNGs are committed, and this is run only when the shapes change.
+add_executable(app_icons EXCLUDE_FROM_ALL tools/app_icons.cpp tools/app_icons_stb.c)
+target_include_directories(app_icons PRIVATE src vendor/stb)
 
 add_executable(catgen tools/catgen.cpp)
 target_link_libraries(catgen PRIVATE hormiga_allomone)

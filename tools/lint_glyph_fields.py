@@ -44,10 +44,19 @@ ROOT = os.path.normpath(os.path.join(HERE, '..'))
 # still rendered, just no longer mentioned in `site.cpp` — which is the linter
 # working correctly against a stale map of where the web domain lives.
 DOMAINS = {
-    'email (render/email.cpp)': ['src/render/email.cpp'],
+    # the newsletter's per-block markup headers render both domains
+    'email (render/email.cpp)': ['src/render/email.cpp', 'src/render/email_theme.hpp',
+                                 'src/render/event_facts.hpp'],
+    # the website's blocks left the page shell 2026-11-18 (render/web_blocks.hpp)
     'web   (render/site.cpp)': ['src/render/site.cpp',
                                 'src/render/published.hpp',
-                                'src/render/index.cpp'],
+                                'src/render/index.cpp',
+                                'src/render/web_common.cpp',
+                                'src/render/web_directory.cpp',
+                                'src/render/web_events.cpp',
+                                'src/render/web_gallery.cpp',
+                                'src/render/web_extra.cpp',
+                                'src/render/event_facts.hpp'],
 }
 
 # fields that are deliberately not rendered anywhere, with the reason
@@ -81,6 +90,26 @@ EXEMPT = {
              'is forwarded far more casually than a page is linked',
     'website': 'same: the email directory stays short by design',
     'search': 'the filter box is injected by app.js; email has no JS',
+    # -- web-only by physics, found when the block glyphs were first linted
+    # (2026-11-18; they had not been read since they left seed.hpp) ---------
+    'live': 'a live directory re-fetches a fragment with JavaScript; an email is sent once',
+    'facets': 'filter chips need a page that can hide cards; an email cannot',
+    'page_size': 'Show more needs a button that runs; an email shows every card',
+    'download_style': 'a button-vs-card choice on the page; the email is always a bulletproof button',
+    'platform': "the visitor's computer is detected by app.js; a mail client reports none",
+    'height': 'how much of the page a featured photo takes; email puts no photo behind text',
+    'ratio': "the player's shape; email draws a poster and a button, not a player",
+    'cover': 'audio in email is a link to the website, which shows the cover',
+    'view': "NOT BUILT, recorded honestly: email draws a map_embed's caption only; the "
+            'static PNG blocks-and-domains.md describes is on okf/concepts/website/roadmap.md',
+    # gallery / marquee / faq (2026-11-18): page behaviour with no inbox equivalent
+    'group': 'gallery albums are page sections a viewer walks; email lists the images',
+    'info': "the gallery viewer's side panel; email has no viewer",
+    'views': 'the gallery view switcher; email has one view',
+    'speed': 'a marquee moves; an email does not',
+    'direction': 'a marquee moves; an email does not',
+    'open': 'a FAQ answer opened by default; an email prints every answer',
+    'style': 'a layout variant chosen on the page; the email has one table layout',
     # -- the calendar hub bookkeeping fields (X3, 2026-09-11) --------------
     'ext_uid': 'the UID the SOURCE calendar gave an imported entry. It is an '
                'identity key, and the only thing `effect import-ics` matches '
@@ -100,7 +129,9 @@ EXEMPT = {
 SKIP_GLYPHS = {
     'page', 'document', 'submission', 'deployment', 'map', 'mapshape',
     'refpoint', 'note', 'resource', 'incident', 'org_core',
+    'rule', 'ui_list', 'ui_form', 'ui_input', 'ui_button',  # Allomone rules; in-app screens (shell.md)
     'kind', 'canvas',  # schema and worlds (domain/kinds.hpp, domain/canvas.hpp), never content
+    'task',  # a person's own to-do (domain/tasks.hpp): withheld from every output by kind
 }
 
 
@@ -129,8 +160,12 @@ def glyph_decls(text):
 
 def main():
     strict = '--strict' in sys.argv
-    seed = open(os.path.join(ROOT, 'src/domain/seed.hpp'),
-                encoding='utf-8', errors='replace').read()
+    # THE BLOCK GLYPHS LEFT seed.hpp FOR glyphs_blocks.hpp ON 2026-08-20, and
+    # this read only seed.hpp, so for three months no block's fields were
+    # checked at all (found 2026-11-18). Both files are glyph declarations.
+    seed = ''
+    for rel in ('src/domain/seed.hpp', 'src/domain/glyphs_blocks.hpp'):
+        seed += open(os.path.join(ROOT, rel), encoding='utf-8', errors='replace').read()
     glyphs = glyph_decls(seed)
 
     sources = {}

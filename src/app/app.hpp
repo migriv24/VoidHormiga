@@ -26,6 +26,8 @@
 #include "platform/vault.hpp"   // the passphrase-locked credential store (.miga v2)
 #include "app/busy.hpp"          // the busy curtain, and work off the UI thread
 #include "app/farm_host.hpp"     // Antfarm v2: the host half (the core half is src/antfarm/)
+#include "phone/flavor.hpp"      // which application this front-end is (full, calendar, maps, notes)
+namespace hormiga::notes { struct TitleIndex; } // domain/notes.hpp: [[links]] found by title
 
 #include "voidmaiz/textinput.hpp" // the platform keyboard, for the phone front-end
 #include "voidmaiz/action.hpp" // named canvas actions (Territory's vocabulary)
@@ -233,7 +235,10 @@ struct HormigaApp {
     // sync, a navigation bar and screens instead of the dockspace. Null = desktop.
     struct PhoneUi;
     std::shared_ptr<PhoneUi> phone;
-    void enable_phone(bool touch, std::unique_ptr<maiz::TextInputPlatform> keyboard = nullptr, float density = 1.0f);
+    // which app this front-end is (phone/flavor.hpp); the shell sets it before enable_phone()
+    hormiga::phone::Flavor phone_flavor = hormiga::phone::Flavor::Full;
+    void enable_phone(bool touch, std::unique_ptr<maiz::TextInputPlatform> keyboard = nullptr, float density = 1.0f,
+                      hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full);
     void frame_prelude();           // merges, jobs, deferred commands: both front-ends
     void open_default_database(bool reopen_last, bool first_run); // a shell given no database, after init (app/database.cpp)
     void phone_frame();
@@ -547,6 +552,7 @@ private:
     bool try_map_verb(const std::string& cmd); // `map <action> …` → ONE batch
     maiz::ActionRegistry doc_actions;         // the Builder's verbs (B1)
     bool try_doc_verb(const std::string& cmd); // `doc <action> …` → ONE batch
+    bool try_bulk_verb(const std::string& cmd); // `bulk tag|set|clear|rm|unplace --of …` → ONE batch
 
     // ── the Antfarm (okf/concepts/platform/antfarm/v2/; app/farm_app.cpp)
     hormiga::farmhost::UiState fv2;
@@ -1048,6 +1054,21 @@ private:
         bool incident;     // renders visibly distinct (author directive)
     };
     std::vector<CalEntry> cal_entries_on(int y, int m, int d) const;
+
+    // NOTES AS A WORKSPACE (2026-11-30): documented where they are, app/notes_app.cpp
+    std::string note_text_batch(const std::string& note, const std::string& text) const; // + its [[link]] edges
+    std::string note_daily(int y, int m, int d, bool create);  // the day's note ("" if none and !create)
+    std::string note_new(const std::string& title, const std::string& tpl, int y = 0, int m = 0, int d = 0);
+    std::vector<const maiz::SceneNode*> notes_on(int y, int m, int d) const; // beside a day, never its entries
+    std::vector<const maiz::SceneNode*> note_templates() const;
+    const hormiga::notes::TitleIndex& note_titles() const;     // [[Title]] → its rune, per model change
+    bool try_note_verb(const std::string& cmd);                // `note daily|new|text|links …`
+    // TASKS AS FACETS (2026-12-03): domain/tasks.hpp, app/tasks_app.cpp
+    std::vector<const maiz::SceneNode*> task_list() const;    // every rune tagged `task`, per change
+    std::string task_new(const std::string& title, int y = 0, int m = 0, int d = 0); // a private task
+    std::string task_done_batch(const maiz::SceneNode& n, bool done) const; // a recurring one moves on
+    std::string task_convert_batch(const maiz::SceneNode& n) const;          // event <-> private task
+    bool try_task_verb(const std::string& cmd);                // `task new|done|on|date|convert|list …`
 
     // map context-menu search (place-existing, #6) + PNG export. Returns the
     // written path ("" on failure); announce=false renders silently (the email

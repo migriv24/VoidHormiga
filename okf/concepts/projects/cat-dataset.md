@@ -96,3 +96,34 @@ Data kind-rail, with the normal contact detail form (photo/role/bio/tags/
 location/connections), and flow into the calendar, map, Builder, and Allomone
 like any contact. There is **no `cat` glyph** — a bespoke datatype for a test
 fixture defeats the purpose (testing the real contact datatype).
+
+# The colony's websites (2026-11-18)
+
+The author: *"lets make sure the cat websites (multiple for different
+templates) have as many features as we can support. so that we can fully test
+things."* `src/domain/cat_sites.hpp` adds, after the colony and its newsletter:
+
+- **Photos as `image` runes**: each cat's picture as `photo-<cat>`, described
+  in both languages, tagged `photo` plus `indoor`/`outdoor`/`sleepy`, linked
+  `photo-of` its cat, and every third one `taken-at` a colony event (the
+  gallery's albums).
+- **Moving pictures** from `demo-assets/gifs/` (`moving-1` … `moving-6`), two
+  of them at the Caturday Meetup. **That folder is not committed** (its
+  licenses are unknown, [Q143](/developer_questions.md)), so on a machine
+  without it the six runes are skipped and named in the render log.
+- **Event facts** on the five colony events (titles in both languages, cost,
+  ages, a registration link, venue, times, `region:` and `age:` tags), and
+  **six future events in early 2027**, so "coming up" is not empty.
+- **Consent**: every other cat `clearance:public`, every eighth also
+  `clearance:contact` with an `example.org` email and a 555 phone, every sixth
+  a long website; two volunteers with no photo (monograms); Whisker Haven and
+  a Catnip Co-op public; and a **Night Shift Feeders** organization that is
+  *not* public, which some cats belong to and no site may name.
+- **Three websites**, one per [template](/concepts/website/templates.md):
+  `cat-hub` (Community Hub), `cat-studio` (Studio) and `cat-spotlight`
+  (Spotlight, about Garfield), each wearing its own theme as
+  `<document>:theme.*`.
+
+A fresh database gets all of it. `catgen` now registers the block glyphs too:
+it never had, so its snapshot never held the sample newsletter. `catgen
+--script <file>` writes the websites' commands for an existing cat database.

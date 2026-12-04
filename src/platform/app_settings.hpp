@@ -11,6 +11,7 @@
  * Also the recent databases File > Recent lists. */
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,10 @@ struct Settings {
      * around the Hormiga button, by key ("data", "calendar", ...). Empty = the
      * phone's defaults. A device's choice, never a database's. */
     std::vector<std::string> phone_nav;
+    /* The same, for each sibling app (Calendar, Maps, Notes; phone/flavor.hpp),
+     * by its key. Apart from the full app's, so arranging the Calendar's bar
+     * on a desktop never rearranges Hormiga's. */
+    std::map<std::string, std::vector<std::string>> app_nav;
 };
 
 /* A .miga this device knows about: in its databases folder, in the recent list,

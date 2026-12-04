@@ -105,15 +105,17 @@ inline void register_block_glyphs(maiz::Core& core) {
     core.register_glyph(
         R"({"glyph":"page","label":"Page",)"
         R"("fields":["title_en","title_es","slug","order","in_nav","meta_desc",)"
-        R"("social_title_en","social_title_es"],)"
+        R"("social_title_en","social_title_es","subnav"],)"
         R"("hints":{"color":"#2e6b4f","face":{"w":200,"h":52},"category":"Content",)"
-        R"("editors":{"in_nav":"combo:1,0","meta_desc":"multiline:70"},)"
+        R"("editors":{"in_nav":"combo:1,0","meta_desc":"multiline:70","subnav":"combo:auto,on,off"},)"
         R"__("labels":{"title_en":"Title (English)","title_es":"Titulo (espanol)",)__"
         R"__("slug":"URL slug (e.g. about)","order":"Order (0 = home)",)__"
         R"__("in_nav":"Show in nav (1)",)__"
         R"__("meta_desc":"SEO description (search + social preview)",)__"
         R"__("social_title_en":"Share title (English; blank = the page title)",)__"
-        R"__("social_title_es":"Titulo al compartir (espanol)"}}})__");
+        R"__("social_title_es":"Titulo al compartir (espanol)",)__"
+        R"__("subnav":"On-this-page bar of the page's sections, sticky under the header )__"
+        R"__((auto = when it has 3 or more)"}}})__");
     /* `portrait` joined the banner on 2026-09-03, asked for by a portfolio
      * client: a person's photo as a round inset, with a separate background
      * banner behind it.
@@ -195,7 +197,8 @@ inline void register_block_glyphs(maiz::Core& core) {
           44, false, "Content", R"()",
           R"__("title_en":"Heading (English)","title_es":"Encabezado (espanol)")__");
     block("event_grid", "event grid",
-          R"("query","kind","detail","columns","limit","sort","search","caption_en","caption_es")",
+          R"("query","kind","detail","columns","limit","sort","search","facets","page_size",)"
+          R"("caption_en","caption_es")",
           "#9966cc", 84, false, "Data",
           R"("query":"hidden","kind":"datedkind","detail":"combo:compact,title,full",)"
           R"("search":"combo:auto,on,off","columns":"combo:1,2,3")",
@@ -209,6 +212,10 @@ inline void register_block_glyphs(maiz::Core& core) {
           R"__("limit":"Most events to show (blank = all)",)__"
           R"__("sort":"date | date-desc | name (default date)",)__"
           R"__("search":"Search box: auto (only when it helps) | on | off",)__"
+          R"__("facets":"Filter chips (website): tag prefixes, comma-separated, e.g. )__"
+          R"__(region,age - plus `free` for a Free-only switch. Chips come from the )__"
+          R"__(events' own tags, like region:north",)__"
+          R"__("page_size":"Show this many, then a Show more button (website; blank = all)",)__"
           R"__("caption_en":"Caption (English)",)__"
           R"__("caption_es":"Titulo (espanol)")__");
 
@@ -311,6 +318,57 @@ inline void register_block_glyphs(maiz::Core& core) {
           R"__("rank_down":"Order: list last (tags that move an entry down)",)__"
           R"__("caption_en":"Caption (English)",)__"
           R"__("caption_es":"Titulo (espanol)")__");
+    /* ── THE GALLERY (2026-11-18): a page about photographs ─────────────────
+     *
+     * The author: "not a simple grid display, but something bigger" — rows at
+     * each photo's own shape, a feed, a viewer with what can be gathered from
+     * a photo (its colours, its camera, the event it was taken at, the public
+     * people in it), albums, filters by tag and by colour, a link to one photo.
+     * okf/concepts/website/gallery.md; markup in render/web_gallery.cpp. The
+     * newsletter draws it as the image grid it degrades to. */
+    block("gallery", "photo gallery",
+          R"("query","group","views","info","sort","limit","caption_en","caption_es")",
+          "#7d5bb0", 84, false, "Data",
+          R"("query":"hidden","group":"combo:none,event,month",)"
+          R"("views":"combo:justified,feed,grid,justified-feed-grid","info":"combo:on,off",)"
+          R"("sort":"combo:newest,oldest,name")",
+          R"__("query":"Which images (tags; AND/OR/NOT, plus date:...)",)__"
+          R"__("group":"Albums: none, by the event each photo is linked to, or by month",)__"
+          R"__("views":"Views offered, comma-separated, first = default (justified,feed,grid)",)__"
+          R"__("info":"The viewer's information panel: colours, camera, album, who is in it",)__"
+          R"__("sort":"newest | oldest | name (a photo's date: the camera's, else its event's)",)__"
+          R"__("limit":"Most photos to show (blank = all)",)__"
+          R"__("caption_en":"Caption (English)","caption_es":"Titulo (espanol)")__");
+    /* ── marquee / faq / feature (2026-11-18): three patterns every kind of
+     * site uses, none tied to one. Markup: render/web_extra.cpp; what they are
+     * made of and the newsletter's version: render/extra_blocks.hpp. */
+    block("marquee", "marquee",
+          R"("text_en","text_es","query","speed","direction","style")",
+          "#c2410c", 60, false, "Content",
+          R"("text_en":"multiline:60","text_es":"multiline:60","query":"text",)"
+          R"("speed":"combo:normal,slow,fast","direction":"combo:left,right",)"
+          R"("style":"combo:solid,outline,accent,small")",
+          R"__("text_en":"Items (English): one per line, or separated by / ",)__"
+          R"__("text_es":"Elementos (espanol): uno por linea",)__"
+          R"__("query":"Logos: an image query (optional; e.g. partner-logo)",)__"
+          R"__("speed":"How fast it moves (it stops for visitors who ask for less motion)",)__"
+          R"__("direction":"Which way it moves","style":"Look of the words")__");
+    block("faq", "questions (FAQ)", R"("items_en","items_es","open")", "#8a6d3b", 96, false, "Content",
+          R"("items_en":"multiline:80","items_es":"multiline:80","open":"combo:none,first,all")",
+          R"__("items_en":"Questions (English): a blank line between entries; the first line )__"
+          R"__(is the question, the rest the answer",)__"
+          R"__("items_es":"Preguntas (espanol): una linea en blanco entre cada una",)__"
+          R"__("open":"Which answers start open on the website")__");
+    block("feature", "feature card",
+          R"("icon","heading_en","heading_es","text_en","text_es","label_en","label_es","target","style")",
+          "#4c97ff", 96, false, "Content",
+          R"("icon":"icon","text_en":"multiline:60","text_es":"multiline:60",)"
+          R"("style":"combo:card,plain,tint,bold")",
+          R"__("icon":"Icon","heading_en":"Heading (English)","heading_es":"Encabezado (espanol)",)__"
+          R"__("text_en":"Text (English)","text_es":"Texto (espanol)",)__"
+          R"__("label_en":"Link text (English; blank = Learn more)","label_es":"Texto del enlace (espanol)",)__"
+          R"__("target":"Link (page slug or URL; blank = no link)",)__"
+          R"__("style":"Card, plain, tinted, or bold")__");
     /* THE DIRECTORY (2026-08-19): the block that puts a PERSON or an
      * ORGANIZATION on a page. It is the only query-backed block whose query is
      * not sufficient — every rune it publishes must also carry

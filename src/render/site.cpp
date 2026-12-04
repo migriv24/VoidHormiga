@@ -18,6 +18,7 @@
 #include "render/audio.hpp" // the audio block's markup, both domains
 #include "render/video.hpp"      // a pasted video URL, understood
 #include "render/image_text.hpp" // the image + text block's markup
+#include "render/web_blocks.hpp" // the blocks that live outside this file
 #include "json.hpp" // theme/menu/embed payloads are JSON on the wire
 #include "stb_image_write.h" // decls only - gallery thumbnails; the ONE
                              // implementation lives in app.cpp
@@ -163,6 +164,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
          * Empty falls back to the page title, so nothing changes for a site
          * that does not set it. */
         std::string social;
+        std::string subnav; // "on this page" bar: auto (3+ sections) | on | off
         int order;
         bool in_nav;
     };
@@ -176,6 +178,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
             if (p.title.empty()) p.title = p.slug;
             p.desc = field_value(n, "meta_desc");
             p.social = text(n, "social_title");
+            p.subnav = field_value(n, "subnav");
             p.order = hormiga::doc_field_int(n, "order", 0);
             p.in_nav = field_value(n, "in_nav") != "0";
             pages.push_back(p);
@@ -269,7 +272,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
      * `stage_custom_css()` in render/assets.cpp for the whole argument; the
      * short form is that `fonts/` already works exactly this way. */
     const bool has_custom_css = stage_custom_css();
-    SiteTheme site_th = read_site_theme(core); // config = the theme's truth
+    SiteTheme site_th = read_site_theme(core, cur_doc); // config = the theme's truth; the document's own keys win
     std::error_code ec;
     fs::create_directories(data_dir("site"), ec);
     // ship the vendored webfonts alongside style.css (@font-face → fonts/*.woff2).
@@ -430,6 +433,25 @@ std::string HormigaApp::render_site(std::string_view lang) {
      * problem; the same flier on the home page nine days later is the problem
      * the field report opened with, and only this set tells them apart. */
     std::set<std::string> published_images;
+    /* The context the blocks outside this file are written against
+     * (render/web_blocks.hpp): this render's answers, as values and functions. */
+    const hormiga::web::Ctx wctx{
+        lang, site_th, data, today,
+        [&](const maiz::SceneNode& n, const char* base) { return text(n, base); },
+        [&](const char* en, const char* es) { return ui(en, es); },
+        [this](const std::string& rune) { return allo_web_hidden(rune); },
+        [this](const std::string& rel) { return stage_site_asset(rel); },
+        [this](const std::string& rel, int w) { return site_thumb(rel, w); },
+        [this](const std::string& lvl, const std::string& msg) { log.push_back({lvl, "render", msg}); },
+        [this](const std::string& b, const std::string& html) { return write_live_fragment(b, html); },
+        &published_images, data_dir("site"),
+        [&](const std::string& t) -> std::string { // link_href's rule, for blocks out of this file
+            if (t.empty() || t.rfind("http", 0) == 0 || t[0] == '/' || t[0] == '#' || t.rfind("mailto:", 0) == 0)
+                return t;
+            for (const auto& p : pages)
+                if (p.slug == t) return page_file(t);
+            return t;
+        }};
 
     // ── render ONE page to its file: components on the page, its own section
     // anchors, the cross-page nav (or section nav in single-page mode) ───────
@@ -455,12 +477,39 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 if (p.in_nav)
                     nav.push_back({page_file(p.slug), p.title, p.slug == slug});
             }
+        std::vector<std::pair<std::string, std::string>> secs; // id, title: the subnav's links
         for (const auto* n : pchain)
             if (n->glyph == "section_header") {
                 std::string id = "s" + std::to_string(++anchor);
                 ids[n] = id;
+                secs.push_back({id, text(*n, "title")});
                 if (pages.empty()) nav.push_back({"#" + id, text(*n, "title"), false});
             }
+        /* ── THE SECOND BAR: THIS PAGE'S OWN SECTIONS (2026-11-18) ───────────
+         *
+         * The author, on a community hub's About page: "there's almost 2 hubs.
+         * like there's the top bar, and then another one sort of forms and
+         * follows the user." The header is the site's map; this is the PAGE's,
+         * built from its section headers, sticky under the header, with the
+         * section being read lit as the visitor scrolls (app.js). Automatic on
+         * a page of three or more sections, because that is when a page is
+         * long enough to get lost in; `subnav on|off` on the page decides it
+         * otherwise. A single-page site already puts its sections in the header. */
+        std::string subnav_html;
+        {
+            std::string mode;
+            for (const auto& p : pages)
+                if (p.slug == slug || (slug.empty() && p.slug == home_slug)) mode = p.subnav;
+            if (!pages.empty() && mode != "off" && (mode == "on" ? !secs.empty() : secs.size() >= 3)) {
+                std::ostringstream sn;
+                sn << "<nav class=\"subnav\" aria-label=\"" << html_escape(ui("On this page", "En esta pagina"))
+                   << "\"><div class=\"subnav-in\">";
+                for (const auto& [id, t] : secs)
+                    sn << "<a href=\"#" << id << "\">" << html_escape(t) << "</a>";
+                sn << "</div></nav>\n";
+                subnav_html = sn.str();
+            }
+        }
 
         // meta description: the page's own, else the first narrative on the
         // page, else the site default. og:image: the page's hero banner.
@@ -583,6 +632,11 @@ std::string HormigaApp::render_site(std::string_view lang) {
         h << "<span class=\"brand-name\">" << html_escape(site_title)
           << "</span></a>\n";
         if (!nav.empty()) {
+            // the phone's menu (app.js opens the nav as a sheet; CSS shows it under 640px)
+            h << "<button class=\"menu-btn\" type=\"button\" aria-expanded=\"false\" aria-label=\""
+              << html_escape(ui("Menu", "Menu")) << "\">"
+              << (site_th.icons ? hormiga::icons::svg("menu", "ico") : std::string("\xe2\x98\xb0")) // or a plain trigram
+              << "</button>";
             h << "<nav>";
             for (auto& [href, label, active] : nav)
                 h << "<a class=\"" << (active ? "on" : "")
@@ -801,127 +855,9 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 web_prose_block(text(*n, "text"), "prose pre-line", false),
                 field_value(*n, "side") == "right");
         } else if (n->glyph == "event_grid") {
-            /* THE SAME BLOCK THE EMAIL GOT ON 2026-08-19, which stopped there.
-             * `title_of`/`text_or`/`detail`/`limit`/`sort`/`color` were all
-             * built for `render_preview` and none of them reached here, so the
-             * first real website printed 11 rune slugs, 0 summaries, and the
-             * same 13 English cards on the Spanish page. The sort was document
-             * order under a `sort date` the block declared and advertised.
-             *
-             * The resolution and the ordering are IDENTICAL to the email's by
-             * construction, not by coincidence: same helpers, same defaults,
-             * same fallbacks — one issue, two domains, which is what "one block
-             * graph, many outputs" has to mean if it means anything. */
-            std::string q = field_value(*n, "query");
-            std::string cap = text(*n, "caption");
-            const std::string detail = field_value(*n, "detail");
-            const int limit = hormiga::doc_field_int(*n, "limit", 0);
-            const std::string sort = field_value(*n, "sort");
-            const std::string ekind = field_value(*n, "kind"); // "" = events (domain/kinds.hpp)
-
-            std::vector<const maiz::SceneNode*> evs;
-            for (const auto& dn : data.nodes)
-                if (hormiga::kinds::in_event_grid(dn, ekind) && hormiga::query_matches(q, data, dn, today) &&
-                    !allo_web_hidden(dn.name))
-                    evs.push_back(&dn);
-            if (sort == "name") {
-                std::stable_sort(evs.begin(), evs.end(),
-                                 [&](const maiz::SceneNode* a, const maiz::SceneNode* b) {
-                                     return title_of(*a) < title_of(*b);
-                                 });
-            } else {
-                const bool desc = sort == "date-desc";
-                std::stable_sort(evs.begin(), evs.end(),
-                                 [&](const maiz::SceneNode* a, const maiz::SceneNode* b) {
-                                     const std::string da = hormiga::kinds::grid_date(*a);
-                                     const std::string db = hormiga::kinds::grid_date(*b);
-                                     // ISO dates sort as strings; an undated
-                                     // event holds its place at the end rather
-                                     // than jumping to the front as ""
-                                     if (da.empty() != db.empty()) return db.empty();
-                                     return desc ? db < da : da < db;
-                                 });
-            }
-            if (limit > 0 && (int)evs.size() > limit) evs.resize((size_t)limit);
-
-            if (!cap.empty())
-                h << "<p class=\"meta caption\">" << html_escape(cap) << "</p>\n";
-            /* THE SEARCH BOX IS OPTIONAL (2026-08-20). `app.js` injects a live
-             * filter above every `.cards.filterable` group, which is a gift on
-             * a page of forty events and clutter above three. The author:
-             * *"i should have the option to show search bar or not — mostly if
-             * i'm displaying 2 or 3 things."*
-             *
-             * `auto` is the default and means what it says: the box appears
-             * once there are enough rows for finding to beat reading. Five is
-             * the threshold — below it a visitor's eye is faster than the
-             * keyboard. */
-            const std::string ev_search = field_value(*n, "search");
-            const bool ev_filter = ev_search == "on" ||
-                                   (ev_search != "off" && evs.size() >= 5);
-            h << "<div class=\"cards" << grid_cols_class(*n) << (ev_filter ? " filterable" : "")
-              << " reveal\">\n";
-            for (const maiz::SceneNode* ev : evs) {
-                const maiz::SceneNode& dn = *ev;
-                if (dn.glyph != "event") { // a database's own dated kind: its name, date and line only
-                    h << hormiga::published::dated_card(dn, human_date(hormiga::kinds::grid_date(dn), lang),
-                                                        site_th.icons ? hormiga::icons::svg("calendar") : "",
-                                                        site_th.icons ? hormiga::icons::svg("tag") : "");
-                    continue;
-                }
-                const std::string st = field_value(dn, "start_time");
-                const std::string et = field_value(dn, "end_time");
-                // the card is filterable by the SEARCH BOX app.js generates, so
-                // the visible prose has to be in the haystack too — searching
-                // for "ACME" must find the card that says ACME, and searching
-                // for a street must find the card that prints it
-                std::string tagbag = title_of(dn) + " " +
-                                     field_value(dn, "venue") + " ";
-                for (const auto& t : dn.tags) tagbag += t + " ";
-                std::string bar = field_value(dn, "color");
-                h << "<article class=\"card event\" data-tags=\""
-                  << html_escape(tagbag) << "\"";
-                if (bar.size() >= 4 && bar[0] == '#')
-                    h << " style=\"--card-accent:" << html_escape(bar) << "\"";
-                h << ">"
-                  << "<h3>" << html_escape(title_of(dn)) << "</h3>";
-                /* THREE FACTS, THREE ROWS (2026-08-20). This was one grey run —
-                 * "2026-08-19 · 8:00 AM–10:00 AM · Riverton Community Center,
-                 * 100 Main St, Room 2 (second floor), Riverton, OR 97000" —
-                 * which is a sentence a reader has to parse to find an
-                 * address. A date, a time and a place are different kinds of
-                 * fact; giving each its own line and its own mark is the whole
-                 * of the fix, and it is also what makes the long address wrap
-                 * inside its own row instead of shoving the card wide. */
-                const std::string date_s = field_value(dn, "date").empty()
-                                               ? field_value(dn, "days")
-                                               : field_value(dn, "date");
-                auto meta_row = [&](const char* icon, const std::string& text) {
-                    if (text.empty()) return;
-                    h << "<p class=\"meta-row\">";
-                    if (site_th.icons) h << hormiga::icons::svg(icon);
-                    h << "<span>" << html_escape(text) << "</span></p>";
-                };
-                meta_row("calendar", human_date(date_s, lang));
-                if (!st.empty())
-                    meta_row("clock",
-                             st + (et.empty() ? std::string() : " \xe2\x80\x93 " + et));
-                meta_row("map-pin", field_value(dn, "venue"));
-                if (!field_value(dn, "virtual").empty())
-                    meta_row("video", "Online option available");
-                if (detail != "title") {
-                    std::string sum = text_or(dn, "summary", "summary");
-                    if (detail != "full") sum = clip(sum, 220);
-                    if (!sum.empty()) h << "<p>" << html_escape(sum) << "</p>";
-                }
-                h << "</article>\n";
-            }
-            h << "</div>\n";
-            if (evs.empty())
-                h << "<p class=\"empty\">"
-                  << html_escape(ui("Nothing scheduled right now.",
-                                    "No hay nada programado por ahora."))
-                  << "</p>\n";
+            // the community calendar: render/web_events.cpp (cost, ages,
+            // register, facet chips, a Free-only switch, Show more)
+            hormiga::web::event_grid(h, *n, wctx);
         } else if (n->glyph == "image_grid") {
             std::string q = field_value(*n, "query");
             // display MODE (author 2026-07-23): grid | masonry | carousel.
@@ -1557,199 +1493,18 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 }
                 h << "</div>\n";
             }
+        } else if (n->glyph == "gallery") { // render/web_gallery.cpp
+            hormiga::web::gallery(h, *n, wctx);
+        } else if (n->glyph == "marquee") { // render/web_extra.cpp
+            hormiga::web::marquee(h, *n, wctx);
+        } else if (n->glyph == "faq") {
+            hormiga::web::faq(h, *n, wctx);
+        } else if (n->glyph == "feature") {
+            hormiga::web::feature(h, *n, wctx);
         } else if (n->glyph == "directory") {
-            /* ── THE MEMBER DIRECTORY (2026-08-19) ───────────────────────────
-             *
-             * Asked for from a real build, and the reason a real network's
-             * website shipped with a placeholder where its centrepiece goes:
-             * `event_grid`, `image_grid` and `job_grid` were the only
-             * query-backed blocks, `map_embed` deliberately excludes contacts,
-             * and so there was NO way to put a person or an organization on a
-             * Hormiga website. The organization is called a Network.
-             *
-             * ── WHY THE CONSENT TAG IS NOT OPTIONAL ─────────────────────────
-             *
-             * A real database holds dozens of contacts, most of them carrying
-             * a personal email and a phone. A directory block that published
-             * everything its query matched would publish a phone book, and it
-             * would do it the first time somebody wrote `type:contact` — which
-             * is exactly the query a person writes when they want a directory.
-             *
-             * So the block does NOT trust the query. A rune reaches a page only
-             * if it carries `clearance:public`, and no field, flag or query
-             * turns that off. This is `allo_web_hidden` inverted, and inverted
-             * on purpose: web-hide is a subtraction from a default of
-             * publishing, which is the right default for an event and the wrong
-             * one for a person.
-             *
-             * ── AND CLEARANCE IS AN ANNOTATION, NOT A RANK ──────────────────
-             *
-             * web-platform.md §4: tags carry clearance, Allomone derives from
-             * it, and nothing is a level. So `clearance:contact` is a SECOND,
-             * INDEPENDENT annotation rather than a higher rung — it releases
-             * the personal email and phone, and a rune can carry either tag
-             * without the other. "List me" and "print my phone number" are two
-             * different consents, and a rank would have collapsed them into
-             * one.
-             *
-             * `notes` is not reachable from here at any clearance — CLAUDE.md
-             * rule 6, enforced by that field never being read. */
-            const std::string q = field_value(*n, "query");
-            std::string kind = field_value(*n, "kind");
-            if (kind.empty()) kind = "contact";
-            std::string dmode = field_value(*n, "display");
-            if (dmode.empty()) dmode = "card";
-            const int dlimit = hormiga::doc_field_int(*n, "limit", 0);
-            const std::string dcap = text(*n, "caption");
-
-            /* THE GATE IS `render/published.hpp`, AND IT IS SHARED (2026-08-21).
-             *
-             * This loop used to live here, inline, mixed into HTML emission.
-             * It moved out unchanged because the published subset is about to
-             * have a SECOND format — index rows for a live site — and a second
-             * exporter with its own copy of the clearance check would be a
-             * second privacy surface that drifts silently. One function, two
-             * callers; see that header. */
-            auto pub = hormiga::published::directory(
-                data, q, kind,
-                [this](const std::string& rune) { return allo_web_hidden(rune); },
-                lang);
-            std::vector<hormiga::published::Person>& people = pub.people;
-            rank_by_tags(people, field_value(*n, "rank_up"), field_value(*n, "rank_down"),
-                         [](const auto& p) -> const std::vector<std::string>& { return p.tags; });
-            const int withheld = pub.withheld;
-            if (dlimit > 0 && (int)people.size() > dlimit)
-                people.resize((size_t)dlimit);
-
-            /* SAY WHAT WAS WITHHELD, in the render log. A directory that comes
-             * out empty because nobody has been tagged yet is indistinguishable
-             * from a broken block, and the person who has to fix it is the one
-             * reading this line. */
-            if (withheld)
-                log.push_back(
-                    {"info", "render",
-                     "directory " + n->name + ": " + std::to_string(withheld) +
-                         " matching rune(s) withheld - only runes tagged "
-                         "`clearance:public` are published. Add `clearance:contact` "
-                         "too to publish an email or phone."});
-
-            if (!dcap.empty())
-                h << "<p class=\"meta caption\">" << html_escape(dcap) << "</p>\n";
-            const bool dcaro = dmode == "carousel";
-            /* ── LIVE: the cards are also written as a standalone fragment ────
-             *
-             * The operator's complaint was redeploying the WHOLE site whenever
-             * one contact changed. So a `live` directory's cards are buffered,
-             * emitted into the page as normal, AND written to
-             * `site/index/dir-<block>.html`. The page carries a `data-live`
-             * pointer and `app.js` re-fetches it on load — so refreshing the
-             * directory costs one small file republished, not a site deploy.
-             *
-             * A FRAGMENT RATHER THAN JSON, deliberately. Shipping rows would
-             * mean re-implementing this card markup in JavaScript: a second
-             * renderer, drifting from this one, for a feature whose entire
-             * point is that the two agree. The fragment is produced by exactly
-             * this code, so it cannot disagree with itself.
-             *
-             * Progressive enhancement, so there is no way for this to regress:
-             * the build-time cards are still in the page. A visitor with no
-             * JavaScript, or whose fetch fails, sees exactly what they see
-             * today. */
-            const bool dlive = field_value(*n, "live") == "on";
-            const std::string dlive_src = "index/dir-" + n->name + ".html";
-            std::ostringstream dcards;
-            if (dcaro)
-                h << "<div class=\"carousel-wrap reveal\">"
-                     "<button class=\"cbtn prev\" aria-label=\"previous\">&lsaquo;"
-                     "</button>\n<div class=\"cards directory carousel filterable\""
-                  << (dlive ? " data-live=\"" + dlive_src + "\"" : "") << ">\n";
-            else
-                h << "<div class=\"cards directory " << dmode
-                  << " filterable reveal\""
-                  << (dlive ? " data-live=\"" + dlive_src + "\"" : "") << ">\n";
-            /* The card loop below writes to `out`: the page directly, or the
-             * buffer when this directory is live. One loop, two destinations —
-             * rather than a second loop that would be free to differ. */
-            std::ostream& out = dlive ? static_cast<std::ostream&>(dcards)
-                                      : static_cast<std::ostream&>(h);
-            for (const hormiga::published::Person& pp : people) {
-                const std::string& nm = pp.display;
-                const std::string& role = pp.role;
-                const std::string& bio = pp.bio;
-                const std::string& site = pp.website;
-                const std::string& place = pp.place;
-                std::string photo = stage_site_asset(pp.avatar);
-                // the search box app.js already generates filters on data-tags,
-                // so the visible prose belongs in the haystack too
-                std::string bag = nm + " " + role + " " + place + " ";
-                for (const auto& t : pp.tags) bag += t + " ";
-                out << "<article class=\"card person\" data-tags=\""
-                  << html_escape(bag) << "\">";
-                if (!photo.empty()) {
-                    const std::string th = site_thumb(photo, 480);
-                    out << "<img class=\"avatar\" loading=\"lazy\" src=\""
-                      << html_escape(th.empty() ? photo : th) << "\" alt=\""
-                      << html_escape(nm) << "\">";
-                }
-                out << "<h3>" << html_escape(nm) << "</h3>";
-                auto dir_row = [&](const char* icon, const std::string& text) {
-                    if (text.empty()) return;
-                    out << "<p class=\"meta-row\">";
-                    if (site_th.icons) out << hormiga::icons::svg(icon);
-                    out << "<span>" << html_escape(text) << "</span></p>";
-                };
-                dir_row(pp.glyph == "contact" ? "user" : pp.glyph == "organization" ? "building-2" : "tag", role);
-                dir_row("map-pin", place);
-                if (!bio.empty()) out << "<p>" << html_escape(clip(bio, 260)) << "</p>";
-                /* THE SECOND CONSENT. An email or a phone reaches a public page
-                 * only for a rune that separately says so. An organization's
-                 * `email` is nominally a front desk — and it still waits for the
-                 * tag, because a small mutual-aid group's "contact email" is
-                 * very often one volunteer's personal inbox. */
-                {
-                    // the gate already applied `clearance:contact`; empty here
-                    // means "not consented" and is the truth, not a mask
-                    const std::string& em = pp.email;
-                    const std::string& ph = pp.phone;
-                    if (!em.empty()) {
-                        out << "<p class=\"meta-row\">";
-                        if (site_th.icons) out << hormiga::icons::svg("mail");
-                        out << "<span><a href=\"mailto:" << html_escape(em) << "\">"
-                          << html_escape(em) << "</a></span></p>";
-                    }
-                    if (!ph.empty()) {
-                        out << "<p class=\"meta-row\">";
-                        if (site_th.icons) out << hormiga::icons::svg("phone");
-                        out << "<span>" << html_escape(ph) << "</span></p>";
-                    }
-                }
-                if (!site.empty()) {
-                    out << "<p class=\"meta-row\">";
-                    if (site_th.icons) out << hormiga::icons::svg("globe");
-                    out << "<span><a href=\"" << html_escape(href_of(site))
-                      << "\" rel=\"noopener\">" << html_escape(site)
-                      << "</a></span></p>";
-                }
-                out << "</article>\n";
-            }
-            if (dlive) {
-                // the same bytes twice: into the page (so JavaScript-off is
-                // unaffected) and into the fragment the page refreshes from
-                h << dcards.str();
-                write_live_fragment(n->name, dcards.str());
-            }
-            if (dcaro)
-                h << "</div>\n<button class=\"cbtn next\" aria-label=\"next\">"
-                     "&rsaquo;</button></div>\n";
-            else
-                h << "</div>\n";
-            if (people.empty())
-                h << "<p class=\"empty\">"
-                  << html_escape(ui("This directory is empty. (Entries appear "
-                                    "once they are marked as public.)",
-                                    "Este directorio esta vacio. (Las entradas "
-                                    "aparecen cuando se marcan como publicas.)"))
-                  << "</p>\n";
+            // the member directory: render/web_directory.cpp (its privacy
+            // rules live there and in render/published.hpp, the shared gate)
+            hormiga::web::directory(h, *n, wctx);
         } else if (n->glyph == "map_embed") {
             // the INTERACTIVE map (author: "a whole javascript element where
             // you can explore a map") — read-only by construction: the page
@@ -1966,6 +1721,11 @@ std::string HormigaApp::render_site(std::string_view lang) {
     // footer always stand alone, full width. ───────────────────────────────
         for (size_t i = 0; i < pchain.size();) {
             const maiz::SceneNode* n = pchain[i];
+            // the page's section bar goes under its hero, before everything else
+            if (!subnav_html.empty() && n->glyph != "hero") {
+                h << subnav_html;
+                subnav_html.clear();
+            }
             int row = hormiga::doc_field_int(*n, "row", -1);
             // gather the run of same-row, non-hero/footer components
             size_t j = i + 1;
@@ -2045,6 +1805,8 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 h << "<br><small>" << html_escape(colophon) << "</small>";
             h << "</div></footer>\n";
         }
+        h << "<a class=\"totop\" href=\"#top\" aria-label=\"" << html_escape(ui("Back to top", "Volver arriba"))
+          << "\">\xe2\x86\x91</a>\n"; // shown by app.js once the page has scrolled
         h << "<div id=\"lightbox\" class=\"lightbox\" hidden><span class=\"lb-close\">"
              "&times;</span><img id=\"lb-img\"><p id=\"lb-cap\"></p></div>\n"
           << "<script src=\"app.js" << cb << "\"></script>\n</body></html>\n";

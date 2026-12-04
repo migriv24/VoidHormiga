@@ -185,7 +185,7 @@ inline void register_glyphs(maiz::Core& core,
         R"("fields":["title_en","title_es","date","days","start_time","end_time",)"
         R"("venue","virtual","summary_en","summary_es",)"
         R"("summary","email","color","icon_url","geo","ref","ref_off",)"
-        R"("ext_uid","rrule"],)"
+        R"("ext_uid","rrule","cost","ages","register"],)"
         R"("hints":{"color":"#3f6fae","face":{"w":210,"h":64},"category":"Events",)"
         R"("editors":{"date":"date","summary":"multiline:60",)"
         R"("summary_en":"multiline:60","summary_es":"multiline:60",)"
@@ -199,7 +199,14 @@ inline void register_glyphs(maiz::Core& core,
         R"__("geo":"Location (lat,lon)","ref":"Reference point (fan-out parent)",)__"
         R"__("color":"Card color","icon_url":"Icon URL (legacy)",)__"
         R"__("ext_uid":"Imported UID (matches this to its source calendar)",)__"
-        R"__("rrule":"Recurrence rule, as the source calendar wrote it"}}})__"));
+        R"__("rrule":"Recurrence rule, as the source calendar wrote it",)__"
+        /* cost / ages / register (2026-11-18, render/event_facts.hpp): what a
+         * community calendar answers first. Free text, typed the way a person
+         * says it; "Free" and "Gratis" are recognized, so a website can badge
+         * and filter the free ones. */
+        R"__("cost":"Cost (e.g. Free, $5, Sliding scale; blank = not stated)",)__"
+        R"__("ages":"Who it is for (e.g. 0-4, Teens, All ages)",)__"
+        R"__("register":"Registration link (a button on the card)"}}})__"));
     /* job fields sized to the rescue's real jobs-board shape (json_store.jobs).
      *
      * ── `title_en`/`title_es`, ADDED 2026-08-20 ──────────────────────────────
@@ -265,12 +272,30 @@ inline void register_glyphs(maiz::Core& core,
     // so it carries the same location facet as a contact. It never leaves the
     // app through a map: the PNG export and the web widget skip notes, because
     // a note is the internal-notes class the render seam guards.
+    //
+    // And it may be ABOUT A DAY (2026-11-30, Hormiga Notes): a daily note's
+    // `date` is its day, and any note can name the day it is about. The
+    // calendar shows these beside a day, never as its entries, because the
+    // entries are what a calendar exports and publishes (ui/calendar.cpp).
     reg(with_channels(
-        R"({"glyph":"note","label":"Note","fields":["title","text","geo","ref","ref_off"],)"
+        R"({"glyph":"note","label":"Note","fields":["title","text","date","geo","ref","ref_off"],)"
         R"("hints":{"color":"#6f6f78","face":{"w":240,"h":120},"category":"Notes",)"
-        R"("editors":{"text":"multiline:110","ref_off":"hidden"},)"
-        R"__("labels":{"title":"Name (blank = its first line)","text":"Text","geo":"Location (lat,lon)",)__"
+        R"("editors":{"text":"multiline:110","date":"date","ref_off":"hidden"},)"
+        R"__("labels":{"title":"Name (blank = its first line)","text":"Text","date":"Day (a daily note's, or the day it is about)","geo":"Location (lat,lon)",)__"
         R"__("ref":"Reference point (fan-out parent)"}}})__"));
+    // A TASK (2026-12-03, Hormiga Calendar; domain/tasks.hpp): a person's own
+    // entry — a to-do, or a private appointment — never the organization's
+    // event, so every public output withholds it by kind (kinds::withheld).
+    // Being a task (the `task` tag), being on the calendar (a `date`) and
+    // being done (`status:done`) are switches on it, and on an event too.
+    reg(with_channels(
+        R"({"glyph":"task","label":"Task",)"
+        R"("fields":["title","date","start_time","end_time","rrule","details","venue","geo","ref","ref_off"],)"
+        R"("hints":{"color":"#2f7fd8","face":{"w":210,"h":64},"category":"Events",)"
+        R"("editors":{"date":"date","details":"multiline:80","ref_off":"hidden"},)"
+        R"__("labels":{"title":"Title","date":"Day (blank = someday)","start_time":"Starts","end_time":"Ends",)__"
+        R"__("rrule":"Repeats (a recurrence rule)","details":"Details","venue":"Where",)__"
+        R"__("geo":"Location (lat,lon)","ref":"Reference point (fan-out parent)"}}})__"));
     // incidents are NOT events (author, 2026-07-22): dated occurrences —
     // road closures, safety alerts, emergencies — that belong on the map and,
     // when dated, on the calendar as a SEPARATE 'incident' entry, never mixed

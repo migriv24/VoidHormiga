@@ -1,11 +1,5 @@
-/* phone/phone_more.cpp — the phone's Notes, Antfarm, Settings and Profile.
- *
- * NOTES (the author, 2026-09-25: "notes should also be a thing to add to the
- * mobile version, such that notes can be shared"). A note is the desktop's own
- * `note` rune, edited by the same commands, so a note written on the phone is
- * on every member's desktop Notes tab. Shared or private is the Antfarm's
- * private tag, exactly as on the desktop (lan-sharing.md §7): a private note
- * never leaves this phone.
+/* phone/phone_more.cpp — the phone's Antfarm, Settings and Profile. (Notes
+ * moved to phone_notes.cpp on 2026-11-30, when they became Hormiga Notes.)
  *
  * THE ANTFARM. The author set it aside for phones until its redesign
  * (2026-09-23), then listed it among the screens a person may put on the bar
@@ -29,175 +23,6 @@
 
 using namespace hormiga::phone;
 
-namespace {
-
-/* The Antfarm's private tag, re-read every few seconds (projecting the Antfarm
- * every frame on a phone is work for nothing). */
-std::string private_tag(maiz::Core& core) {
-    static std::string tag = "private";
-    static double at = -100.0;
-    if (ImGui::GetTime() - at > 3.0) {
-        at = ImGui::GetTime();
-        maiz::ProjectOptions po;
-        po.mantle = kAntfarmMantle;
-        const auto share = hormiga::collab::share_settings(maiz::project_scene(core, po));
-        tag = share.private_tags.empty() ? std::string("private") : share.private_tags.front();
-    }
-    return tag;
-}
-
-bool has_tag(const maiz::SceneNode& n, const std::string& t) {
-    return std::find(n.tags.begin(), n.tags.end(), t) != n.tags.end();
-}
-
-/* A note's title is its first line; the rune's handle only when it has none. */
-std::string note_title(const maiz::SceneNode& n) {
-    if (std::string named = hormiga::temper::field_value(n, "title"); !named.empty()) return named; // its own name
-    std::string t = hormiga::temper::field_value(n, "text");
-    const auto nl = t.find('\n');
-    if (nl != std::string::npos) t.resize(nl);
-    return t.empty() ? std::string("Untitled note") : t;
-}
-
-std::string note_body(const maiz::SceneNode& n) {
-    const std::string t = hormiga::temper::field_value(n, "text");
-    const auto nl = t.find('\n');
-    return nl == std::string::npos ? std::string() : t.substr(nl + 1);
-}
-
-} // namespace
-
-void HormigaApp::PhoneUi::flush_note(HormigaApp& app, PhoneUi& ph) {
-    if (!ph.note_dirty || ph.note_frame == ImGui::GetFrameCount()) return;
-    ph.note_dirty = false;
-    if (!app.scene.find(ph.note_for)) return; // removed meanwhile: nothing to write into
-    const std::string js = nlohmann::json(std::string(ph.note_buf.data())).dump();
-    app.dispatch_and_reproject("setjson " + ph.note_for + " text " + json_arg(js));
-}
-
-/* ── NOTES: the list, and one note ─────────────────────────────────────── */
-void HormigaApp::PhoneUi::notes(HormigaApp& app, PhoneUi& ph, Frame& f) {
-    const float dp = ph.dp;
-    const std::string priv = private_tag(app.core);
-    if (f.route.rfind("note:", 0) == 0) {
-        const std::string name = f.route.substr(5);
-        const maiz::SceneNode* n = app.scene.find(name);
-        if (!n || n->glyph != "note") {
-            maiz::dim_wrapped("This note was removed, here or on another device.");
-            if (ImGui::Button("Back")) f.stack->pop();
-            return;
-        }
-        app.ed.selection = {name}; // presence: the note on my screen
-        bool write_now = false;    // a note that arrives empty is opened to be written in
-        if (ph.note_for != name) { // stage its text once, then the box owns it
-            write_now = hormiga::temper::field_value(*n, "text").empty();
-            flush_note(app, ph);
-            ph.note_for = name;
-            std::snprintf(ph.note_buf.data(), ph.note_buf.size(), "%s",
-                          hormiga::temper::field_value(*n, "text").c_str());
-            ph.note_dirty = false;
-        }
-        ph.note_frame = ImGui::GetFrameCount();
-        const bool is_priv = has_tag(*n, priv);
-        if (ImGui::Button(is_priv ? ICON_FA_LOCK "  Private" : ICON_FA_USERS "  Shared"))
-            f.out.push_back("tag " + name + (is_priv ? " -" : " +") + priv);
-        ImGui::SameLine();
-        maiz::presence_item(app.surfaces, app.roster, app.net_settings.show, "list:notes", n->id, maiz::Mark::Badge,
-                            app.share_now && !app.share_now(*n));
-        maiz::dim_wrapped(is_priv ? "Only on this phone: never sent to the database's members."
-                                  : "Everyone this database is shared with sees it.");
-        // its NAME (2026-10-05); blank, the first line stands in for it
-        for (const auto& fl : n->fields)
-            if (fl.key == "title") {
-                ImGui::TextDisabled("Name");
-                ImGui::SetNextItemWidth(-FLT_MIN);
-                maiz::WidgetContext wctx{app.scene, f.out, std::string(), 0.0f};
-                maiz::widget_field(wctx, app.widgets, *n, fl);
-            }
-        // the text: the first line is the title, the rest is the note
-        const float h = std::max(ImGui::GetFontSize() * 8.0f,
-                                 ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 5.0f);
-        if (write_now) ImGui::SetKeyboardFocusHere();
-        if (ImGui::InputTextMultiline("##note", ph.note_buf.data(), ph.note_buf.size(), ImVec2(-FLT_MIN, h)))
-            ph.note_dirty = true;
-        maiz::text_input_kind(maiz::InputKind::Multiline);
-        if (ImGui::IsItemDeactivated()) ph.note_frame = -1; // lost focus: commit now
-        ImGui::SeparatorText("Tags");
-        app.draw_tag_editor(*n, f.out);
-        // a note may be ABOUT A PLACE (2026-10-04): it sits on the map, and the
-        // map's sheet lists the notes near what was tapped
-        ImGui::SeparatorText("Place");
-        if (ph.screen != kMap) {
-            const bool placed = !hormiga::temper::field_value(*n, "geo").empty();
-            if (ImGui::Button(placed ? ICON_FA_MAP_LOCATION_DOT "  Show on the map" : ICON_FA_MAP_PIN "  Pin to a place",
-                              ImVec2(-FLT_MIN, 0))) {
-                flush_note(app, ph);
-                map_focus(app, ph, name);
-            }
-        } else {
-            maiz::dim_wrapped(hormiga::temper::field_value(*n, "geo").empty() ? "Not on the map."
-                                                                             : "On the map. Back returns to it.");
-        }
-        ImGui::Spacing();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.72f, 0.22f, 0.20f, 1.0f));
-        if (ImGui::Button(ICON_FA_TRASH "  Delete note", ImVec2(-FLT_MIN, 0))) {
-            ph.note_dirty = false;
-            f.out.push_back("rm " + name);
-            maiz::show_snackbar(ph.snack, "Deleted " + note_title(*n), "UNDO");
-            f.stack->pop();
-        }
-        ImGui::PopStyleColor();
-        return;
-    }
-
-    app.ed.selection.clear();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputTextWithHint("##nsearch", ICON_FA_MAGNIFYING_GLASS "  Search notes", ph.note_search,
-                             sizeof ph.note_search);
-    maiz::text_input_kind(maiz::InputKind::Search);
-    const std::string q = lower(ph.note_search);
-    std::vector<const maiz::SceneNode*> rows;
-    for (const auto& n : app.scene.nodes) // names, @tags (search_match), and the words inside
-        if (n.glyph == "note" && (search_match(n, ph.note_search) ||
-                                  lower(hormiga::temper::field_value(n, "text")).find(q) != std::string::npos))
-            rows.push_back(&n);
-    std::sort(rows.begin(), rows.end(), [](const maiz::SceneNode* a, const maiz::SceneNode* b) {
-        return lower(note_title(*a)) < lower(note_title(*b));
-    });
-    if (rows.empty())
-        maiz::dim_wrapped(q.empty() ? "No notes yet. Write one with +: it is shared with everyone in this database "
-                                      "unless you make it private."
-                                    : "No note matches.");
-    const float card_h = 84.0f * dp, pad = 12.0f * dp;
-    for (const maiz::SceneNode* n : rows) {
-        ImGui::PushID(n->name.c_str());
-        const bool tapped = ImGui::InvisibleButton("##card", ImVec2(-FLT_MIN, card_h));
-        const bool held = ImGui::IsItemActive();
-        const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
-        maiz::presence_item(app.surfaces, app.roster, app.net_settings.show, "list:notes", n->id, maiz::Mark::Badge,
-                            app.share_now && !app.share_now(*n));
-        ImGui::PopID();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(r0, r1, ImGui::GetColorU32(held ? ImGuiCol_FrameBgActive : ImGuiCol_FrameBg), 12.0f * dp);
-        dl->AddRectFilled(r0, ImVec2(r0.x + 4.0f * dp, r1.y), kind_colour("note"), 12.0f * dp,
-                          ImDrawFlags_RoundCornersLeft);
-        const bool is_priv = has_tag(*n, priv);
-        const float title_px = ImGui::GetFontSize() * 1.08f, sub_px = ImGui::GetFontSize() * 0.9f;
-        const char* mark = is_priv ? ICON_FA_LOCK : ICON_FA_USERS;
-        const float mark_w = ImGui::CalcTextSize(mark).x;
-        dl->PushClipRect(r0, ImVec2(r1.x - pad - mark_w - pad, r1.y), true);
-        dl->AddText(ImGui::GetFont(), title_px, ImVec2(r0.x + pad * 1.4f, r0.y + pad),
-                    ImGui::GetColorU32(ImGuiCol_Text), note_title(*n).c_str());
-        const std::string body = note_body(*n);
-        dl->AddText(ImGui::GetFont(), sub_px, ImVec2(r0.x + pad * 1.4f, r0.y + pad + title_px + 4 * dp),
-                    ImGui::GetColorU32(ImGuiCol_TextDisabled), body.c_str(), nullptr, r1.x - r0.x - pad * 3 - mark_w);
-        dl->PopClipRect();
-        dl->AddText(ImVec2(r1.x - pad - mark_w, r0.y + pad), ImGui::GetColorU32(ImGuiCol_TextDisabled), mark);
-        if (tapped && ImGui::GetIO().MouseDragMaxDistanceSqr[0] < 36.0f * dp * dp) f.stack->push("note:" + n->name);
-    }
-    ImGui::Dummy(ImVec2(0, card_h)); // room under the last card for the add button
-}
-
 /* ── THE ANTFARM: one, the same as the desktop's (phone_farm.cpp) ─────────
  * The old graph's screen and its "Try Antfarm v2" button were removed on
  * 2026-10-19: a database is converted when it opens, so there is no older
@@ -215,7 +40,7 @@ void HormigaApp::PhoneUi::settings(HormigaApp& app, PhoneUi& ph, Frame&) {
     maiz::dim_wrapped("Up to four screens sit on the bar, two each side of the Hormiga button. The button "
                       "itself always stays in the middle, and opens every screen.");
     bool changed = false;
-    for (int s = 0; s < kScreens; ++s) {
+    for (int s : flavor_screens(ph.flavor)) {
         const ScreenInfo& in = screen_info(s);
         auto it = std::find(ph.bar.begin(), ph.bar.end(), s);
         const bool on = it != ph.bar.end();
@@ -261,10 +86,10 @@ void HormigaApp::PhoneUi::settings(HormigaApp& app, PhoneUi& ph, Frame&) {
         ImGui::PopID();
     }
     if (ImGui::Button("Back to the defaults")) {
-        ph.bar = default_bar();
+        ph.bar = flavor_default_bar(ph.flavor);
         changed = true;
     }
-    if (changed) save_bar(ph.bar);
+    if (changed) save_bar(ph.bar, ph.flavor);
 
     ImGui::SeparatorText("Look");
     if (ImGui::Button(app.light_mode ? ICON_FA_MOON "  Dark mode" : ICON_FA_SUN "  Light mode")) {

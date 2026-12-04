@@ -39,6 +39,8 @@
 #include "render/audio.hpp" // the audio block's markup, both domains
 #include "render/video.hpp"      // a pasted video URL, understood
 #include "render/text.hpp"
+#include "render/event_facts.hpp" // cost, ages, register
+#include "render/extra_blocks.hpp" // marquee, faq, feature
 #include "render/theme.hpp"
 #include "json.hpp"
 #include "lucide_icons.hpp"
@@ -340,6 +342,21 @@ std::string HormigaApp::render_preview(std::string_view lang) {
         } else if (n->glyph == "divider") {
             const std::string ds = field_value(*n, "divider_style");
             if (ds == "space") html << "<div style=\"height:24px\"></div>\n";
+            else if (ds == "bar") {
+                /* The coloured bar, as a one-row table: a mail client keeps a
+                 * cell's background where it drops a flex row. Same validation
+                 * as the website (css_colors), so both outputs refuse the same
+                 * values (2026-11-18: the website had it alone since 09-02). */
+                const std::vector<std::string> sw = css_colors(field_value(*n, "colors"), nullptr);
+                const std::string hgt = field_value(*n, "bar_height");
+                const int hpx = hgt.empty() ? 10 : std::max(2, std::min(80, std::atoi(hgt.c_str())));
+                html << "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" "
+                        "style=\"margin:18px 0;border-collapse:collapse\"><tr>";
+                if (sw.empty()) html << "<td height=\"" << hpx << "\" style=\"background:" << acc << "\"></td>";
+                for (const std::string& col : sw)
+                    html << "<td height=\"" << hpx << "\" style=\"background:" << col << "\"></td>";
+                html << "</tr></table>\n";
+            }
             else html << "<hr style=\"border:none;border-top:1px solid " << et.rule
                       << ";margin:18px 0\">\n";
         } else if (n->glyph == "link") {
@@ -350,7 +367,11 @@ std::string HormigaApp::render_preview(std::string_view lang) {
              * because Outlook drops padding on inline elements. */
             const std::string tgt = href_of(field_value(*n, "target"));
             const std::string label = text(*n, "label");
-            if (!tgt.empty())
+            // `link_style text` is a plain link in both outputs (2026-11-18)
+            if (!tgt.empty() && field_value(*n, "link_style") == "text")
+                html << "<p style=\"margin:8px 0\"><a href=\"" << html_escape(tgt) << "\" style=\"color:" << acc
+                     << "\">" << html_escape(label.empty() ? tgt : label) << "</a></p>\n";
+            else if (!tgt.empty())
                 html << et.button(tgt, label.empty() ? tgt : label);
         } else if (n->glyph == "download") {
             /* A newsletter cannot carry the file, so this is a link — and a
@@ -545,10 +566,20 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                     grid_cell_close(ei, hits.size(), ecols);
                     continue;
                 }
+                /* cost, ages, register (render/event_facts.hpp): the same three
+                 * facts the website prints, one line and one button here */
+                {
+                    std::string facts = hormiga::events::cost_label(field_value(dn, "cost"), lang);
+                    const std::string ages = hormiga::events::ages_label(field_value(dn, "ages"), lang);
+                    if (!ages.empty()) facts += (facts.empty() ? "" : " Â· ") + ages;
+                    meta_line(facts);
+                }
                 const std::string vlink = field_value(dn, "virtual");
                 if (!vlink.empty())
                     html << "<br>"
                          << et.button(href_of(vlink), ui("Join online", "Unirse en linea"));
+                if (const std::string reg = field_value(dn, "register"); !reg.empty())
+                    html << "<br>" << et.button(href_of(reg), ui("Register", "Inscribirse"));
                 if (detail != "title") {
                     std::string sum = text_or(dn, "summary", "summary");
                     if (detail != "full") sum = clip(sum, 140);
@@ -718,7 +749,7 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                 html << "<p style=\"color:" << et.empty << "\">"
                      << html_escape(ui("(no open positions)", "(no hay vacantes)"))
                      << "</p>\n";
-        } else if (n->glyph == "image_grid") {
+        } else if (n->glyph == "image_grid" || n->glyph == "gallery") { // a gallery is a grid in an inbox
             const std::string q = field_value(*n, "query");
             const std::string cap = text(*n, "caption");
             if (!cap.empty())
@@ -804,10 +835,15 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                 const std::string sum = text_or(*ev, "summary", "summary");
                 if (!sum.empty()) html << "<br>" << prose(sum);
                 // the flier, if one is linked and published
-                const auto fl = related_runes(data, ev->name, kFlierRelations());
+                // an `event_flier` that names its `flier` gets that one, as on the website
                 std::vector<const maiz::SceneNode*> imgs;
-                for (const auto* c : fl)
-                    if (c->glyph == "image") imgs.push_back(c);
+                if (const std::string fname = n->glyph == "event_flier" ? field_value(*n, "flier") : "";
+                    !fname.empty()) {
+                    if (const maiz::SceneNode* f = data.find(fname); f && f->glyph == "image") imgs.push_back(f);
+                } else {
+                    for (const auto* c : related_runes(data, ev->name, kFlierRelations()))
+                        if (c->glyph == "image") imgs.push_back(c);
+                }
                 if (const maiz::SceneNode* f = pick_for_lang(imgs, lang)) {
                     bool ok = false;
                     const std::string src = email_src(*f, ok);
@@ -828,6 +864,9 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                 }
                 html << "</td></tr></table>\n";
             }
+        } else if (n->glyph == "marquee" || n->glyph == "faq" || n->glyph == "feature") {
+            html << hormiga::extra::email_html( // render/extra_blocks.hpp
+                *n, text, [&](const std::string& href, const std::string& l) { return et.button(href, l); }, acc, et.meta);
         } else if (n->glyph == "map_embed" || n->glyph == "calendar_embed") {
             /* The interactive widgets are web-only by physics: a mail client
              * runs no JavaScript. The caption still carries whatever the author

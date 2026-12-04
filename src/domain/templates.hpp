@@ -15,7 +15,10 @@
  */
 #pragma once
 
+#include "domain/site_templates.hpp" // the website templates (2026-11-18)
+
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hormiga {
@@ -25,6 +28,8 @@ struct DocTemplate {
     std::string accent, bg, ink;    // theme colors (hex; empty = keep current)
     int preset = -1, font = -1, dark = -1; // -1 = keep current
     std::vector<std::string> commands;     // build the elements
+    // further theme.<key> values (accent2, bodyfont, radius, ...), applied with the rest
+    std::vector<std::pair<std::string, std::string>> theme_extra;
 };
 
 inline std::vector<DocTemplate> builtin_templates() {
@@ -158,6 +163,24 @@ inline std::vector<DocTemplate> builtin_templates() {
         out.push_back(std::move(t));
     }
 
+    /* ── the WEBSITE templates (domain/site_templates.hpp) ───────────────── */
+    for (const auto& st : site_templates::all()) {
+        DocTemplate t;
+        t.name = st.name;
+        t.kind = "website";
+        t.desc = st.desc;
+        t.commands = st.commands;
+        for (const auto& [k, v] : st.theme) {
+            if (k == "accent") t.accent = v;
+            else if (k == "bg") t.bg = v;
+            else if (k == "ink") t.ink = v;
+            else if (k == "preset") t.preset = std::stoi(v);
+            else if (k == "font") t.font = std::stoi(v);
+            else if (k == "dark") t.dark = std::stoi(v);
+            else t.theme_extra.push_back({k, v});
+        }
+        out.push_back(std::move(t));
+    }
     return out;
 }
 

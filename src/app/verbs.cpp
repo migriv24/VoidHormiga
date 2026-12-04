@@ -7,6 +7,7 @@
  * because `map place` was the first verb family to need it. */
 
 #include "app/app_internal.hpp"
+#include "domain/bulk.hpp" // the bulk-operation engine (plan §6, §12)
 #include "stb_image_write.h" // decls only - the map exports as a PNG; the ONE implementation lives in app.cpp
 #include "json.hpp" // the position channel is a JSON payload
 
@@ -176,6 +177,84 @@ bool HormigaApp::try_doc_verb(const std::string& cmd) {
     log.push_back({">", cmd,
                    r.ok ? "ok - " + std::to_string(cmds.size()) +
                               " command(s), one undo frame"
+                        : "failed: " + r.text()});
+    return true;
+}
+
+/* `bulk` — the bulk-operation verb (plan §6.5): `bulk tag +<t>|-<t>`,
+ * `bulk set <field> <value>`, `bulk clear <field>`, `bulk rm`, `bulk unplace`,
+ * each followed by `--of <name…>`. Compiles through domain/bulk.hpp to ONE
+ * batch — one undo frame — and reports the partition (changed / already done /
+ * skipped with the failed law) before anything runs. Targets are explicit
+ * names; a query form of `--of` is deliberately not built yet, so the verb can
+ * never act on more than what was typed. */
+bool HormigaApp::try_bulk_verb(const std::string& cmd) {
+    std::vector<std::string> tok = tokenize(cmd);
+    if (tok.empty() || tok[0] != "bulk") return false;
+    const char* usage =
+        "bulk tag +<t>|-<t> | set <field> <value> | clear <field> | rm | unplace --of <name...>";
+    if (tok.size() < 2) {
+        log.push_back({"error", "bulk", std::string("usage: ") + usage});
+        return true;
+    }
+    const std::string& sub = tok[1];
+
+    // split payload tokens from target names on `--of`
+    size_t of_at = tok.size();
+    for (size_t k = 2; k < tok.size(); ++k)
+        if (tok[k] == "--of") { of_at = k; break; }
+    std::vector<std::string> names(tok.begin() + (of_at < tok.size() ? of_at + 1 : of_at),
+                                   tok.end());
+
+    hormiga::bulk::BulkOp op;
+    bool args_ok = true;
+    if (sub == "tag") {
+        if (of_at - 2 != 1) args_ok = false;
+        else if (!tok[2].empty() && tok[2][0] == '+') { op.op = hormiga::bulk::Op::TagAdd; op.payload = tok[2].substr(1); }
+        else if (!tok[2].empty() && tok[2][0] == '-') { op.op = hormiga::bulk::Op::TagRemove; op.payload = tok[2].substr(1); }
+        else args_ok = false;
+    } else if (sub == "set") {
+        if (of_at - 2 != 2) args_ok = false;
+        else { op.op = hormiga::bulk::Op::FieldSet; op.payload = tok[2]; op.value = tok[3]; }
+    } else if (sub == "clear") {
+        if (of_at - 2 != 1) args_ok = false;
+        else { op.op = hormiga::bulk::Op::FieldClear; op.payload = tok[2]; }
+    } else if (sub == "rm") {
+        if (of_at - 2 != 0) args_ok = false;
+        else op.op = hormiga::bulk::Op::Delete;
+    } else if (sub == "unplace") {
+        if (of_at - 2 != 0) args_ok = false;
+        else { op.op = hormiga::bulk::Op::Unplace; op.payload = "geo"; }
+    } else {
+        log.push_back({"error", "bulk", "unknown bulk subcommand '" + sub + "' — " + usage});
+        return true;
+    }
+    if (!args_ok) {
+        log.push_back({"error", "bulk", std::string("usage: ") + usage});
+        return true;
+    }
+    if (names.empty()) {
+        log.push_back({"error", "bulk", "--of needs at least one rune name"});
+        return true;
+    }
+    op.targets = std::move(names);
+
+    if (scene.mantle != kDataMantle)
+        dispatch_and_reproject(std::string("use ") + kDataMantle);
+    const hormiga::bulk::BulkPlan plan = hormiga::bulk::compile(op, scene);
+    for (const auto& s : plan.skip)
+        log.push_back({"warn", "bulk", s.target + ": " + s.reason});
+    if (plan.commands.empty()) {
+        log.push_back({"info", "bulk",
+                       "nothing to change (" + std::to_string(plan.noop.size()) +
+                           " already done, " + std::to_string(plan.skip.size()) + " skipped)"});
+        return true;
+    }
+    maiz::Result r = dispatch_and_reproject(maiz::compile_commit(plan.commands));
+    log.push_back({r.ok ? ">" : "error", "bulk",
+                   r.ok ? "ok - " + std::to_string(plan.changed()) + " changed, " +
+                              std::to_string(plan.noop.size()) + " already done, " +
+                              std::to_string(plan.skip.size()) + " skipped (one undo frame)"
                         : "failed: " + r.text()});
     return true;
 }
