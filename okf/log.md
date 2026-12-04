@@ -8210,3 +8210,40 @@ calendar's day showed boxes, the Tasks screen showed Overdue (red), Upcoming,
 Someday and "Show done 1"; a task's detail showed the switches, and "Make it a
 public event" rebuilt it as an event under the same name with its title, date
 and task box carried. The palette took the Calendar's blue.
+
+## 0.5.0 shipped (2026-12-03)
+
+- **Commits `9105002` (the work and the version), `9869509` and `06d44a9` (two
+  exploitable bugs, found and fixed by a concurrent session; see its entry),
+  tag `v0.5.0`.** No sibling needed pushing: every one was in step with GitHub.
+  Void Maiz's working tree carries another client's unreleased work, which
+  Hormiga does not use, and it was left alone. `.github/` (the Ubuntu 22.04
+  pin for issue #4) stays out: this machine's token cannot push it.
+- **Staging took only committed text.** `mago stage` copies `ships_beside_binary`
+  from the working tree, which held a concurrent session's uncommitted OKF and
+  the unlicensed `demo-assets/gifs/` (Q143). The staged `okf/`, `AGENT-GUIDE.md`,
+  `vendor/fonts/` and `demo-assets/` were replaced from `git archive` of the
+  commit before `makensis`. **Do this every release while the working tree is
+  shared.** `mago stage` also needs `--platform windows-x64` now: without it,
+  Void Core's undelivered macOS and Linux libraries abort the stage.
+- **Windows installer:** `966fff32…`, 18,348,845 bytes. Its script equals 0.4.0's
+  but for three Start-menu shortcuts (Hormiga Calendar, Maps, Notes:
+  `voidhormiga.exe --app <flavour>`, added to the generated `.nsi` by hand) and
+  their removal on uninstall. The staged binaries are byte-identical to the build
+  whose CLI reports `Void Hormiga 0.5.0`.
+- **APKs:** four, version code 500, the Hormiga key (`37d0ee24…`), each its own
+  id, label and icon (checked from each APK's own `ic_launcher.png`): Hormiga
+  `e9d7c8c5…`, Calendar `6fe3048e…`, Maps `f2b14ddf…`, Notes `5f2f6082…`.
+- **Runners:** linux-x64 built (`211dc97f…`, 52,655,407 bytes; it now carries the
+  three sibling copies). macos-x64 **failed in a test**: `"\xc3\xb1ez"` in
+  `web_smoke.cpp` is one escape, `\xb1e`, which clang refuses and GCC truncates.
+  Fixed on main (`fe28b5a`); 0.5.0 has no macOS archive. macos-arm64 cancelled
+  (the retired `macos-14` image, unchanged).
+- **Feed:** the Linux archive downloaded first and matched the runner's digest;
+  `mago feed --artifacts … --base-url …/releases/latest/download`, from Void
+  Mago's root (without `--base-url` every URL is null). Both artifacts match.
+- **Live:** 15 assets (the four APKs each with a version-free name).
+  `releases/latest/download/void-updates.json` says `latest 0.5.0`.
+
+**Not done:** 0.5.0 and the sibling apps on a phone; a macOS archive; issue #4's
+Linux pin.
