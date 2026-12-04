@@ -123,10 +123,21 @@ private:
  * you, and `base / "/etc/x"` is `/etc/x`. */
 bool dest_for(const std::string& rel, const fs::path& base_dir, const fs::path& assets_dir,
               fs::path& out) {
+    /* THE PART THAT IS JOINED is what must be checked (2026-12-03). The checks
+     * used to run on the whole key, and the `assets/` prefix was stripped
+     * after them, so `assets//etc/x` (POSIX) or `assets/C:/x` (Windows) left a
+     * remainder that `assets_dir / ...` reads as absolute: a crafted bundle
+     * could write anywhere the user can. Now the same verdict as
+     * store/bundle.cpp's `place`: no drive, no backslash on any platform, and
+     * the remainder itself must be relative with no `..`. */
     if (rel.empty() || rel.find("..") != std::string::npos) return false;
-    const fs::path p(rel);
-    if (p.is_absolute() || p.has_root_name() || p.has_root_directory()) return false;
-    out = rel.rfind("assets/", 0) == 0 ? assets_dir / rel.substr(7) : base_dir / rel;
+    if (rel.find(':') != std::string::npos || rel.find('\\') != std::string::npos) return false;
+    const bool asset = rel.rfind("assets/", 0) == 0;
+    const fs::path p = fs::path(asset ? rel.substr(7) : rel).lexically_normal();
+    if (p.empty() || p.is_absolute() || p.has_root_name() || p.has_root_directory()) return false;
+    for (const auto& part : p)
+        if (part == "..") return false;
+    out = (asset ? assets_dir : base_dir) / p;
     return true;
 }
 

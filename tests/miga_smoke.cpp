@@ -54,6 +54,27 @@ int main() {
         CHECK(got == bytes); // base64 preserved every byte, NUL included
     }
 
+    /* A hostile bundle names an asset `assets/` + an ABSOLUTE path. The checks
+     * used to run on the whole key and strip the prefix afterwards, so the
+     * remainder joined onto the assets folder as an absolute path and the file
+     * landed outside the working copy (2026-12-03). The outside path is this
+     * platform's own absolute form: `assets//tmp/...` on POSIX,
+     * `assets/C:/...` on Windows. */
+    {
+        const fs::path outside = fs::temp_directory_path() / "hormiga-miga-escaped.txt";
+        fs::remove(outside);
+        const std::string key = "assets/" + fs::absolute(outside).generic_string();
+        fs::path evil = base2 / "evil.miga";
+        { std::ofstream f(evil, std::ios::binary);
+          f << R"({"magic":"MIGA","version":3,"meta":{},"assets":{")" << key
+            << R"(":"eA==","assets/fine.txt":"eA=="},"state":)" << state << "}"; }
+        auto er = hormiga::miga::open(evil, base2, base2 / "assets");
+        CHECK(er.ok);
+        CHECK(!fs::exists(outside)); // nothing written outside the working copy
+        CHECK(fs::exists(base2 / "assets" / "fine.txt"));
+        fs::remove(outside);
+    }
+
     fs::remove_all(base);
     fs::remove_all(base2);
     if (failures == 0) { std::cout << "OK — .miga v3 pack/unpack round-trip\n"; return 0; }
