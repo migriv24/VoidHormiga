@@ -40,16 +40,38 @@ fold into concepts and clear from here.
   screen-reader support is required for the organizations Hormiga serves, the
   lean moves to (C) for Android first.
 
-- **Q155 — how should a task show what a rethink changed?** (Opened
-  2026-12-04.) The author on reevaluation: *"when something changes itself, and
-  we need to keep track of the deltas ... perfect for Void Allomone honestly, or
-  void palabra."* Every edit is already a logged command, and Void Palabra holds
-  the whole partial order, so the deltas exist; nothing reads them back per
-  rune. **Lean: a *History* section on a task's page (phase moves, splits, a
-  renamed title, a moved day, who and when), read from the journal through a
-  Void Core / Palabra query for one rune's history; Allomone later for rules
-  over it ("rethinking for two weeks: split it?").** Needs to know whether that
-  per-rune history query exists upstream, or is an upstream message.
+- **Q155 — how should a task show what a rethink changed? Answered
+  2026-12-04 by the author's examples** ("get groceries" evolving into a grocery
+  list; "make a song" split, a part dropped, more added): *"we still track how
+  things went, and how they evolved over time."* Built as a `history` field on
+  the task, one line per moment, written by the batch that makes the change, and
+  an **Evolve** screen that shows it merged with its parts'
+  ([tasks](/concepts/sections/tasks.md)). Not the journal: it is per device and
+  compacted, and reading one task's past from it reads everyone's. Allomone
+  rules over the history ("rethinking for two weeks: split it?") stay open.
+
+- **Q156 — how does an Android app reach a folder the person chose?** (Opened
+  2026-12-04, built as leaned.) The author wants every app to *"save to folder"*
+  and open the same `.miga` there. Android offers two doors: the **Storage
+  Access Framework** (a folder picked in the system's picker, reached through
+  content URIs — no file paths, so SQLite and our `.miga` code cannot use it
+  without copying, and the picker's result needs Java in Void Maiz's activity,
+  which holds another client's unreleased work), or **all-files access**
+  (`MANAGE_EXTERNAL_STORAGE`, granted by the person in a system switch, after
+  which `/storage/emulated/0/...` are ordinary paths). **Lean, built: all-files
+  access**, asked for from Databases with the system's own switch (a JNI call in
+  Hormiga's Android shell, no Java), because the APKs are installed from GitHub
+  and the folder model is exactly ordinary paths. Google Play allows that
+  permission only for file managers and the like; if Hormiga ever ships there,
+  the SAF route (a Void Maiz message) is the answer.
+
+- **Q157 — what of the profile do the apps share through the folder?** (Opened
+  2026-12-04, built as leaned.) The author: *"use the same profile across all the
+  applications."* **Lean, built: the person (name, colour, picture), never the
+  keys.** A secret key in a folder any app with file access can read is a
+  credential on a shelf; and each app being its own member is what lets two apps
+  on one phone sync. If the author wants one identity across apps, that is a
+  sealed key file (the vault primitive), not a copied one.
 
 - **Q142 — credentials inside the `.miga`: what unseals them?** (Opened
   2026-11-18 by a field report, relayed by the author.) The author: *"keys

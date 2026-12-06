@@ -299,7 +299,10 @@ BUDGET = {
     # notes, templates; their documentation is in app/notes_app.cpp, not here).
     # 1368 -> 1374 (2026-12-03): tasks as facets in Hormiga Calendar, five
     # entry points documented in app/tasks_app.cpp, not here.
-    'src/app/app.hpp': 1374,
+    # 1374 -> 1392 (2026-12-04): one folder the Hormiga apps share -- two host
+    # hooks (all-files access), resuming from a file another app changed, and
+    # moving a database to a folder (app/folder_sync.cpp, documented there).
+    'src/app/app.hpp': 1392,
     'src/domain/hormiga_allomone.cpp': 900,
     # NEW ENTRY 2026-08-28 (was on the 1000 default): two effects the field
     # report asked for -- `query`, which is `ls --tag` plus the clock because

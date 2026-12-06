@@ -30,6 +30,16 @@ struct Paths {
     std::filesystem::path data;       // this device's own folder: everything below lives in it on a phone
     std::filesystem::path profile;    // the profile: who this device's person is
     std::filesystem::path databases;  // where databases are kept, and where a joined one goes
+    /* THE FOLDER THE APPS SHARE (2026-12-04, the author: "all the apps should
+     * do this, so they can reference the same data and share files").
+     * Hormiga, Calendar, Maps and Notes are separate apps on a phone, each
+     * with a private folder the others cannot read; this one is outside all of
+     * them, so a database or a profile put here is seen by every one. On a
+     * desktop the apps already share their folders, and it is `databases`.
+     * `storage` is where the device's own files begin (the folder browser's
+     * "This phone"); "" = unknown. */
+    std::filesystem::path shared;
+    std::filesystem::path storage;
 };
 
 /* The desktop's folders, from its environment, as Hormiga has always found
@@ -37,8 +47,9 @@ struct Paths {
  * Documents/HormigaFiles. HORMIGA_PROFILE_DIR still overrides the profile. */
 Paths desktop_defaults();
 
-/* A phone's folders, all inside `app_dir` (Android's internalDataPath). */
-Paths phone(const std::filesystem::path& app_dir);
+/* A phone's folders, all inside `app_dir` (Android's internalDataPath), but
+ * the shared one, in `storage` (the device's shared storage; "" = none). */
+Paths phone(const std::filesystem::path& app_dir, const std::filesystem::path& storage = {});
 
 /* Set once by the shell, before HormigaApp::init. Unset, the desktop defaults. */
 void set(const Paths& p);

@@ -43,16 +43,20 @@ Paths desktop_defaults() {
     p.profile = p.data / "profile";
     if (const std::string o = env("HORMIGA_PROFILE_DIR"); !o.empty()) p.profile = o;
     p.databases = home.empty() ? fs::path() : home / "Documents" / "HormigaFiles";
+    p.shared = p.databases;
+    p.storage = home;
     return p;
 }
 
-Paths phone(const fs::path& app_dir) {
+Paths phone(const fs::path& app_dir, const fs::path& storage) {
     Paths p;
     p.kind = Kind::Phone;
     p.platform = HORMIGA_PLATFORM;
     p.data = app_dir;
     p.profile = app_dir / "profile";
     p.databases = app_dir / "databases";
+    p.storage = storage;
+    if (!storage.empty()) p.shared = storage / "Documents" / "Hormiga";
     return p;
 }
 

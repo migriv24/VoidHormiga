@@ -9,9 +9,12 @@
  * need the tag 'apple'."*
  *
  * A GIVER is a rune that hands a tag to others by a rule rather than by hand.
- * Today there is one kind, a `mapshape` with `bestows` set, and its rule is
- * "everything whose location is inside me, and every shape I overlap"
- * (shapes since 2026-10-15). The shape does not carry the tag;
+ * Two kinds give. A `mapshape` with `bestows` set, whose rule is "everything
+ * whose location is inside me, and every shape I overlap" (shapes since
+ * 2026-10-15). And since 2026-12-04 a calendar LAYER (`calview`) with `bestows`
+ * set, whose rule is "everything on me" — what its filter matches, of the kinds
+ * it shows (the author: layers "should be able to bestow tags onto the things
+ * underneath it as well"). The giver does not carry the tag;
  * the tag exists because the shape can give it, and a tag that exists that way
  * belongs in the vocabulary a person searches before anyone carries it.
  *
@@ -37,8 +40,11 @@
 #include "domain/canvas.hpp"      // which canvas a shape is on, and its positions
 #include "domain/scene_value.hpp" // temper::field_value
 #include "domain/shape_geom.hpp"  // kinds, rings, polygons (2026-11-14)
+#include "domain/temper.hpp"      // temper::field_value (included here, not relied on)
 #include "gis/relate.hpp"          // a path's reach, and what it meets (2026-11-14)
 #include "gis/geo.hpp"            // parse_geo
+
+#include "voidmaiz/project.hpp"      // node_matches: what a layer's filter holds
 
 #include <algorithm>
 #include <cctype>
@@ -50,6 +56,8 @@
 #include <vector>
 
 namespace hormiga::bestow {
+
+using gis::parse_geo;
 
 struct Bestower {
     std::string tag;   // what it gives
@@ -159,13 +167,39 @@ inline std::vector<Bestower> shape_givers(const maiz::SceneNode& shape) {
     return out;
 }
 
+/* A calendar layer's: given to everything on it. */
+inline std::vector<Bestower> layer_givers(const maiz::SceneNode& layer) {
+    std::string title = temper::field_value(layer, "title");
+    if (title.empty()) title = layer.name;
+    std::vector<Bestower> out;
+    for (const auto& t : bestowed_tags(layer))
+        out.push_back({t, layer.name, layer.glyph, "the calendar layer '" + title + "', which gives it to everything on it"});
+    return out;
+}
+inline std::vector<Bestower> givers(const maiz::SceneNode& n) {
+    if (n.glyph == "mapshape") return shape_givers(n);
+    if (n.glyph == "calview") return layer_givers(n);
+    return {};
+}
+
 // every tag something in the data can give, whether or not anything carries it yet
 inline std::vector<Bestower> bestowers(const maiz::Scene& data) {
     std::vector<Bestower> out;
     for (const auto& n : data.nodes)
-        if (n.glyph == "mapshape")
-            for (auto& b : shape_givers(n)) out.push_back(std::move(b));
+        for (auto& b : givers(n)) out.push_back(std::move(b));
     return out;
+}
+
+/* Is this rune ON this layer? Its kinds (all | events | incidents) and its
+ * filter, as the calendar decides it (phone/calapp.cpp layer_has); only what a
+ * calendar shows (an event, a task, an incident) is ever on a layer. */
+inline bool on_layer(const maiz::SceneNode& layer, const maiz::SceneNode& n) {
+    if (n.glyph != "event" && n.glyph != "task" && n.glyph != "incident") return false;
+    const std::string kind = temper::field_value(layer, "kind");
+    if (kind == "events" && n.glyph != "event") return false;
+    if (kind == "incidents" && n.glyph != "incident") return false;
+    const std::string filter = temper::field_value(layer, "filter");
+    return filter.empty() || maiz::node_matches(filter, n);
 }
 
 /* DO TWO SHAPES OVERLAP? (2026-10-15) The author: *"overlapping areas DO
@@ -206,6 +240,7 @@ inline bool shapes_overlap(const maiz::SceneNode& a, const maiz::SceneNode& b) {
  * neighbourhood its place on Earth) and every shape it overlaps. A rune with no
  * location on a shape's canvas is not covered by it. */
 inline bool covers(const maiz::SceneNode& shape, const maiz::SceneNode& rune) {
+    if (shape.glyph == "calview") return !bestowed_tags(shape).empty() && on_layer(shape, rune);
     if (shape.glyph != "mapshape" || rune.name == shape.name) return false;
     if (rune.glyph == "mapshape") return shapes_overlap(shape, rune);
     if (rune.glyph == "map" || rune.glyph == "canvas" || rune.glyph == "refpoint") return false;
@@ -278,7 +313,7 @@ inline std::vector<Bestower> covering(const maiz::Scene& data, const maiz::Scene
     if (rune.glyph == "map" || rune.glyph == "canvas") return out;
     for (const auto& n : data.nodes)
         if (covers(n, rune))
-            for (auto& b : shape_givers(n)) out.push_back(std::move(b));
+            for (auto& b : givers(n)) out.push_back(std::move(b));
     return out;
 }
 

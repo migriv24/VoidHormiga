@@ -14,6 +14,8 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <chrono>
+#include <thread>
 
 bool PhoneHarness::parse(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
@@ -292,6 +294,16 @@ void PhoneHarness::inject(ImGuiIO& io) {
         }
         if (op == "quit") {
             quit_ = true;
+            return;
+        }
+        if (op == "pause" || op == "resume") {
+            lifecycle = op;
+            return;
+        }
+        if (op == "sleep") {
+            int ms = 0;
+            in >> ms;
+            std::this_thread::sleep_for(std::chrono::milliseconds(std::clamp(ms, 0, 600000)));
             return;
         }
         std::fprintf(stderr, "phone script: unknown line '%s'\n", script[pc_ - 1].c_str());

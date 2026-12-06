@@ -343,13 +343,13 @@ inline bool is_own(const maiz::SceneNode& dn) {
 /* A TASK TOO (2026-12-03): a person's own to-do or appointment, by kind
  * (domain/tasks.hpp); an event that is ALSO a task stays an event. */
 inline bool withheld(const maiz::SceneNode& dn) {
-    if (dn.glyph == "note" || dn.glyph == "task") return true;
+    if (dn.glyph == "note" || dn.glyph == "task" || dn.glyph == "trashed") return true; // and the trash's receipts
     return is_own(dn) && !has_tag(dn, "clearance:public");
 }
 
 inline bool on_public_map(const maiz::SceneNode& dn) {
     if (dn.glyph == "contact" || dn.glyph == "map" || dn.glyph == "image" || dn.glyph == "note" ||
-        dn.glyph == "task" || dn.glyph == "refpoint")
+        dn.glyph == "task" || dn.glyph == "trashed" || dn.glyph == "refpoint")
         return false;
     const Kind* k = current().find(dn.glyph);
     if (k && !k->builtin) return has_tag(dn, "clearance:public");

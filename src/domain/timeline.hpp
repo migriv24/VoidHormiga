@@ -371,6 +371,47 @@ inline int month_rows(int y, int m, int week_start) {
     return (int)((last - first) / 7 + 1);
 }
 
+/* ── THE MONTH LIST (2026-12-04, round two) ───────────────────────────────
+ * The author: "i would like to be able to scroll in the month view." Months
+ * stacked down the screen, each its name then its weeks. A month as one number
+ * (y*12 + m-1) so a run of them is a range; each block's top from the ones
+ * above it, so the month at a scroll offset, and the offset of a month, are a
+ * lookup — which is how *today* and *Find a month* scroll to theirs. */
+inline int month_index(int y, int m) { return y * 12 + (m - 1); }
+inline Ymd month_of_index(int i) {
+    const int y = i >= 0 ? i / 12 : -((-i + 11) / 12);
+    return {y, i - y * 12 + 1, 1};
+}
+/* `count`+1 tops: block k spans [tops[k], tops[k+1]). */
+inline std::vector<float> month_tops(int from, int count, int week_start, float head, float row) {
+    std::vector<float> tops(1, 0.0f);
+    for (int k = 0; k < count; ++k) {
+        const Ymd m = month_of_index(from + k);
+        tops.push_back(tops.back() + head + row * (float)month_rows(m.y, m.m, week_start));
+    }
+    return tops;
+}
+/* The block an offset falls in (clamped to the list). */
+inline int month_at(const std::vector<float>& tops, float y) {
+    if (tops.size() < 2) return 0;
+    const auto it = std::upper_bound(tops.begin(), tops.end(), y);
+    return std::clamp((int)(it - tops.begin()) - 1, 0, (int)tops.size() - 2);
+}
+
+/* ── DRAWING TIME ON THE HOURS (2026-12-04, round two) ────────────────────
+ * The author: add an event "using gestures to create the event on the
+ * timeline". A finger pressed on one slot and moved to another draws a block
+ * in quarter hours: the slot pressed is always in it, it reaches the slot the
+ * finger is in (up or down), and it is at least one step long. Minutes of the
+ * day, [t0, t1). */
+inline std::pair<int, int> drawn_block(int pressed, int now, int step = 15) {
+    pressed = std::clamp(pressed, 0, 24 * 60 - 1);
+    now = std::clamp(now, 0, 24 * 60);
+    const int a = pressed / step * step;
+    if (now >= a) return {a, std::min(24 * 60, std::max(a + step, (now + step - 1) / step * step))};
+    return {now / step * step, a + step};
+}
+
 /* ── FINDING A MONTH ──────────────────────────────────────────────────────
  * The search beside the month's name: "march", "mar 2027", "marzo 27",
  * "2027-03", "3/2027", "2027", "next month", "last year", "today". A month

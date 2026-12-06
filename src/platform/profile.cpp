@@ -258,6 +258,80 @@ std::string credentials_key(const Profile& p) {
     return out;
 }
 
+fs::path person_file(const fs::path& folder) { return folder / "hormiga-profile" / "person.json"; }
+
+bool share_person(const Profile& p, const fs::path& folder, std::string* error) {
+    std::error_code ec;
+    const fs::path d = person_file(folder).parent_path();
+    fs::create_directories(d, ec);
+    nlohmann::json j = nlohmann::json::object();
+    j["about"] = "Void Hormiga: the person who uses the Hormiga apps on this device - their name, colour and "
+                 "picture, which each app takes from here. No keys: each app keeps its own.";
+    j["username"] = p.username;
+    j["color"] = p.color;
+    j["picture"] = "";
+    // the picture beside it, under a name of its own (the old one goes)
+    for (const auto& e : fs::directory_iterator(d, ec)) {
+        const std::string fn = e.path().filename().string();
+        if (fn.rfind("picture", 0) == 0) fs::remove(e.path(), ec);
+    }
+    if (const fs::path a = avatar_path(p); !a.empty()) {
+        const std::string name = "picture" + a.extension().string();
+        fs::copy_file(a, d / name, fs::copy_options::overwrite_existing, ec);
+        if (!ec) j["picture"] = name;
+    }
+    const fs::path f = person_file(folder), tmp = f.string() + ".part";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        out << j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
+        if (!out) {
+            if (error) *error = "cannot write " + u8(f);
+            return false;
+        }
+    }
+    fs::rename(tmp, f, ec);
+    if (ec) {
+        if (error) *error = "cannot write " + u8(f) + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+Profile peek_person(const fs::path& folder) {
+    Profile p;
+    std::ifstream in(person_file(folder), std::ios::binary);
+    const nlohmann::json j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+    auto str = [&j](const char* k) {
+        return j.is_object() && j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string();
+    };
+    p.username = str("username");
+    p.color = str("color");
+    p.avatar = str("picture"); // a file name inside hormiga-profile/
+    if (p.avatar.find('/') != std::string::npos || p.avatar.find('\\') != std::string::npos ||
+        p.avatar.find("..") != std::string::npos)
+        p.avatar.clear(); // a name, never a path out of the folder
+    return p;
+}
+
+bool take_person(Profile& p, const fs::path& folder, std::string* error) {
+    std::error_code ec;
+    if (!fs::exists(person_file(folder), ec)) {
+        if (error) error->clear();
+        return false;
+    }
+    const Profile there = peek_person(folder);
+    if (there.username.empty() && there.color.empty()) {
+        if (error) *error = "the profile in that folder is empty or unreadable";
+        return false;
+    }
+    if (!there.username.empty()) p.username = there.username;
+    if (!there.color.empty()) p.color = there.color;
+    const fs::path pic = there.avatar.empty() ? fs::path() : person_file(folder).parent_path() / there.avatar;
+    if (!pic.empty() && fs::exists(pic, ec)) return set_avatar(p, pic, error); // saves
+    if (there.avatar.empty() && !p.avatar.empty()) return set_avatar(p, {}, error);
+    return save(p, error);
+}
+
 std::string display_name(const Profile& p) {
     return p.username.empty() ? std::string("(no username yet)") : p.username;
 }

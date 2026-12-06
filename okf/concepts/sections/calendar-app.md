@@ -114,14 +114,89 @@ Being a rune, a layer syncs, undoes and is shared like any rune; **which layers
 are switched off is this device's**, kept in the device settings
 (`app_settings.prefs["calendar.hidden"]`), never in the database.
 
+# Round two: the flow (2026-12-04, after 0.5.1)
+
+The author, having used 0.5.1: *"i would like to be able to scroll in the month
+view ... more easily just add an event on the day view, not with the plus button
+and manually putting in times, but using gestures to create the event on the
+timeline ... select layers and depending on what i have selected, the items that
+i create ... will be on that layer"*; layers get *"a little edit button"* for
+name, colour and tags, and *"should be able to bestow tags onto the things
+underneath it"*; tasks get a swipe with **delete**, **evolve** and **edit**,
+deletion and completion not the same, a **trash** that can be emptied; evolving
+is *"another screen"* that keeps *"how things went, and how they evolved over
+time"*; Databases can **load** a `.miga` and **save to a folder**, a new
+database is *"a very minimal template that's just events and tasks"*; and one
+**profile from a folder**, shared by every app on the device. *"we already have
+most of this functionality ... it just doesn't really 'flow' easily."*
+
+**Month scrolls.** Months are stacked down the screen and scroll continuously
+(the iOS and Outlook month list, not a pager): each month its name, then its
+weeks; a day outside the month is blank, so no week is drawn twice. The top
+bar names the month at the top of the screen; *today* and *Find a month* scroll
+to theirs. Months are added above and below as the scroll nears an end, and only
+those on screen are drawn. The arithmetic (a month's height, the month at an
+offset) is pure, in `timeline.hpp`.
+
+**Drawing an event on the timeline.** In Day, 3 days and Week: **tap** empty
+time and a one-hour block appears there; **hold still, then drag** and the
+block follows the finger in quarter hours. Either way a **quick
+sheet** rises: the title (the keyboard up), Event or Task, its layers (the
+selected ones already on), the time it covers, **Save** and **More…** (saves and
+opens the whole page). Nothing is written until Save, so a stray tap leaves
+nothing behind. The **+** opens the same sheet, on the day in view. This is
+Google Calendar's long-press-and-drag. **The hold is what arms it**: a finger
+held still about a third of a second shows the block (that is the sign it
+took), and from then the hours stop scrolling for that finger. Built and found
+on the desktop playing a phone: Void Maiz's touch gate makes a still finger a
+press, but a press that then moves inside a window that can scroll is still
+given to the scroll, so the hours' window drops its mouse-wheel scrolling
+(`NoScrollWithMouse`) once armed, and the gate, finding nothing to scroll there,
+hands the movement to ImGui as a drag. A quick swipe still scrolls the hours,
+and a scroll's release (which the gate sends nowhere) never counts as a tap.
+
+**Selected layers.** Each layer in the drawer is a row of three: its **eye**
+(shown or hidden here), its **name** (tap: new things go on it; tapped again,
+not; a tick and its colour say so), and **✎** (its page). Which are selected is
+this device's (`calendar.into`), like which are hidden. Everything made with a
+layer selected — from the sheet, the +, Tasks — is put on it.
+
+**A layer gives tags** (the author's *"bestow"*), as a map shape does
+(`domain/bestow.hpp`): a `calview` has a `bestows` field, the tags it gives.
+Putting something on the layer writes them with the layer's own tag, and the
+layer's page has *Give them to the N already on it*. The tag editor's *given by*
+reads layers too, so a bestowed tag points at its layer.
+
+**Tasks swipe** (`calapp_tasks.cpp`): a row swiped left shows **Edit**,
+**Evolve** and **Delete**; the box on its left ticks it done. Delete is not
+done: it goes to the **Trash** (in the drawer, and a *Trash N* link under the
+list), from which a thing is restored as it was or deleted for good, and the
+trash can be emptied. **Edit** is a sheet: its name, its tags, its notes
+(history line `renamed` when the name changed). **Evolve** is its own page: the
+name and a note, the parts (each kept or dropped), new parts one per line, and
+the phase — and below, *How it got here*, its history and its parts' merged,
+newest first, with how long passed between steps. The whole of it is in
+[tasks.md](tasks.md); the trash in `domain/trash.hpp`.
+
+**Databases and profile** are the shared folder model in
+[sibling-apps.md](sibling-apps.md) ("One `.miga`, several apps"): *Save to
+folder*, *Open from folder*, a minimal `calendar` workspace for a new database,
+and the person shared through the folder.
+
 # Where the code is
 
 - `src/domain/timeline.hpp` — pure: civil days, spans and their scale, lanes
   (`run_segments`), hour columns (`overlap_columns`), the views' ranges and
   steps, the month grid, the month search. `tests/timeline_smoke.cpp`.
-- `src/phone/calapp.hpp`, `calapp.cpp` (shell, drawer, search, +, layers,
-  settings), `calapp_views.cpp` (Month, Year, Day/3 days/Week, Schedule),
-  `calapp_edit.cpp` (an entry's page).
+- `src/phone/calapp.hpp`, `calapp.cpp` (shell, drawer, search, +, settings),
+  `calapp_views.cpp` (Month, Year, Day/3 days/Week, Schedule, drawing on the
+  hours), `calapp_edit.cpp` (an entry's page), `calapp_add.cpp` (the quick
+  sheet), `calapp_layers.cpp` (the drawer's layers, a layer's page, what a
+  layer gives), `calapp_tasks.cpp` (Tasks, its swipe, Edit, Evolve, Trash).
+- `src/domain/trash.hpp` (a removal that can be undone: the receipt rune) and
+  `src/domain/tasks.hpp` (evolving, history). `tests/trash_smoke.cpp`.
+- `src/phone/phone_folders.cpp` (the folder browser, the shared person) and
+  `src/app/folder_sync.cpp` (moving a database, reading another app's changes).
 - `src/phone/phone.cpp` hands the whole frame to `PhoneUi::cal_app` when the
   flavour is Calendar; the other flavours are unchanged.
 

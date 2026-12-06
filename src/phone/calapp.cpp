@@ -26,21 +26,6 @@ constexpr ImGuiWindowFlags kChrome = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFl
                                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                                      ImGuiWindowFlags_NoSavedSettings;
 
-std::string hex_of(unsigned c) {
-    char b[8];
-    std::snprintf(b, sizeof b, "#%02x%02x%02x", c & 0xff, (c >> 8) & 0xff, (c >> 16) & 0xff);
-    return b;
-}
-
-/* A layer's filter is a single tag ("layer:school") when the page can put an
- * entry on it by tagging it; a richer query is shown, never written to. */
-bool simple_tag(const std::string& f) {
-    if (f.empty()) return false;
-    for (const char ch : f)
-        if (!(std::isalnum((unsigned char)ch) || ch == ':' || ch == '-' || ch == '_' || ch == '.')) return false;
-    return true;
-}
-
 const char* view_icon(tl::View v) {
     switch (v) {
     case tl::View::Schedule: return ICON_FA_LIST;
@@ -69,6 +54,9 @@ void HormigaApp::PhoneUi::cal_app(HormigaApp& app, PhoneUi& ph) {
         c.show_done = pref("show_done") != "0";
         std::istringstream hidden(pref("hidden"));
         for (std::string line; std::getline(hidden, line);) c.hidden.insert(line == "-" ? std::string() : line);
+        std::istringstream into(pref("into"));
+        for (std::string line; std::getline(into, line);)
+            if (!line.empty()) c.into.insert(line);
         // "open up with a calendar view of the current month" (the author)
         c.anchor = hormiga::today_days();
         c.view = tl::View::Month;
@@ -84,6 +72,9 @@ void CalUi::save_prefs(CalUi& c) {
     std::string hidden;
     for (const auto& h : c.hidden) hidden += (h.empty() ? std::string("-") : h) + "\n";
     st.prefs["calendar.hidden"] = hidden;
+    std::string into;
+    for (const auto& l : c.into) into += l + "\n";
+    st.prefs["calendar.into"] = into;
     hormiga::app_settings::save(st);
     c.cached_gen = ~0u; // what is shown changed
 }
@@ -94,6 +85,7 @@ void CalUi::go(CalUi& c, View v, long long day) {
     c.hours_scrolled = false;
     c.strip_all = false;
     c.schedule_days = 120;
+    c.month_seen = -1; // the month list scrolls to it
     if (v == View::Year) c.year_from = c.year_to = 0;
 }
 
@@ -107,7 +99,10 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
     // Back: the drawer, then the search, then the page, then the view, in that order
     if (back_pressed()) {
         if (c.drawer) c.drawer = false;
-        else if (c.find_open) c.find_open = false, c.find[0] = 0;
+        else if (c.add.open) c.add.open = false;
+        else if (!c.edit_task.empty()) c.edit_task.clear();
+        else if (PhoneUi::folders_back(ph)) {
+        } else if (c.find_open) c.find_open = false, c.find[0] = 0;
         else if (ph.stacks[ph.screen].pop()) {
         } else if (ph.screen != kCalendar) ph.screen = kCalendar;
         else if (c.view != View::Month) go(c, View::Month, c.anchor);
@@ -146,8 +141,12 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
     if (calendar_root) {
         top_bar(app, ph, c, f);
     } else {
-        std::string title = is_detail ? (open_node ? title_of(*open_node) : std::string("Removed"))
+        const bool browsing = ph.folders.mode != PhoneUi::kFoldersClosed && (ph.screen == kMigas || ph.screen == kProfile);
+        std::string title = browsing  ? std::string("Choose a folder")
+                            : is_detail ? (open_node ? title_of(*open_node) : std::string("Removed"))
                             : f.route.rfind("layer:", 0) == 0 ? std::string("Layer")
+                            : f.route.rfind("evolve:", 0) == 0 ? std::string("Evolve")
+                            : f.route == "trash"              ? std::string("Trash")
                             : f.route == "more"               ? std::string("All settings")
                             : ph.screen == kSettings          ? std::string("Calendar settings")
                             : ph.screen == kMigos             ? std::string("Sharing")
@@ -155,7 +154,8 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
                                                               : std::string(screen_info(ph.screen).label);
         if (is_detail && open_node && title.empty()) title = open_node->glyph == "task" ? "Task" : "Event";
         if (begin_app_bar(title.c_str(), true)) {
-            if (!f.stack->pop()) ph.screen = kCalendar;
+            if (PhoneUi::folders_back(ph)) {
+            } else if (!f.stack->pop()) ph.screen = kCalendar;
         }
         if (ph.screen == kTasks && !is_detail) {
             ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x -
@@ -198,6 +198,11 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
         }
     } else if (f.route.rfind("layer:", 0) == 0) {
         layer_page(app, ph, c, f, f.route.substr(6));
+    } else if (f.route.rfind("evolve:", 0) == 0) {
+        if (const maiz::SceneNode* n = app.scene.find(f.route.substr(7))) evolve_page(app, ph, c, f, *n);
+        else maiz::dim_wrapped("This was removed, here or on another device.");
+    } else if (f.route == "trash") {
+        trash_page(app, ph, c, f);
     } else if (ph.screen == kCalendar) {
         switch (c.view) {
         case View::Month: month(app, ph, c, f); break;
@@ -206,7 +211,7 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
         default: hours(app, ph, c, f, tl::view_days(c.view)); break;
         }
     } else if (ph.screen == kTasks) {
-        PhoneUi::tasks(app, ph, f);
+        tasks_screen(app, ph, c, f);
     } else if (ph.screen == kSettings) {
         if (f.route == "more") PhoneUi::settings(app, ph, f);
         else settings_page(app, ph, c, f);
@@ -219,7 +224,10 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
     }
     ImGui::End();
 
-    if (calendar_root || (ph.screen == kTasks && f.route == "list")) add_button(app, ph, c, f);
+    if ((calendar_root || (ph.screen == kTasks && f.route == "list")) && !c.add.open && c.edit_task.empty())
+        add_button(app, ph, c, f);
+    if (c.add.open) add_sheet(app, ph, c, f);
+    if (!c.edit_task.empty()) edit_sheet(app, ph, c, f);
     if (calendar_root && c.find_open) find_results(app, ph, c);
     drawer_panel(app, ph, c, f);
 
@@ -409,7 +417,10 @@ void CalUi::drawer_panel(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
 
     ImGui::SetNextWindowPos(ImVec2(vp->Pos.x - w * (1.0f - c.drawer_t), vp->Pos.y));
     ImGui::SetNextWindowSize(ImVec2(w, vp->Size.y));
-    if (c.drawer) ImGui::SetNextWindowFocus();
+    // focused once, as it opens: every frame would clear the scrim's tap (see add_sheet)
+    static bool was_open = false;
+    if (c.drawer && !was_open) ImGui::SetNextWindowFocus();
+    was_open = c.drawer;
     ImGui::Begin("##cal-drawer", nullptr, kChrome);
     // keep clear of the status bar: the work area starts below it
     ImGui::Dummy(ImVec2(0, std::max(0.0f, vp->WorkPos.y - vp->Pos.y)));
@@ -443,65 +454,20 @@ void CalUi::drawer_panel(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
             c.drawer = false;
         }
 
-    /* THE LAYERS: calendars switched on and off on this device. A layer is a
-     * `calview` rune, so it syncs, undoes and is shared like any rune; which
-     * ones are switched off is this person's view, kept on this device. */
-    ImGui::SeparatorText("Layers");
-    const auto ls = layers(app, c);
-    for (const Layer& L : ls) {
-        ImGui::PushID(L.name.c_str());
-        bool shown = L.shown;
-        ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(1, 1, 1, 1));
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::ColorConvertU32ToFloat4(L.col));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImGui::ColorConvertU32ToFloat4(L.col));
-        if (ImGui::Checkbox("##shown", &shown)) {
-            if (shown) c.hidden.erase(L.name);
-            else c.hidden.insert(L.name);
-            save_prefs(c);
-        }
-        ImGui::PopStyleColor(3);
-        ImGui::SameLine();
-        if (ImGui::Selectable(L.title.c_str(), false, 0, ImVec2(0, ImGui::GetFrameHeight()))) {
-            ph.screen = kCalendar;
-            ph.stacks[kCalendar].push("layer:" + L.name);
-            c.drawer = false;
-        }
-        ImGui::PopID();
-    }
-    {
-        bool shown = !c.hidden.count("");
-        if (ImGui::Checkbox(ls.empty() ? "Everything" : "Everything else", &shown)) {
-            if (shown) c.hidden.erase("");
-            else c.hidden.insert("");
-            save_prefs(c);
-        }
-    }
-    if (ImGui::Selectable(ICON_FA_PLUS "    New layer", false, 0, ImVec2(0, ImGui::GetFrameHeight()))) {
-        // its colour: the first one no layer has yet
-        unsigned col = hormiga::phone::cal::kLayerColours[ls.size() % 8];
-        for (const unsigned k : hormiga::phone::cal::kLayerColours)
-            if (std::none_of(ls.begin(), ls.end(), [&](const Layer& L) { return L.col == k; })) {
-                col = k;
-                break;
-            }
-        const std::string slug = "layer-" + std::to_string(ls.size() + 1);
-        const std::string name = app.mint_name("layer");
-        const std::vector<std::string> cmds = {"rune new calview " + name, "tag " + name + " +type:calview",
-                                               "set " + name + " title " + text_arg("New layer"),
-                                               "set " + name + " filter " + text_arg("layer:" + name),
-                                               "set " + name + " kind \"all\"",
-                                               "set " + name + " color " + text_arg(hex_of(col))};
-        if (app.dispatch_and_reproject(maiz::compile_commit(cmds)).ok) {
-            ph.screen = kCalendar;
-            ph.stacks[kCalendar].push("layer:" + name);
-            c.layer_title[0] = 0; // the page fills it
-            c.drawer = false;
-        }
-        (void)slug;
-    }
+    drawer_layers(app, ph, c);
 
     ImGui::SeparatorText("");
-    if (row(ICON_FA_LIST_CHECK, "Tasks", ph.screen == kTasks)) ph.screen = kTasks, c.drawer = false;
+    if (row(ICON_FA_LIST_CHECK, "Tasks", ph.screen == kTasks && f.stack->top() != "trash")) {
+        ph.screen = kTasks;
+        ph.stacks[kTasks].reset();
+        c.drawer = false;
+    }
+    if (row(ICON_FA_TRASH_CAN, "Trash", ph.screen == kTasks && f.stack->top() == "trash")) {
+        ph.screen = kTasks;
+        ph.stacks[kTasks].reset();
+        ph.stacks[kTasks].push("trash");
+        c.drawer = false;
+    }
     if (row(ICON_FA_GEAR, "Settings", ph.screen == kSettings)) {
         ph.screen = kSettings;
         ph.stacks[kSettings].reset();
@@ -514,56 +480,55 @@ void CalUi::drawer_panel(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     (void)f;
 }
 
-/* ── THE + ────────────────────────────────────────────────────────────────── */
+/* ── THE + ──────────────────────────────────────────────────────────────────
+ * Opens the quick sheet (calapp_add.cpp): in Tasks a task for someday; on the
+ * calendar an event on the day in view (today, in this month), at the next
+ * hour when that is today. The sheet's own switch makes it a task. */
 void CalUi::add_button(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame&) {
+    (void)app;
+    if (!maiz::fab(ICON_FA_PLUS "##cal-add")) return;
     if (ph.screen == kTasks) {
-        if (maiz::fab(ICON_FA_PLUS "##task")) {
-            const std::string made = make(app, c, true, -1, -1);
-            if (!made.empty()) ph.stacks[kTasks].push("detail:" + made);
-        }
+        open_add(c, true, -1, -1, -1);
         return;
     }
-    const int pick = maiz::speed_dial("##cal-add", ICON_FA_PLUS, {"Event", "Task"}, ph.dial_open);
-    if (pick < 0) return;
-    ph.dial_open = false;
-    // on the day in view, at the next hour when it is today
     const long long today = hormiga::today_days();
     long long day = c.anchor;
     if (c.view == View::Month || c.view == View::Year || c.view == View::Schedule)
         day = tl::ymd_of(c.anchor).m == tl::ymd_of(today).m && tl::ymd_of(c.anchor).y == tl::ymd_of(today).y
                   ? today
                   : c.anchor;
-    int minute = -1;
-    if (pick == 0) {
-        const std::string now = hormiga::local_stamp();
-        const int h = std::atoi(now.c_str() + 11);
-        minute = day == today ? std::min(23, h + 1) * 60 : 9 * 60;
-    }
-    const std::string made = make(app, c, pick == 1, day, minute);
-    if (!made.empty()) ph.stacks[kCalendar].push("detail:" + made);
+    const std::string now = hormiga::local_stamp();
+    const int h = std::atoi(now.c_str() + 11);
+    const int t0 = day == today ? std::min(23, h + 1) * 60 : 9 * 60;
+    open_add(c, false, day, t0, std::min(t0 + 60, 24 * 60));
 }
 
-std::string CalUi::make(HormigaApp& app, CalUi& c, bool task, long long day, int minute) {
+std::string CalUi::make(HormigaApp& app, CalUi& c, bool task, long long day, int t0, int t1, const std::string& title,
+                        const std::set<std::string>& on_layers) {
     if (app.scene.mantle != kDataMantle) app.dispatch_and_reproject(std::string("use ") + kDataMantle);
     const std::string glyph = task ? tk::kGlyph : "event";
     const std::string name = app.mint_name(glyph);
     std::vector<std::string> cmds = {"rune new " + glyph + " " + name,
                                      "tag " + name + " +type:" + glyph + (task ? std::string(" +") + tk::kTaskTag : "")};
+    if (!title.empty()) cmds.push_back("set " + name + " " + hormiga::naming::title_field(glyph) + " " + tk::quoted(title));
     if (day >= 0) { // -1: a task for someday
         const tl::Ymd d = tl::ymd_of(day);
         cmds.push_back("set " + name + " date \"" + tk::iso(d.y, d.m, d.d) + "\"");
+        if (t0 >= 0) {
+            cmds.push_back("set " + name + " start_time \"" + tl::hhmm(t0) + "\"");
+            const int end = t1 > t0 ? t1 : t0 + 60;
+            cmds.push_back("set " + name + " end_time \"" + tl::hhmm(std::min(end, 23 * 60 + 59)) + "\"");
+        }
     }
-    if (minute >= 0 && day >= 0) {
-        cmds.push_back("set " + name + " start_time \"" + tl::hhmm(minute) + "\"");
-        cmds.push_back("set " + name + " end_time \"" + tl::hhmm(std::min(minute + 60, 23 * 60 + 59)) + "\"");
-    }
+    if (const std::string tag = layer_tag_command(app, c, name, on_layers); !tag.empty()) cmds.push_back(tag);
+    cmds.push_back(tk::set_text(name, tk::kHistory, tk::history_line(hormiga::local_stamp(), "made", title)));
     const maiz::Result r = app.dispatch_and_reproject(maiz::compile_commit(cmds));
     if (!r.ok) {
         app.toast("could not add it: " + r.text(), true);
         return {};
     }
     c.editing.clear(); // the page reads it fresh
-    c.fresh = name;
+    if (title.empty()) c.fresh = name; // left without a title, it is removed
     return name;
 }
 
@@ -595,6 +560,7 @@ std::vector<Layer> CalUi::layers(HormigaApp& app, CalUi& c) {
         unsigned col = L.col;
         if (color_value(hormiga::temper::field_value(n, "color"), col)) L.col = col;
         L.shown = !c.hidden.count(n.name);
+        L.into = c.into.count(n.name) > 0;
         out.push_back(L);
     }
     return out;
@@ -729,76 +695,4 @@ void CalUi::settings_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     ImGui::Spacing();
     if (ImGui::Button(ICON_FA_GEAR "  All settings", ImVec2(-FLT_MIN, 0))) f.stack->push("more");
     (void)ph;
-}
-
-/* ── ONE LAYER ────────────────────────────────────────────────────────────── */
-void CalUi::layer_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const std::string& name) {
-    const maiz::SceneNode* n = app.scene.find(name);
-    if (!n) {
-        maiz::dim_wrapped("This layer was removed, here or on another device.");
-        return;
-    }
-    static std::string loaded;
-    if (loaded != name || !c.layer_title[0]) {
-        loaded = name;
-        std::snprintf(c.layer_title, sizeof c.layer_title, "%s", hormiga::temper::field_value(*n, "title").c_str());
-        std::snprintf(c.layer_filter, sizeof c.layer_filter, "%s", hormiga::temper::field_value(*n, "filter").c_str());
-    }
-    ImGui::TextDisabled("Name");
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputText("##ltitle", c.layer_title, sizeof c.layer_title);
-    maiz::text_input_kind(maiz::InputKind::Text, maiz::InputAction::Done);
-    if (ImGui::IsItemDeactivatedAfterEdit()) f.out.push_back("set " + name + " title " + text_arg(c.layer_title));
-
-    ImGui::TextDisabled("Colour");
-    unsigned cur = 0;
-    color_value(hormiga::temper::field_value(*n, "color"), cur);
-    const float s = ImGui::GetFrameHeight() * 1.2f;
-    for (int i = 0; i < 8; ++i) {
-        const unsigned k = hormiga::phone::cal::kLayerColours[i];
-        if (i % 4) ImGui::SameLine();
-        ImGui::PushID(i);
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton("##col", ImVec2(s, s))) f.out.push_back("set " + name + " color " + text_arg(hex_of(k)));
-        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + s * 0.5f, p.y + s * 0.5f), s * 0.4f, k);
-        if ((cur | 0xff000000u) == k)
-            ImGui::GetWindowDrawList()->AddCircle(ImVec2(p.x + s * 0.5f, p.y + s * 0.5f), s * 0.48f,
-                                                  ImGui::GetColorU32(ImGuiCol_Text), 0, 2.0f * ph.dp);
-        ImGui::PopID();
-    }
-
-    ImGui::SeparatorText("What is on it");
-    const std::string filter = hormiga::temper::field_value(*n, "filter");
-    if (simple_tag(filter))
-        maiz::dim_wrapped(("Entries tagged " + filter + ". Put an entry on this layer from its page, under Layer.").c_str());
-    else if (filter.empty())
-        maiz::dim_wrapped("Everything on the calendar.");
-    else
-        maiz::dim_wrapped("Entries that match this query:");
-    if (ImGui::TreeNode("The query (advanced)")) {
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::InputText("##lfilter", c.layer_filter, sizeof c.layer_filter);
-        if (ImGui::IsItemDeactivatedAfterEdit())
-            f.out.push_back("set " + name + " filter " + text_arg(c.layer_filter));
-        maiz::dim_wrapped("A tag (school), a tag and a value (status:open), AND / OR / NOT between them.");
-        ImGui::TreePop();
-    }
-    ImGui::Spacing();
-    bool shown = !c.hidden.count(name);
-    if (ImGui::Checkbox("Shown on this device", &shown)) {
-        if (shown) c.hidden.erase(name);
-        else c.hidden.insert(name);
-        save_prefs(c);
-    }
-    ImGui::Spacing();
-    if (c.confirm_delete == name) {
-        if (ImGui::Button(ICON_FA_TRASH "  Remove the layer (its entries stay)", ImVec2(-FLT_MIN, 0))) {
-            f.out.push_back("rm " + name);
-            f.stack->pop();
-            c.confirm_delete.clear();
-            maiz::show_snackbar(ph.snack, "Layer removed", "UNDO");
-        }
-    } else if (ImGui::Button(ICON_FA_TRASH "  Remove", ImVec2(-FLT_MIN, 0))) {
-        c.confirm_delete = name;
-    }
 }

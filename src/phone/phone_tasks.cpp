@@ -64,7 +64,7 @@ void HormigaApp::PhoneUi::tasks(HormigaApp& app, PhoneUi& ph, Frame& f) {
 
     // one line adds one, to the day the chips say (someday unless told)
     static const char* kWhen[] = {"Someday", "Today", "Tomorrow"};
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Add").x - ImGui::GetStyle().FramePadding.x * 2 - 10);
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Add").x - ImGui::GetStyle().FramePadding.x * 2 - ImGui::GetStyle().ItemSpacing.x); // not "- 10": over by a few pixels, the list scrolled sideways and ate the swipe
     const bool go = ImGui::InputTextWithHint("##task-quick", "Add a task: Call the venue", ph.task_quick,
                                              sizeof ph.task_quick, ImGuiInputTextFlags_EnterReturnsTrue);
     maiz::text_input_kind(maiz::InputKind::Text, maiz::InputAction::Go);

@@ -61,11 +61,24 @@
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.VIBRATE" />
+  <!-- ONE FOLDER ALL THE APPS SHARE (2026-12-04, the author: "select a folder
+       on the phone where the file will be stored ... all the apps should do
+       this, so they can reference the same data"). A .miga saved to a folder in
+       shared storage is opened in place by Hormiga, Calendar, Maps and Notes
+       alike, and each reads the others' changes when it comes back to the
+       front. Reading and writing a file where it sits takes all-files access on
+       Android 11+ (asked for through the Settings page, from the folder
+       browser, only when a folder outside the app's own is chosen); the two
+       older permissions are its form before that. -->
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 
   <application
       android:label="Void Hormiga"
       android:icon="@mipmap/ic_launcher"
       android:hasCode="true"
+      android:requestLegacyExternalStorage="true"
       android:extractNativeLibs="true"
       android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
     <activity

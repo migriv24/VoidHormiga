@@ -53,6 +53,7 @@ std::string HormigaApp::task_new(const std::string& title, int y, int m, int d) 
                                      "tag " + name + " +type:" + tk::kGlyph + " +" + tk::kTaskTag};
     if (!title.empty()) cmds.push_back("set " + name + " title " + text_arg(title));
     if (y > 0) cmds.push_back("set " + name + " date \"" + tk::iso(y, m, d) + "\"");
+    cmds.push_back(tk::set_text(name, tk::kHistory, tk::history_line(hormiga::local_stamp(), "made", title)));
     const maiz::Result r = dispatch_and_reproject(maiz::compile_commit(cmds));
     if (!r.ok) {
         toast("could not add the task: " + r.text(), true);
@@ -62,7 +63,7 @@ std::string HormigaApp::task_new(const std::string& title, int y, int m, int d) 
 }
 
 std::string HormigaApp::task_done_batch(const maiz::SceneNode& n, bool done) const {
-    const std::vector<std::string> cmds = tk::done_commands(n, done, hormiga::local_stamp());
+    const std::vector<std::string> cmds = tk::done_batch(n, done, hormiga::local_stamp()); // with its history line
     return cmds.size() == 1 ? cmds.front() : maiz::compile_commit(cmds);
 }
 
@@ -156,7 +157,7 @@ bool HormigaApp::try_task_verb(const std::string& cmd) {
         static const char* const keys[] = {"new", "started", "rethinking", "done"};
         for (int i = 0; i < 4; ++i)
             if (tok[3] == keys[i]) {
-                const auto cmds = tk::phase_commands(*n, (tk::Phase)i, hormiga::local_stamp());
+                const auto cmds = tk::phase_batch(*n, (tk::Phase)i, hormiga::local_stamp());
                 if (cmds.empty()) {
                     log.push_back({">", "task", n->name + " is already " + tk::phase_label((tk::Phase)i)});
                     return true;
@@ -175,7 +176,7 @@ bool HormigaApp::try_task_verb(const std::string& cmd) {
             taken.insert(name);
             parts.emplace_back(name, tok[k]);
         }
-        return ran(maiz::compile_commit(tk::split_commands(*n, parts)), n->name);
+        return ran(maiz::compile_commit(tk::split_batch(*n, parts, hormiga::local_stamp(), hormiga::temper::field_value(*n, hormiga::naming::title_field(n->glyph).c_str()))), n->name);
     }
     if (sub == "convert") {
         if (!tk::convertible(*n)) return fail(n->name + " is a " + n->glyph + ": only an event and a task convert");

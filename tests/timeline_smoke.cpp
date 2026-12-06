@@ -193,6 +193,43 @@ int main() {
         CHECK(c[3] == "link book-hall fair --relation part_of");
     }
 
+    // ── the month list (round two): a run of months, their tops, a lookup ────
+    {
+        CHECK(tl::month_index(2026, 12) + 1 == tl::month_index(2027, 1));
+        const tl::Ymd a = tl::month_of_index(tl::month_index(2027, 1));
+        CHECK(a.y == 2027 && a.m == 1);
+        const tl::Ymd b = tl::month_of_index(tl::month_index(-1, 12));
+        CHECK(b.y == -1 && b.m == 12);
+        // Dec 2026 (Monday weeks) has 5 rows, Feb 2027 has 4 (it starts on a Monday)
+        const int from = tl::month_index(2026, 12);
+        const auto tops = tl::month_tops(from, 3, 1, 40.0f, 100.0f);
+        CHECK(tops.size() == 4);
+        CHECK(tops[1] == 40.0f + 100.0f * (float)tl::month_rows(2026, 12, 1));
+        CHECK(tl::month_rows(2027, 2, 1) == 4 && tops[3] - tops[2] == 440.0f);
+        CHECK(tl::month_at(tops, 0.0f) == 0 && tl::month_at(tops, tops[1] - 1) == 0);
+        CHECK(tl::month_at(tops, tops[1]) == 1 && tl::month_at(tops, tops[3] + 999) == 2);
+        CHECK(tl::month_at(tops, -50.0f) == 0);
+    }
+    // ── drawing time on the hours (round two) ───────────────────────────────
+    {
+        CHECK((tl::drawn_block(600, 600) == std::pair<int, int>{600, 615}));  // a press: one step
+        CHECK((tl::drawn_block(607, 700) == std::pair<int, int>{600, 705}));  // down: to the step the finger is in
+        CHECK((tl::drawn_block(607, 530) == std::pair<int, int>{525, 615}));  // up: the slot pressed stays in it
+        CHECK((tl::drawn_block(1430, 2000) == std::pair<int, int>{1425, 1440})); // never past midnight
+        CHECK((tl::drawn_block(600, 690, 60) == std::pair<int, int>{600, 720}));
+    }
+
+    // ── a task's moments, and the time between them ──────────────────────────
+    {
+        const long long a = tk::moment_minutes("2026-12-04 10:00"), b = tk::moment_minutes("2026-12-04 14:20");
+        CHECK(a > 0 && b - a == 260);
+        CHECK(tk::moment_minutes("someday") == -1 && tk::moment_minutes("2026-13-01 10:00") == -1);
+        CHECK(tk::gap_label(b - a) == "4 h 20 min");
+        CHECK(tk::gap_label(40) == "40 min" && tk::gap_label(0) == "at once" && tk::gap_label(120) == "2 h");
+        CHECK(tk::gap_label(3 * 1440) == "3 days" && tk::gap_label(1440) == "1 day");
+        CHECK(tk::gap_label(35 * 1440) == "5 weeks");
+    }
+
     if (failures) {
         std::cerr << failures << " check(s) failed\n";
         return 1;

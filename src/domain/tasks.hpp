@@ -273,6 +273,202 @@ inline const maiz::SceneNode* whole_of(const maiz::Scene& s, const maiz::SceneNo
     return nullptr;
 }
 
+/* ── A TASK'S HISTORY (2026-12-04, round two; Q155 answered) ─────────────
+ * The author: "we still track how things went, and how they evolved over time."
+ * One line per moment in the rune's `history` field, `when|what|detail`,
+ * appended by the batch that makes the change (so it syncs and undoes with it).
+ * A field, not the journal: the journal is this device's, compacted, and
+ * reading one task's past from it reads everyone's. */
+inline constexpr const char* kHistory = "history";
+
+struct Moment {
+    std::string when;   // "YYYY-MM-DD HH:MM"
+    std::string what;   // made, started, rethinking, new, evolved, split, dropped, done, undone, restored, trashed
+    std::string detail; // a title, "old -> new: note", parts' titles
+};
+
+inline std::vector<Moment> history_of(const std::string& text) {
+    std::vector<Moment> out;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        std::size_t nl = text.find('\n', at);
+        if (nl == std::string::npos) nl = text.size();
+        const std::string line = text.substr(at, nl - at);
+        at = nl + 1;
+        const auto a = line.find('|');
+        if (a == std::string::npos) continue;
+        const auto b = line.find('|', a + 1);
+        Moment m;
+        m.when = line.substr(0, a);
+        m.what = line.substr(a + 1, b == std::string::npos ? std::string::npos : b - a - 1);
+        if (b != std::string::npos) m.detail = line.substr(b + 1);
+        if (!m.what.empty()) out.push_back(std::move(m));
+    }
+    return out;
+}
+inline std::vector<Moment> history_of(const maiz::SceneNode& n) { return history_of(field_value(n, kHistory)); }
+
+/* A moment as minutes since 1970 (local), -1 when it is not "YYYY-MM-DD HH:MM";
+ * and the time between two, said as a person says it ("40 min", "3 h 20 min",
+ * "2 days", "5 weeks") — for "how it got here" and time data on what was done. */
+inline long long moment_minutes(const std::string& when) {
+    int y = 0, m = 0, d = 0, hh = 0, mm = 0;
+    if (std::sscanf(when.c_str(), "%d-%d-%d %d:%d", &y, &m, &d, &hh, &mm) != 5) return -1;
+    if (m < 1 || m > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59) return -1;
+    return days_from_civil(y, m, d) * 1440 + hh * 60 + mm;
+}
+inline std::string gap_label(long long minutes) {
+    if (minutes < 0) minutes = -minutes;
+    if (minutes < 1) return "at once";
+    if (minutes < 60) return std::to_string(minutes) + " min";
+    if (minutes < 24 * 60) {
+        const long long h = minutes / 60, m = minutes % 60;
+        return std::to_string(h) + " h" + (m ? " " + std::to_string(m) + " min" : std::string());
+    }
+    const long long days = (minutes + 12 * 60) / 1440;
+    if (days < 14) return std::to_string(days) + (days == 1 ? " day" : " days");
+    if (days < 60) return std::to_string((days + 3) / 7) + " weeks";
+    return std::to_string((days + 15) / 30) + " months";
+}
+
+/* One line: a bar or a line break in the detail would start another field or
+ * another moment, so they become a slash and a space. */
+inline std::string history_line(const std::string& when, const std::string& what, const std::string& detail = {}) {
+    std::string d;
+    for (const char ch : detail) d += ch == '|' ? '/' : (ch == '\n' || ch == '\r') ? ' ' : ch;
+    return when + "|" + what + "|" + d;
+}
+
+/* A JSON string literal for `s`, and that literal as one dispatcher argument
+ * (single-quoted; an apostrophe escaped; a trailing run of backslashes left
+ * outside the quotes, Void Core SPEC §6.1 — the rule app_shared.cpp's json_arg
+ * keeps, restated here so a pure header can write a multi-line field). */
+inline std::string json_text(const std::string& s) {
+    std::string j = "\"";
+    for (const char ch : s) {
+        switch (ch) {
+        case '"': j += "\\\""; break;
+        case '\\': j += "\\\\"; break;
+        case '\n': j += "\\n"; break;
+        case '\r': break;
+        case '\t': j += "\\t"; break;
+        default:
+            if ((unsigned char)ch < 0x20) j += ' ';
+            else j += ch;
+        }
+    }
+    return j + "\"";
+}
+inline std::string json_cmd_arg(const std::string& json) {
+    std::size_t end = json.size();
+    while (end > 0 && json[end - 1] == '\\') --end;
+    std::string out = "'";
+    for (std::size_t i = 0; i < end; ++i) {
+        if (json[i] == '\'') out += '\\';
+        out += json[i];
+    }
+    out += '\'';
+    out.append(json, end, std::string::npos);
+    return out;
+}
+/* `set` a multi-line text field, through setjson so its line breaks survive. */
+inline std::string set_text(const std::string& name, const std::string& field, const std::string& text) {
+    return "setjson " + name + " " + field + " " + json_cmd_arg(json_text(text));
+}
+
+/* The command that appends these moments to its history. */
+inline std::string history_add(const maiz::SceneNode& n, const std::vector<std::string>& lines) {
+    std::string h = field_value(n, kHistory);
+    for (const auto& l : lines) h += (h.empty() ? "" : "\n") + l;
+    return set_text(n.name, kHistory, h);
+}
+inline std::string history_add(const maiz::SceneNode& n, const std::string& line) {
+    return history_add(n, std::vector<std::string>{line});
+}
+
+/* What a phase is called in the history. */
+inline const char* phase_word(Phase p) {
+    switch (p) {
+    case Phase::Started: return "started";
+    case Phase::Rethinking: return "rethinking";
+    case Phase::Done: return "done";
+    default: return "new";
+    }
+}
+
+/* The everyday moves, each with its line: ticking, a phase, splitting. (The
+ * history goes in the SAME batch, written once: two `setjson history` in one
+ * batch would each start from the old text and the second would win.) */
+inline std::vector<std::string> done_batch(const maiz::SceneNode& n, bool done, const std::string& now) {
+    auto c = done_commands(n, done, now);
+    if (now.empty()) return c;
+    std::string detail;
+    for (const auto& cmd : c)
+        if (cmd.rfind("set " + n.name + " date ", 0) == 0) detail = "next on " + cmd.substr(n.name.size() + 10);
+    while (!detail.empty() && detail.back() == '"') detail.pop_back();
+    for (std::size_t q; (q = detail.find('"')) != std::string::npos;) detail.erase(q, 1);
+    c.push_back(history_add(n, history_line(now, done ? "done" : "undone", detail)));
+    return c;
+}
+inline std::vector<std::string> phase_batch(const maiz::SceneNode& n, Phase to, const std::string& now) {
+    if (to == Phase::Done) return done_batch(n, true, now);
+    auto c = phase_commands(n, to, now);
+    if (!c.empty() && !now.empty() && phase_of(n) != to) c.push_back(history_add(n, history_line(now, phase_word(to))));
+    return c;
+}
+inline std::vector<std::string> split_batch(const maiz::SceneNode& n,
+                                            const std::vector<std::pair<std::string, std::string>>& parts,
+                                            const std::string& now, const std::string& whole_title) {
+    auto c = split_commands(n, parts);
+    if (now.empty() || parts.empty()) return c;
+    std::string titles;
+    for (const auto& [name, title] : parts) {
+        c.push_back(set_text(name, kHistory, history_line(now, "made", "a part of " + whole_title)));
+        titles += (titles.empty() ? "" : ", ") + title;
+    }
+    c.push_back(history_add(n, history_line(now, "split", titles)));
+    return c;
+}
+
+/* EVOLVING (the author: "get groceries" at 10am becomes the grocery list at
+ * 2pm, its items its parts). One batch: the new title, the phase after, the new
+ * parts (each made, linked `part_of`, and its own history begun), and one
+ * `evolved` line on the whole (plus `split` when it gained parts). Dropping a
+ * part is the trash's batch (domain/trash.hpp), written alongside. `parts` are
+ * (name, title) with names already unique. */
+struct Evolution {
+    std::string title;                                      // "" or unchanged: not renamed
+    std::string note;                                       // what changed, in the person's words
+    Phase phase = Phase::Started;
+    std::vector<std::pair<std::string, std::string>> parts; // new parts
+    std::vector<std::string> dropped;                       // titles of parts dropped alongside (their
+                                                            // trash batches, told not to write here)
+};
+inline std::vector<std::string> evolve_commands(const maiz::SceneNode& n, const std::string& title_field,
+                                                const Evolution& e, const std::string& now) {
+    std::vector<std::string> c;
+    const std::string old_title = field_value(n, title_field);
+    const bool renamed = !e.title.empty() && e.title != old_title;
+    if (renamed) c.push_back("set " + n.name + " " + title_field + " " + quoted(e.title));
+    if (phase_of(n) != e.phase)
+        for (auto& cmd : phase_commands(n, e.phase, now)) c.push_back(std::move(cmd));
+    for (auto& cmd : split_commands(n, e.parts)) c.push_back(std::move(cmd));
+    for (const auto& [name, title] : e.parts)
+        c.push_back(set_text(name, kHistory, history_line(now, "made", "a part of " + (renamed ? e.title : old_title))));
+    std::string detail = renamed ? old_title + " -> " + e.title : std::string();
+    if (!e.note.empty()) detail += (detail.empty() ? "" : ": ") + e.note;
+    std::vector<std::string> lines = {history_line(now, "evolved", detail)};
+    if (phase_of(n) != e.phase) lines.push_back(history_line(now, phase_word(e.phase)));
+    if (!e.parts.empty()) {
+        std::string titles;
+        for (const auto& [name, title] : e.parts) titles += (titles.empty() ? "" : ", ") + title;
+        lines.push_back(history_line(now, "split", titles));
+    }
+    for (const auto& t : e.dropped) lines.push_back(history_line(now, "dropped", t));
+    c.push_back(history_add(n, lines));
+    return c;
+}
+
 /* ── CONVERTING BETWEEN THE KINDS ─────────────────────────────────────────
  * What the rebuilt rune carries. Fields the other kind has under another name
  * are renamed; fields it has under the same name are copied; fields it has no

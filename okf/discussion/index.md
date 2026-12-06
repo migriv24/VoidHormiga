@@ -60,3 +60,7 @@ entry itself stays as it was written.
   around `+` inside `clamp`), so headings had rendered at the browser default
   since the first site. Found by screenshotting a template; every check before
   had read the output as text.
+- [2026-12-04 — the focus that ate the tap](/discussion/2026-12-04-the-focus-that-ate-the-tap.md):
+  in Calendar 0.5.1 a drawer focused every frame swallowed taps behind it, and a
+  field a few pixels too wide turned row swipes into a sideways scroll. Found by
+  touching, not looking, while building on top of them.

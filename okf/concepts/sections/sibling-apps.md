@@ -84,6 +84,69 @@ from its siblings, and no two processes write one SQLite file. One file served
 by one app to the others (a signature-protected document provider; an app group
 on iOS) is the answer if the replicas ever cost real space.
 
+**A database lives in a folder the person chose (2026-12-04, the author):**
+*"instead of 'save' we should have a button 'save to folder' where then we
+select a folder on the phone where the file will be stored ... this way we know
+for sure they are referencing the same data. they can even share other files
+with each other if they know where everything is. i like having things in a
+folder."* Q144's replicas stay underneath — each app still works in its own
+private working copy, so no two processes write one SQLite file — but the
+**`.miga` they open is the same file**, in a folder the person can see:
+
+- **The meeting place is `Documents/Hormiga`** in the phone's shared storage
+  (`device::Paths::shared`; on a desktop, where the apps already share their
+  folders, it is `Documents/HormigaFiles`). Every app lists the databases there
+  beside its own without being told, a new database is made there once the app
+  may reach it, and the folder browser starts there. Any other folder works;
+  that one needs no choosing.
+- **Save to folder** replaces Save. It picks a folder and **moves** the database
+  there: the same database, keeping its identity (Save As makes a new one, the
+  2026-10-18 rule; `save_database_as(..., same_database)`), and its copy in the
+  app's private folder is removed so one database is never in two places
+  drifting apart. From then on that file is its home (`cur_miga`), saved on
+  every pause as before, and it is the one the app opens at start.
+- **Open from folder** browses folders and opens a `.miga` in place (no copy into
+  the app). Importing a copy through the system picker stays, renamed "Import a
+  copy".
+- **One browser, four errands** (`phone/phone_folders.cpp`): keep the database
+  here, open one from here, share the person here, take the person from here.
+  It draws in place of the Databases or Profile screen, so the full app's
+  screens and Calendar's own layout both have it; Back goes up a folder, then
+  closes it at a place.
+- **Taking turns through the file.** On resume, an app whose `.miga` changed on
+  disk since it last read or wrote it **reloads** it when it has nothing unsaved,
+  and **merges** it (`sync-merge`, Void Palabra) when both moved, then writes it
+  back. Reloading first matters: Palabra's merge cannot tell a deletion from an
+  addition, so merging an untouched copy would bring deleted things back. Which
+  case it is: on a desktop, Void Rancho's working copy already records the
+  file's stamp as it last matched it ("changed elsewhere" is its `Stale`,
+  "both" its `Diverged`). A phone keeps a working copy of its own with no
+  Rancho note, so it records the same two facts itself — the file's stamp and a
+  fingerprint of the state it held then — in `miga-seen.txt`, on disk because
+  Android ends a process without warning (`app/folder_sync.cpp`). The check runs
+  on start as well as on resume: an app reopened after another changed the file
+  must not write its old copy over it.
+- **A phone writes its `.miga` on leaving the front** when its state changed
+  since it last matched the file (`pause_into_file`) — before this it wrote the
+  `.miga` only on a switch or a save, so another app would never have seen its
+  changes. It does not write when another app changed the file meanwhile (that
+  would overwrite theirs); coming back merges first. So `Diverged` is rare: a
+  write that failed, or one held back for that reason.
+- **New database**, in Hormiga Calendar, is the minimal `calendar` workspace:
+  events, tasks and layers, nothing else.
+- On Android a folder outside the app needs **all-files access**
+  (`MANAGE_EXTERNAL_STORAGE`, asked for through the system's own switch) — Q156.
+  Without it the app's own folder is the only one offered.
+
+**One profile, from the folder.** Each app keeps its own keys (four apps are
+four members to sync, as before), but the **person** — name, colour, picture —
+is read from and written to `hormiga-profile/` in the folder, so Calendar, Maps,
+Notes and Hormiga show the same person. Keys never go into a shared folder
+(Q157). Profile has **Get from folder** and **Share to folder**; once a folder
+holds the person it follows itself — a change made on Profile is put there, and
+an app that starts or comes back to the front takes a differing one from there
+(`PhoneUi::person_sync`).
+
 # How each looks
 
 **Its icon is its shape** (the author, 2026-12-03): Hormiga the ant on amber,

@@ -30,6 +30,11 @@
  *   holddrag X0 Y0 X1 Y1 [FRAMES]   hold still (a long press), then drag
  *   location LAT LON [ACC] | deny | off   a stand-in for the phone's location:
  *                  unasked until the app asks, then granted (or refused)
+ *   pause | resume   the app leaves / comes back to the front, as Android says
+ *                  it (the shell's APP_CMD_PAUSE saves; RESUME reads what another
+ *                  app changed meanwhile, app/folder_sync.cpp)
+ *   sleep MS       stop for MS milliseconds of real time (two runs taking turns
+ *                  on one file, as two apps on one phone do)
  *   quit
  * `#` starts a comment. */
 #pragma once
@@ -46,6 +51,7 @@ struct PhoneHarness {
     bool finger = true;           // a touch screen; false = a mouse (a desktop script)
     std::vector<std::string> script;
     std::string error;
+    std::string lifecycle; // "pause" / "resume", for the shell to act on this frame ("" = none)
 
     /* Reads --phone-screen / --safe / --script. False with `error` on a bad one. */
     bool parse(int argc, char** argv);

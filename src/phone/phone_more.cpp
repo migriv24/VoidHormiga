@@ -150,4 +150,8 @@ void HormigaApp::PhoneUi::settings(HormigaApp& app, PhoneUi& ph, Frame&) {
 }
 
 /* ── PROFILE: the desktop's own body ───────────────────────────────────── */
-void HormigaApp::PhoneUi::profile(HormigaApp& app, PhoneUi&, Frame&) { LanRuntime::draw_profile_body(app); }
+void HormigaApp::PhoneUi::profile(HormigaApp& app, PhoneUi& ph, Frame&) {
+    if (folders_page(app, ph)) return; // choosing the folder the person is shared through
+    LanRuntime::draw_profile_body(app);
+    profile_folder(app, ph); // phone_folders.cpp: the same person in every Hormiga app
+}

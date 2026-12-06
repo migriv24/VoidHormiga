@@ -91,6 +91,68 @@ linked **`part_of`** the whole; the whole stays, shows "2/5 parts", and moves to
 is the rune's own history (every edit is a logged command, and Palabra holds the
 whole partial order); showing it on the task's page is [Q155](/developer_questions.md).
 
+# Evolving, and a task's history (2026-12-04, round two)
+
+The author answered Q155 by example: *"we have a task 'get groceries' we made
+this at 10am on friday. at 2pm ... we get a grocery list. we evolve the task ...
+into a bunch of sub tasks ... it becomes our grocery list. but we still track
+how things went, and how they evolved over time."* And: *"make a song"* split
+into five, then *"find musician"* dropped, then more added. *"the process of
+creating tasks, completing them, and tracking what was actually done, is
+important ... so we can actually get time data on things."*
+
+**A task keeps its own history**, in a `history` field: one line per moment,
+`YYYY-MM-DD HH:MM|what|detail`, appended by the same batch that makes the
+change, so it syncs, undoes and replays with it:
+
+| what | written when |
+|---|---|
+| `made` | it is made (from the sheet, the +, Tasks) |
+| `started`, `rethinking`, `new` | its phase moves |
+| `evolved` | it is evolved: the old title → the new, and the note given |
+| `split` | it gains parts (their titles) |
+| `dropped` | one of its parts goes to the trash |
+| `done`, `undone` | it is ticked or unticked |
+| `restored` | it comes back from the trash |
+| `renamed` | its name is changed on the swipe's Edit sheet |
+| `trashed` | it goes to the trash (kept on the receipt, so a restore brings it back) |
+
+The time between two steps is shown as a gap ("· 4 h 20 min later"), only when
+time passed (`tasks::gap_label`); dropping a part while evolving writes
+`dropped` once, on the evolve, not again for each part.
+
+Why a field and not the journal (Q155's lean was the journal): the journal is
+this device's log of commands, compacted and not shared, and reading a task's
+past from it means reading everyone's past ([infinite dataset](/concepts/foundation/index.md)).
+A field travels with the task and is read in O(its own length).
+
+**Evolve** is its own screen (swipe a task → *Evolve*): what it becomes (the
+title, and what changed), its parts (keep or drop each; add new ones, one per
+line — a pasted grocery list becomes ten parts), its phase after, and below,
+**how it got here**: its history merged with its parts' (when each was made,
+done or dropped), newest first, with the time between.
+
+# Delete is not done: the trash (2026-12-04)
+
+*"deletion and completion are not the same. We should have a 'trash' folder ...
+so we know what got deleted. and the ability to clear the trash permanently."*
+
+Deleting an event or a task (its page, or a swipe) **moves it to the trash**: one
+batch removes the rune and makes a **`trashed`** rune holding its title, its kind,
+when, and **the commands that rebuild it** (`rune new`, its fields, its tags, its
+links: the same rebuild `convert` uses). *Restore* replays them and removes the
+`trashed` rune; *Delete forever* removes only that; *Empty trash* removes them
+all. So the thing itself is gone from every list, calendar, website and export
+the moment it is trashed — nothing has to remember to skip it — and `trashed` is
+withheld from every public output by kind, like a note or a task. Restoring
+under a name taken since is refused and said.
+
+# Swiping a task
+
+In Hormiga Calendar's Tasks, a row swiped left shows **Edit** (a sheet: rename,
+notes, tags), **Evolve** (above) and **Delete** (the trash). The box ticks it.
+A tap opens its page.
+
 # Where
 
 - `src/domain/tasks.hpp` (pure, `hormiga_tasks_smoke`, `hormiga_timeline_smoke`):

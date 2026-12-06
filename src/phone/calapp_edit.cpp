@@ -156,7 +156,7 @@ void CalUi::entry_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const m
         int ph_i = (int)tk::phase_of(n);
         if (maiz::segmented("##phase", {"Not started", "In progress", "Rethinking", "Done"}, ph_i) &&
             ph_i != (int)tk::phase_of(n)) {
-            const auto cmds = tk::phase_commands(n, (tk::Phase)ph_i, hormiga::local_stamp());
+            const auto cmds = tk::phase_batch(n, (tk::Phase)ph_i, hormiga::local_stamp());
             if (!cmds.empty()) f.out.push_back(cmds.size() == 1 ? cmds.front() : maiz::compile_commit(cmds));
         }
         maiz::dim_wrapped(tk::phase_blurb(tk::phase_of(n)));
@@ -188,32 +188,20 @@ void CalUi::entry_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const m
          * whole stays, and its progress is its parts'. */
         if (!c.split_open) {
             if (ImGui::Button(ICON_FA_SCISSORS "  Split into smaller tasks")) c.split_open = true;
+            ImGui::SameLine();
+            // evolving, and the story of how it got here (calapp_tasks.cpp)
+            if (ImGui::Button(ICON_FA_SEEDLING "  Evolve")) {
+                c.evolving.clear();
+                f.stack->push("evolve:" + n.name);
+            }
         } else {
             maiz::dim_wrapped("One smaller task per line:");
             ImGui::InputTextMultiline("##split", c.split_buf, sizeof c.split_buf,
                                       ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 5));
             if (ImGui::Button("Split")) {
-                std::vector<std::pair<std::string, std::string>> made;
-                std::string line;
-                std::set<std::string> taken;
-                auto add = [&](std::string t) {
-                    while (!t.empty() && (t.back() == ' ' || t.back() == '\r')) t.pop_back();
-                    while (!t.empty() && (t.front() == ' ' || t.front() == '-')) t.erase(t.begin());
-                    if (t.empty()) return;
-                    std::string name = hormiga::naming::slug(t);
-                    name = name.empty() ? app.mint_name(tk::kGlyph)
-                                        : hormiga::naming::unique(app.scene, name, {}, app.device_tag());
-                    for (int k = 2; taken.count(name); ++k) name = hormiga::naming::slug(t) + "-" + std::to_string(k);
-                    taken.insert(name);
-                    made.emplace_back(name, t);
-                };
-                for (const char ch : std::string(c.split_buf)) {
-                    if (ch == '\n') add(line), line.clear();
-                    else line += ch;
-                }
-                add(line);
+                const auto made = new_parts(app, c.split_buf);
                 if (!made.empty()) {
-                    std::vector<std::string> cmds = tk::split_commands(n, made);
+                    std::vector<std::string> cmds = tk::split_batch(n, made, hormiga::local_stamp(), field(n, tf.c_str()));
                     if (tk::phase_of(n) == tk::Phase::New || tk::phase_of(n) == tk::Phase::Rethinking) {
                         const auto ph_cmds = tk::phase_commands(n, tk::Phase::Started);
                         cmds.insert(cmds.end(), ph_cmds.begin(), ph_cmds.end());
@@ -340,8 +328,12 @@ void CalUi::entry_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const m
                                                           : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
                 ImGui::PushStyleColor(ImGuiCol_Text, on ? (lum > 160.0f ? IM_COL32(20, 20, 24, 255) : IM_COL32_WHITE)
                                                         : ImGui::GetColorU32(ImGuiCol_Text));
-                if (ImGui::Button(((on ? ICON_FA_CHECK "  " : ICON_FA_PLUS "  ") + L.title).c_str()))
-                    f.out.push_back("tag " + n.name + (on ? " -" : " +") + L.filter);
+                if (ImGui::Button(((on ? ICON_FA_CHECK "  " : ICON_FA_PLUS "  ") + L.title).c_str())) {
+                    // on: the layer's tag and the tags it gives; off: its tag only (a
+                    // given tag may be the person's own too)
+                    if (on) f.out.push_back("tag " + n.name + " -" + L.filter);
+                    else f.out.push_back(layer_tag_command(app, c, n.name, {L.name}));
+                }
                 ImGui::PopStyleColor(2);
                 ImGui::PopID();
             }
@@ -393,10 +385,9 @@ void CalUi::entry_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const m
     ImGui::Spacing();
     if (c.confirm_delete == n.name) {
         ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(190, 60, 50, 255));
-        if (ImGui::Button(ICON_FA_TRASH "  Delete it", ImVec2(-FLT_MIN, 0))) {
-            f.out.push_back("rm " + n.name);
+        if (ImGui::Button(ICON_FA_TRASH "  Move it to the trash", ImVec2(-FLT_MIN, 0))) {
+            to_trash(app, ph, f, n);
             f.stack->pop();
-            maiz::show_snackbar(ph.snack, "Deleted " + (c.title_buf[0] ? std::string(c.title_buf) : n.name), "UNDO");
             c.confirm_delete.clear();
         }
         ImGui::PopStyleColor();

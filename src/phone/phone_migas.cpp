@@ -124,11 +124,16 @@ void HormigaApp::PhoneUi::switch_database(HormigaApp& app, const std::string& la
 }
 
 void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
+    if (folders_page(app, ph)) return; // phone_folders.cpp: choosing a folder
     const float dp = ph.dp;
-    const fs::path dir = hormiga::device::get().databases;
-    if (ImGui::GetTime() - ph.listed_at > 2.0) { // the folder, re-read every couple of seconds
+    const auto& dev = hormiga::device::get();
+    const fs::path dir = dev.databases;
+    const bool shared_ok = !dev.shared.empty() && files_access(app, ph);
+    if (ImGui::GetTime() - ph.listed_at > 2.0) { // the folders, re-read every couple of seconds
         ph.listed_at = ImGui::GetTime();
-        ph.known = hormiga::app_settings::known_databases({dir.string()});
+        std::vector<std::string> where = {dir.string()};
+        if (shared_ok) where.push_back(dev.shared.string()); // what the other Hormiga apps keep there too
+        ph.known = hormiga::app_settings::known_databases(where);
     }
     std::error_code ec;
     const std::string open_now = app.cur_miga.empty() ? std::string() : fs::absolute(app.cur_miga, ec).lexically_normal().string();
@@ -137,16 +142,26 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
     ImGui::SeparatorText("Open now");
     ImGui::TextUnformatted(open_now.empty() ? "An unsaved database" : fs::path(open_now).stem().string().c_str());
     if (!open_now.empty()) ImGui::TextDisabled("%s", human_bytes((long long)fs::file_size(open_now, ec)).c_str());
+    const bool in_shared = [&] {
+        if (open_now.empty() || dev.shared.empty()) return false;
+        const fs::path rel = fs::path(open_now).lexically_relative(fs::absolute(dev.shared, ec).lexically_normal());
+        return !rel.empty() && *rel.begin() != "..";
+    }();
+    if (!open_now.empty())
+        maiz::dim_wrapped(in_shared ? "In the folder the Hormiga apps share: Calendar, Maps, Notes and Hormiga all open "
+                                      "this same file, and each reads the others' changes when it comes back."
+                                    : "Only this app can reach it. Keep it in a folder to open it from the other "
+                                      "Hormiga apps too.");
     if (ImGui::TreeNode("Where it lives on this phone")) { // Q119's `home`, read-only
         LanRuntime::draw_home(app);
         ImGui::TreePop();
     }
-    if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save")) {
-        PhoneUi::keep_current(app);
-        ph.listed_at = -100.0;
-    }
+    /* "SAVE TO FOLDER" IS THE SAVE (2026-12-04, the author: "instead of 'save' we
+     * should have a button 'save to folder'"). It saves on leaving the front
+     * anyway; what a person decides is where it lives. */
+    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Save to folder...")) open_folders(app, ph, kSaveHere);
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_FILE_EXPORT "  Save a copy to...")) {
+    if (ImGui::Button(ICON_FA_FILE_EXPORT "  Send a copy...")) {
         PhoneUi::keep_current(app);
         const std::string src = app.cur_miga;
         if (!app.on_save_document || !app.on_save_document(kDocExportMiga, src, fs::path(src).filename().string()))
@@ -157,12 +172,20 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
     ImGui::SeparatorText("New database");
     // as what (okf/concepts/platform/workspaces.md): the ones not built yet are shown, not offered
     static int workspace = 0;
-    for (int i = 0; i < hormiga::workspaces::kCount; ++i) {
-        const auto& w = hormiga::workspaces::kAll[i];
-        ImGui::BeginDisabled(!w.built);
-        if (ImGui::RadioButton(w.built ? w.title : (std::string(w.title) + "  (not yet)").c_str(), workspace == i))
-            workspace = i;
-        ImGui::EndDisabled();
+    /* HORMIGA CALENDAR MAKES A CALENDAR (2026-12-04, the author: "for 'new
+     * database' we don't need those other templates ... a very minimal template
+     * that's just events and tasks"). The full app offers them all. */
+    if (ph.flavor == Flavor::Calendar) {
+        for (int i = 0; i < hormiga::workspaces::kCount; ++i)
+            if (std::string(hormiga::workspaces::kAll[i].key) == "calendar") workspace = i;
+    } else {
+        for (int i = 0; i < hormiga::workspaces::kCount; ++i) {
+            const auto& w = hormiga::workspaces::kAll[i];
+            ImGui::BeginDisabled(!w.built);
+            if (ImGui::RadioButton(w.built ? w.title : (std::string(w.title) + "  (not yet)").c_str(), workspace == i))
+                workspace = i;
+            ImGui::EndDisabled();
+        }
     }
     maiz::dim_wrapped(hormiga::workspaces::kAll[workspace].line);
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Create").x - ImGui::GetStyle().FramePadding.x * 2 - 10 * dp);
@@ -175,7 +198,9 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
         if (stem.empty()) {
             maiz::show_snackbar(ph.snack, "Give it a name with a letter or a digit in it");
         } else {
-            const std::string path = (fs::create_directories(dir, ec), free_path(dir, stem).string());
+            // made in the shared folder when this app may reach it: every Hormiga app sees it from the start
+            const fs::path home = shared_ok ? dev.shared : dir;
+            const std::string path = (fs::create_directories(home, ec), free_path(home, stem).string());
             const std::string ws = hormiga::workspaces::kAll[workspace].key;
             switch_database(app, "Making " + stem, [&app, path, ws] {
                 app.new_database(ws); // leaves a shared database: a new one is nobody's yet
@@ -184,11 +209,13 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
             ph.new_name[0] = 0;
         }
     }
-    maiz::dim_wrapped("Empty, and yours alone until you share it on Migos. Making it leaves any database you "
-                      "were sharing.");
+    maiz::dim_wrapped(shared_ok ? "Made in Documents/Hormiga, where your other Hormiga apps find it. Yours alone "
+                                  "until you share it on Migos; making it leaves any database you were sharing."
+                                : "Empty, and yours alone until you share it on Migos. Making it leaves any database "
+                                  "you were sharing.");
 
     // ── every one this phone has ─────────────────────────────────────────────
-    ImGui::SeparatorText("On this phone");
+    ImGui::SeparatorText(shared_ok ? "On this phone (here and in the shared folder)" : "On this phone");
     if (ph.known.empty()) ImGui::TextDisabled("None saved yet.");
     const float pad = 12.0f * dp;
     for (const auto& k : ph.known) {
@@ -255,7 +282,9 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
 
     // ── bringing one in ──────────────────────────────────────────────────────
     ImGui::SeparatorText("Bring one in");
-    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import a .miga", ImVec2(-FLT_MIN, 0))) {
+    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Open from folder...", ImVec2(-FLT_MIN, 0))) open_folders(app, ph, kOpenFrom);
+    maiz::dim_wrapped("Opened where it is: changes go into that file, so another app (or a synced folder) sees them.");
+    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import a copy of a .miga", ImVec2(-FLT_MIN, 0))) {
         if (!app.on_pick_document || !app.on_pick_document(kDocImportMiga, "*/*"))
             maiz::show_snackbar(ph.snack, "This device has no file picker");
     }

@@ -19,6 +19,7 @@
 #include <cfloat>
 #include <cmath>
 #include <map>
+#include <tuple>
 
 using namespace hormiga::phone;
 using CalUi = HormigaApp::PhoneUi::CalUi;
@@ -90,85 +91,162 @@ void CalUi::bar(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const Occ& o, float dp, bo
     dl->PopClipRect();
 }
 
-/* ── MONTH ─────────────────────────────────────────────────────────────────── */
+/* ── MONTH: months stacked down the screen, scrolled continuously ────────────
+ * (round two: "i would like to be able to scroll in the month view"). Each
+ * month its name, then its weeks; a day outside the month is left blank, so no
+ * week is drawn twice. The weekdays stay put above. The top bar names the month
+ * at the top of the list (the anchor follows the scroll); a new anchor (today,
+ * Find a month, a view switched to) scrolls the list to its month. Months reach
+ * five years each way and grow when the scroll nears an end and no finger is on
+ * it (the touch gate follows a finger from where it began, so the list must not
+ * shift under one). Only the months on screen are drawn. */
 void CalUi::month(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     (void)f;
     const float dp = ph.dp;
     const long long today = hormiga::today_days();
-    const tl::Ymd a = tl::ymd_of(c.anchor);
-    const int rows = tl::month_rows(a.y, a.m, c.week_start);
-    const long long first = tl::month_first_cell(a.y, a.m, c.week_start);
-    const long long m0 = hormiga::days_from_civil(a.y, a.m, 1), m1 = m0 + tl::days_in_month(a.y, a.m) - 1;
+    const tl::Ymd t = tl::ymd_of(today);
 
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const float W = avail.x, H = avail.y;
     const float hh = ImGui::GetFontSize() * 1.7f; // the weekdays' row
-    const float cw = W / 7.0f, ch = (H - hh) / (float)rows;
+    const float head = ImGui::GetFontSize() * 2.2f;
+    const float cw = W / 7.0f, row = std::max(64.0f * dp, (H - hh - head) / 5.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 grid = ImGui::GetColorU32(ImGuiCol_Border);
     const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled), txt = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 acc = ImGui::GetColorU32(ImGuiCol_CheckMark);
 
     for (int i = 0; i < 7; ++i) {
         const char* wd = tl::weekday_short(c.week_start + i);
         const ImVec2 s = ImGui::CalcTextSize(wd);
         dl->AddText(ImVec2(p0.x + cw * (i + 0.5f) - s.x * 0.5f, p0.y + (hh - s.y) * 0.5f), dim, wd);
     }
+    dl->AddLine(ImVec2(p0.x, p0.y + hh - 1.0f), ImVec2(p0.x + W, p0.y + hh - 1.0f), grid);
 
-    const auto& occ = range(app, c, first, first + rows * 7 - 1);
+    // the run of months, and where the list should be
+    const tl::Ymd a = tl::ymd_of(c.anchor);
+    /* A month's height follows the screen's, so when the screen changes (the
+     * first frames, a rotation, the keyboard) the same offset is another month:
+     * the list goes back to the anchor's. */
+    const bool moved = c.anchor != c.month_seen || c.month_count == 0 || c.month_row != row;
+    c.month_row = row;
+    if (moved) {
+        const int at = tl::month_index(a.y, a.m);
+        if (c.month_count == 0 || at < c.month_from + 2 || at > c.month_from + c.month_count - 3)
+            c.month_from = at - 60, c.month_count = 121;
+    }
+    auto tops = tl::month_tops(c.month_from, c.month_count, c.week_start, head, row);
+    if (moved) {
+        c.month_shift = tops[tl::month_index(a.y, a.m) - c.month_from];
+        c.month_seen = c.anchor;
+    }
+    /* A scroll asked for is asked again until it lands: a window clamps its
+     * scroll to what it held last frame, so the first frame of a new list, or
+     * one just grown, would stop short. Until it lands, the list neither
+     * reports a month nor grows. */
+    const bool settling = c.month_shift >= 0.0f;
+    if (settling) ImGui::SetNextWindowScroll(ImVec2(0.0f, c.month_shift));
+    ImGui::SetNextWindowContentSize(ImVec2(W, tops.back()));
+    ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + hh));
+    ImGui::BeginChild("##months", ImVec2(W, H - hh), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
+    const float sy = ImGui::GetScrollY(), view_h = ImGui::GetWindowHeight();
+    if (settling && (std::fabs(sy - c.month_shift) < 1.0f || sy >= ImGui::GetScrollMaxY())) c.month_shift = -1.0f;
+    const ImVec2 q0 = ImGui::GetCursorScreenPos(); // the list's top, scrolled
+    ImDrawList* ml = ImGui::GetWindowDrawList();
+
+    // the months on screen, and what is on them
+    const int k0 = tl::month_at(tops, sy), k1 = tl::month_at(tops, sy + view_h);
+    const tl::Ymd f0 = tl::month_of_index(c.month_from + k0), f1 = tl::month_of_index(c.month_from + k1);
+    const long long d0 = tl::month_first_cell(f0.y, f0.m, c.week_start);
+    const long long d1 = tl::month_first_cell(f1.y, f1.m, c.week_start) + 7LL * tl::month_rows(f1.y, f1.m, c.week_start) - 1;
+    const auto& occ = range(app, c, d0, d1);
     const auto spans = spans_of(occ);
     const float num_h = ImGui::GetFontSize() * 1.45f;
     const float lane_h = std::max(ImGui::GetFontSize() * 0.95f, 14.0f * dp), gap = 2.0f * dp;
-    const int lanes_fit = std::max(1, (int)std::floor((ch - num_h - gap) / (lane_h + gap)));
+    const int lanes_fit = std::max(1, (int)std::floor((row - num_h - gap) / (lane_h + gap)));
 
-    for (int r = 0; r < rows; ++r) {
-        const float y0 = p0.y + hh + ch * r;
-        dl->AddLine(ImVec2(p0.x, y0), ImVec2(p0.x + W, y0), grid);
-        const long long w0 = first + 7LL * r;
-        // the days: their numbers, today's on a disc, other months' dimmed
-        for (int i = 0; i < 7; ++i) {
-            const long long day = w0 + i;
-            const tl::Ymd d = tl::ymd_of(day);
-            const float x0 = p0.x + cw * i;
-            if (i) dl->AddLine(ImVec2(x0, y0), ImVec2(x0, y0 + ch), alpha(grid, 0.5f));
-            const std::string n = std::to_string(d.d);
-            const ImVec2 ns = ImGui::CalcTextSize(n.c_str());
-            const ImVec2 nc(x0 + cw * 0.5f, y0 + num_h * 0.5f + 1.0f * dp);
-            if (day == today) today_disc(dl, nc, num_h * 0.42f);
-            dl->AddText(ImVec2(nc.x - ns.x * 0.5f, nc.y - ns.y * 0.5f),
-                        day == today ? IM_COL32(255, 255, 255, 255) : (day < m0 || day > m1) ? dim : txt, n.c_str());
-            // the whole cell is a door to its day
-            ImGui::SetCursorScreenPos(ImVec2(x0, y0));
-            ImGui::PushID((int)(day & 0x7fffffff));
-            if (ImGui::InvisibleButton("##day", ImVec2(cw, ch)) && tapped_still(dp)) go(c, View::Day, day);
-            ImGui::PopID();
+    for (int k = k0; k <= k1; ++k) {
+        const tl::Ymd m = tl::month_of_index(c.month_from + k);
+        const long long m0 = hormiga::days_from_civil(m.y, m.m, 1), m1 = m0 + tl::days_in_month(m.y, m.m) - 1;
+        const long long first = tl::month_first_cell(m.y, m.m, c.week_start);
+        const int rows = tl::month_rows(m.y, m.m, c.week_start);
+        const float top = q0.y + tops[k];
+        // the month's name, over the column its first day is in
+        {
+            const std::string name = std::string(tl::month_name(m.m)) + (m.y != t.y ? " " + std::to_string(m.y) : "");
+            const int col0 = (int)(m0 - first);
+            ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
+            const float x =
+                std::min(p0.x + cw * col0 + 6.0f * dp, p0.x + W - ImGui::CalcTextSize(name.c_str()).x - 6.0f * dp);
+            ml->AddText(ImVec2(x, top + (head - ImGui::GetFontSize()) * 0.6f), m.y == t.y && m.m == t.m ? acc : txt,
+                        name.c_str());
+            ImGui::PopFont();
         }
-        // what is on them, in lanes; "+N" where a day has more than fits
-        const auto segs = tl::run_segments(spans, w0, 7);
-        int deepest = -1;
-        for (const auto& g : segs) deepest = std::max(deepest, g.lane);
-        const int vis = deepest >= lanes_fit ? lanes_fit - 1 : lanes_fit;
-        for (const auto& g : segs) {
-            if (g.lane >= vis) continue;
-            const float by = y0 + num_h + gap + g.lane * (lane_h + gap);
-            bar(dl, ImVec2(p0.x + cw * g.c0 + 2.0f * dp, by), ImVec2(p0.x + cw * (g.c1 + 1) - 2.0f * dp, by + lane_h),
-                occ[g.span], dp, g.cut_before, g.cut_after);
-        }
-        if (vis < lanes_fit || deepest >= lanes_fit) {
-            const auto more = tl::hidden_per_column(segs, 7, vis);
-            for (int i = 0; i < 7; ++i)
-                if (more[i]) {
-                    const std::string t = "+" + std::to_string(more[i]);
-                    dl->AddText(ImVec2(p0.x + cw * i + 4.0f * dp, y0 + num_h + gap + vis * (lane_h + gap)), dim,
-                                t.c_str());
-                }
+        for (int r = 0; r < rows; ++r) {
+            const float y0 = top + head + row * r;
+            const long long w0 = first + 7LL * r;
+            const int in0 = (int)std::max(0LL, m0 - w0), in1 = (int)std::min(6LL, m1 - w0); // its columns in the month
+            ml->AddLine(ImVec2(p0.x + cw * in0, y0), ImVec2(p0.x + cw * (in1 + 1), y0), grid);
+            for (int i = in0; i <= in1; ++i) {
+                const long long day = w0 + i;
+                const float x0 = p0.x + cw * i;
+                if (i > in0) ml->AddLine(ImVec2(x0, y0), ImVec2(x0, y0 + row), alpha(grid, 0.5f));
+                const std::string n = std::to_string(tl::ymd_of(day).d);
+                const ImVec2 ns = ImGui::CalcTextSize(n.c_str());
+                const ImVec2 nc(x0 + cw * 0.5f, y0 + num_h * 0.5f + 1.0f * dp);
+                if (day == today) today_disc(ml, nc, num_h * 0.42f);
+                ml->AddText(ImVec2(nc.x - ns.x * 0.5f, nc.y - ns.y * 0.5f),
+                            day == today ? IM_COL32(255, 255, 255, 255) : txt, n.c_str());
+                ImGui::SetCursorScreenPos(ImVec2(x0, y0));
+                ImGui::PushID((int)(day & 0x7fffffff));
+                if (ImGui::InvisibleButton("##day", ImVec2(cw, row)) && tapped_still(dp)) go(c, View::Day, day);
+                ImGui::PopID();
+            }
+            // what is on them, in lanes, cut to the month's own days; "+N" where more
+            const auto segs = tl::run_segments(spans, w0, 7);
+            int deepest = -1;
+            for (const auto& g : segs) deepest = std::max(deepest, g.lane);
+            const int vis = deepest >= lanes_fit ? lanes_fit - 1 : lanes_fit;
+            for (const auto& g : segs) {
+                if (g.lane >= vis) continue;
+                const int c0 = std::max(g.c0, in0), c1 = std::min(g.c1, in1);
+                if (c0 > c1) continue;
+                const float by = y0 + num_h + gap + g.lane * (lane_h + gap);
+                bar(ml, ImVec2(p0.x + cw * c0 + 2.0f * dp, by), ImVec2(p0.x + cw * (c1 + 1) - 2.0f * dp, by + lane_h),
+                    occ[g.span], dp, g.cut_before || c0 > g.c0, g.cut_after || c1 < g.c1);
+            }
+            if (deepest >= lanes_fit) {
+                const auto more = tl::hidden_per_column(segs, 7, vis);
+                for (int i = in0; i <= in1; ++i)
+                    if (more[i])
+                        ml->AddText(ImVec2(p0.x + cw * i + 4.0f * dp, y0 + num_h + gap + vis * (lane_h + gap)), dim,
+                                    ("+" + std::to_string(more[i])).c_str());
+            }
         }
     }
-    ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + H - 1.0f));
+    ImGui::SetCursorScreenPos(ImVec2(q0.x, q0.y + tops.back() - 1.0f));
     ImGui::Dummy(ImVec2(W, 1.0f));
-    if (const int step = swipe_step(c, p0, ImVec2(p0.x + W, p0.y + H), dp))
-        c.anchor = hormiga::days_from_civil(tl::add_months({a.y, a.m, 1}, step).y,
-                                            tl::add_months({a.y, a.m, 1}, step).m, 1);
+
+    // the top bar names the month at the top of the list
+    if (!settling) {
+        const tl::Ymd top_m = tl::month_of_index(c.month_from + tl::month_at(tops, sy + head));
+        if (top_m.y != a.y || top_m.m != a.m) {
+            c.anchor = top_m.y == t.y && top_m.m == t.m ? today : hormiga::days_from_civil(top_m.y, top_m.m, 1);
+            c.month_seen = c.anchor;
+        }
+    }
+    // more months, when the scroll nears an end and nothing is holding it
+    const bool held = settling || ImGui::IsMouseDown(0) || maiz::default_touch_gate().scrolling;
+    if (!held && sy < view_h * 2.0f) {
+        c.month_from -= 60;
+        c.month_count += 60;
+        tops = tl::month_tops(c.month_from, c.month_count, c.week_start, head, row);
+        c.month_shift = sy + tops[60];
+    } else if (!held && sy + view_h * 3.0f > tops.back()) {
+        c.month_count += 60;
+    }
+    ImGui::EndChild();
 }
 
 /* ── YEAR: the linear calendar, years down the screen ───────────────────── */
@@ -202,7 +280,7 @@ void CalUi::year(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     const float lw = ImGui::CalcTextSize("Mmm").x + 8.0f * dp, cw = (W - lw) / 31.0f;
     const float strip = std::max(10.0f * dp, cw * 0.9f);
     const float small = ImGui::GetFontSize() * 0.78f, lane_h = small + 4.0f * dp;
-    const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled), txt = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 txt = ImGui::GetColorU32(ImGuiCol_Text);
     const ImU32 cell = ImGui::GetColorU32(ImGuiCol_FrameBg), acc = ImGui::GetColorU32(ImGuiCol_CheckMark);
 
     for (int y = c.year_from; y <= c.year_to; ++y) {
@@ -353,7 +431,11 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
     ImGui::SetCursorScreenPos(ImVec2(p0.x, top + 1.0f));
     const float body_h = p0.y + avail.y - top - 1.0f;
     const float hh = 52.0f * dp;
-    ImGui::BeginChild("##hours", ImVec2(W, body_h), ImGuiChildFlags_None);
+    /* A press held still ARMS drawing: the hours stop scrolling for that finger,
+     * so the touch gate, finding nothing to scroll, hands its movement to ImGui
+     * as a drag (voidmaiz/mobile.hpp). A quick press-and-move still scrolls. */
+    ImGui::BeginChild("##hours", ImVec2(W, body_h), ImGuiChildFlags_None,
+                      c.draw_armed || c.draw_state == 2 ? ImGuiWindowFlags_NoScrollWithMouse : 0);
     if (!c.hours_scrolled) {
         c.hours_scrolled = true;
         const std::string now = hormiga::local_stamp();
@@ -420,19 +502,79 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
             hl->AddCircleFilled(ImVec2(q0.x + gw + cw * i, y), 4.0f * dp, IM_COL32(220, 60, 50, 255));
         }
     }
-    // a tap on empty time makes an event there, on the half hour
+    /* DRAWING ON THE HOURS (round two). A tap on empty time: a one-hour block
+     * on its half hour. A press held still (about a third of a second: a ghost
+     * block says it took) and then dragged up or down: a block in quarter hours
+     * from the slot pressed to the finger. A quick swipe scrolls the hours;
+     * sideways is the view's swipe. Either way the quick sheet opens on the
+     * block; nothing is written until Save. */
     ImGui::SetCursorScreenPos(q0);
     ImGui::Dummy(ImVec2(W, hh * 24));
     const ImVec2 mp = ImGui::GetIO().MousePos;
-    if (ImGui::IsMouseReleased(0) && ImGui::IsWindowHovered() && tapped_still(dp) && mp.x > q0.x + gw &&
-        mp.y >= q0.y && mp.y < q0.y + hh * 24 && !c.swiping) {
-        bool on_block = false;
-        for (const auto& [b0, b1] : block_rects) on_block |= mp.x >= b0.x && mp.x < b1.x && mp.y >= b0.y && mp.y < b1.y;
-        if (!on_block && !ImGui::IsAnyItemHovered()) {
-            const int i = std::clamp((int)((mp.x - q0.x - gw) / cw), 0, ndays - 1);
-            const int minute = std::clamp((int)((mp.y - q0.y) / hh * 2.0f) * 30, 0, 23 * 60 + 30);
-            const std::string made = make(app, c, false, first + i, minute);
-            if (!made.empty()) f.stack->push("detail:" + made);
+    auto minute_at = [&](float y) { return std::clamp((int)((y - q0.y) / hh * 60.0f), 0, 24 * 60 - 1); };
+    auto on_block = [&](ImVec2 m) {
+        for (const auto& [b0, b1] : block_rects)
+            if (m.x >= b0.x && m.x < b1.x && m.y >= b0.y && m.y < b1.y) return true;
+        return false;
+    };
+    if (ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered() && !c.add.open && mp.x > q0.x + gw && mp.y >= q0.y &&
+        mp.y < q0.y + hh * 24 && !on_block(mp)) {
+        c.draw_state = 1;
+        c.draw_armed = false;
+        c.draw_day = first + std::clamp((int)((mp.x - q0.x - gw) / cw), 0, ndays - 1);
+        c.draw_pressed = c.draw_now = minute_at(mp.y);
+    }
+    if (c.draw_state) {
+        if (ImGui::IsMouseDown(0)) {
+            const ImVec2 d = ImGui::GetMouseDragDelta(0, 0.0f);
+            if (c.draw_state == 1 && (std::fabs(d.x) > 8.0f * dp || std::fabs(d.y) > 8.0f * dp))
+                c.draw_state = std::fabs(d.y) >= std::fabs(d.x) ? 2 : 0; // sideways: the swipe's
+            else if (c.draw_state == 1 && ImGui::GetIO().MouseDownDuration[0] >= 0.3f)
+                c.draw_armed = true;
+            if (c.draw_state == 2) {
+                c.draw_now = minute_at(mp.y);
+                c.swiping = false;
+                // near an edge, the hours scroll under the finger
+                const float wy0 = ImGui::GetWindowPos().y, wy1 = wy0 + ImGui::GetWindowHeight();
+                if (mp.y < wy0 + 30.0f * dp) ImGui::SetScrollY(ImGui::GetScrollY() - 8.0f * dp);
+                else if (mp.y > wy1 - 30.0f * dp) ImGui::SetScrollY(ImGui::GetScrollY() + 8.0f * dp);
+            }
+        } else {
+            if (c.draw_state == 2) {
+                const auto [t0, t1] = tl::drawn_block(c.draw_pressed, c.draw_now);
+                open_add(c, false, c.draw_day, t0, t1);
+            } else if (c.draw_state == 1 && (c.draw_armed || (tapped_still(dp) && ImGui::IsMousePosValid()))) {
+                // a tap (not the end of a scroll, which the gate releases nowhere)
+                const int t0 = c.draw_pressed / 30 * 30;
+                open_add(c, false, c.draw_day, t0, std::min(t0 + 60, 24 * 60));
+            }
+            c.draw_state = 0;
+            c.draw_armed = false;
+        }
+    }
+    // the block being drawn, or waiting in the sheet: a ghost, with its times
+    {
+        long long gday = -1;
+        int g0 = -1, g1 = -1;
+        if (c.draw_state == 2) {
+            gday = c.draw_day;
+            std::tie(g0, g1) = tl::drawn_block(c.draw_pressed, c.draw_now);
+        } else if (c.draw_state == 1 && c.draw_armed) {
+            gday = c.draw_day, g0 = c.draw_pressed / 15 * 15, g1 = std::min(g0 + 60, 24 * 60);
+        } else if (c.add.open && !c.add.all_day && !c.add.someday && c.add.t0 >= 0) {
+            gday = c.add.day, g0 = c.add.t0, g1 = std::max(c.add.t1, c.add.t0 + 15);
+        }
+        if (gday >= first && gday < first + ndays) {
+            const int i = (int)(gday - first);
+            const ImVec2 b0(q0.x + gw + cw * i + 1.0f * dp, q0.y + hh * g0 / 60.0f);
+            const ImVec2 b1(q0.x + gw + cw * (i + 1) - 2.0f * dp, q0.y + hh * g1 / 60.0f);
+            const ImU32 acc = ImGui::GetColorU32(ImGuiCol_CheckMark);
+            hl->AddRectFilled(b0, b1, alpha(acc, 0.35f), 4.0f * dp);
+            hl->AddRect(b0, b1, acc, 4.0f * dp, 0, 2.0f * dp);
+            const std::string when = tl::clock_label(g0, app.clock24) + " \xe2\x80\x93 " + tl::clock_label(g1, app.clock24);
+            hl->PushClipRect(b0, b1, true);
+            hl->AddText(ImVec2(b0.x + 4.0f * dp, b0.y + 2.0f * dp), txt, when.c_str());
+            hl->PopClipRect();
         }
     }
     ImGui::EndChild();

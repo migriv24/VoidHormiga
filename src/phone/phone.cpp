@@ -289,6 +289,7 @@ void HormigaApp::phone_frame() {
         if (maiz::LocationPlatform* loc = maiz::location(); loc && loc->following()) loc->stop();
     LanRuntime::tick(*this, ImGui::GetTime());
     if (lan) LanRuntime::draw_request(*this);
+    PhoneUi::person_sync(*this, ph); // the profile the apps share (phone_folders.cpp)
 
     /* HORMIGA CALENDAR IS ITS OWN LAYOUT (2026-12-04): a top bar, a drawer and
      * the calendar's views, not the screens around the Hormiga button. */
@@ -323,7 +324,7 @@ void HormigaApp::phone_frame() {
             ph.screen = ph.bar[t];
         }
     }
-    if (hormiga::phone::back_pressed() && !PhoneUi::map_back(ph)) {
+    if (hormiga::phone::back_pressed() && !PhoneUi::folders_back(ph) && !PhoneUi::map_back(ph)) {
         if (ph.screen == kHome) ph.screen = ph.before_home;
         else if (!ph.stacks[ph.screen].pop() && ph.screen != flavor_home(ph.flavor))
             ph.screen = flavor_home(ph.flavor); // Back at a root goes home

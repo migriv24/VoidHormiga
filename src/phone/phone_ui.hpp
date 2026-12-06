@@ -121,6 +121,29 @@ struct HormigaApp::PhoneUi {
     std::string packed_for;           // the .miga last packed or opened, and its state's hash:
     std::size_t packed_hash = 0;      // an unchanged database is not packed again on a switch
 
+    /* THE FOLDER BROWSER (phone_folders.cpp, 2026-12-04): drawn in place of the
+     * Databases or Profile screen while it is open; Back closes it. */
+    enum FolderMode { kFoldersClosed, kSaveHere, kOpenFrom, kPersonPut, kPersonTake };
+    struct Folders {
+        int mode = kFoldersClosed;
+        std::filesystem::path at;               // the folder shown
+        std::vector<std::pair<std::string, bool>> rows; // (name, is a folder), as read
+        std::filesystem::path read_for;         // the folder `rows` is of
+        double read_at = -100.0;
+        char new_folder[64] = {};
+        bool access = true;                     // this app may read and write shared storage
+        double access_at = -100.0;              // when that was last asked
+    } folders;
+    int resumes_seen = -1;                      // app.resumes, when the person was last taken
+    std::string person_shared;                  // the person as last put in the folder
+
+    static void open_folders(HormigaApp& app, PhoneUi& ph, int mode);
+    static bool folders_back(PhoneUi& ph);      // Back, while the browser is open
+    static bool folders_page(HormigaApp& app, PhoneUi& ph); // true: it drew the screen
+    static bool files_access(HormigaApp& app, PhoneUi& ph); // asked at most once a second
+    static void person_sync(HormigaApp& app, PhoneUi& ph);  // the profile and the folder, each frame
+    static void profile_folder(HormigaApp& app, PhoneUi& ph); // Profile's "Shared with your other apps"
+
     // Map (phone_map.cpp): its state is its own type, defined there
     struct MapUi;
     std::shared_ptr<MapUi> map_ui;

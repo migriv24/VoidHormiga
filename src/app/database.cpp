@@ -316,7 +316,7 @@ void HormigaApp::save_database(bool background) {
 /* Save the working copy as a NEW .miga at a user-CHOSEN path (author
  * 2026-07-24: "choose where we are saving"). The path comes from the OS save
  * dialog; .miga is ensured. This bundle becomes the current database. */
-void HormigaApp::save_database_as(const std::string& path, bool background) {
+void HormigaApp::save_database_as(const std::string& path, bool background, bool same_database) {
     if (path.empty()) return;
     fs::path out = path;
     if (out.extension() != ".miga") out += ".miga";
@@ -326,7 +326,10 @@ void HormigaApp::save_database_as(const std::string& path, bool background) {
      * own, before it is packed, so the new file never carries the old id. The
      * first save of a database that had no file yet is naming it, not copying. */
     std::error_code sec;
-    const bool copying = !cur_miga.empty() && !(fs::exists(out, sec) && fs::equivalent(out, cur_miga, sec));
+    /* A MOVE IS NOT A COPY (2026-12-04, "Save to folder"): the database changes
+     * where it lives and stays itself; the caller removes the old file. */
+    const bool copying = !same_database && !cur_miga.empty() &&
+                         !(fs::exists(out, sec) && fs::equivalent(out, cur_miga, sec));
     const std::string was = copying ? LanRuntime::fork_identity(*this) : std::string();
     do_save(); // flush live state into the working .db first
     const unsigned long at = wc.edits;

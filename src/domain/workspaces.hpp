@@ -40,6 +40,11 @@ inline const Workspace kAll[] = {
      false},
     {"campaign", "D&D campaign", "The Whiskerwood: a party of cat adventurers, creatures, quests and sessions, on a map in feet.",
      true},
+    /* Hormiga Calendar's (2026-12-04, the author: "for 'new database' we don't
+     * need those other templates ... a very minimal template that's just events
+     * and tasks and stuff"). Nothing in it: events, tasks and layers are kinds
+     * every database has. */
+    {"calendar", "Calendar", "Just your events, tasks and layers: nothing else in it.", true},
 };
 inline constexpr int kCount = (int)(sizeof kAll / sizeof kAll[0]);
 
@@ -58,6 +63,7 @@ inline demos::Transcript transcript(const std::string& key) {
     if (key == "home") return demos::home();
     if (key == "campaign") return demos::campaign();
     if (key == "organization") return {{}, {"config set workspace.kind \"organization\""}};
+    if (key == "calendar") return {{}, {"config set workspace.kind \"calendar\""}};
     return {};
 }
 

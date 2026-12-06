@@ -1898,6 +1898,7 @@ void HormigaApp::shutdown() {
      * they did is in it when the window closes. A database with no file yet stays
      * in its cache, and is kept among the backups when it is left. */
     if (!wc.cache.empty() && !cur_miga.empty() && wc.ahead) save_database(false);
+    pause_into_file(); // a phone's: its .miga is how the other Hormiga apps see its changes
     do_save();
     saver.flush(); // on disk before the floor is released
     for (const auto& r : saver.take_reports())
@@ -2465,8 +2466,18 @@ void HormigaApp::frame_prelude() {
         const std::string merged = pending_state;
         pending_state.clear();
         reload_from_state(merged);
-        toast("sync applied - the merged database is open; check the log for "
-              "conflicts");
+        if (save_after_merge) { // the file another app changed, with this app's edits folded in: written back
+            save_after_merge = false;
+            save_database(false);
+            toast("merged the changes another app made to this database with yours");
+        } else {
+            toast("sync applied - the merged database is open; check the log for "
+                  "conflicts");
+        }
+    }
+    if (resume_due && !busy.running()) {
+        resume_due = false;
+        resume_from_file(); // folder_sync.cpp
     }
     LanRuntime::apply_incoming(*this); // members' changes, merged by the replica (lan_sync.cpp)
 

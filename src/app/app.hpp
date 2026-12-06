@@ -176,6 +176,23 @@ struct HormigaApp {
     std::function<bool(int request, const std::string& mime)> on_pick_document;
     std::function<bool(int request, const std::string& src, const std::string& name)> on_save_document;
     void document_arrived(int request, const std::string& status, const std::string& path, const std::string& name);
+    /* FOLDERS THE APPS SHARE (2026-12-04, folder_sync.cpp). Whether this app may
+     * read and write files where they sit in the device's shared storage, and a
+     * way to ask (a phone's all-files access; absent = a desktop, which may). */
+    std::function<bool()> on_files_access;
+    std::function<void()> on_ask_files_access;
+    bool files_access() const { return !on_files_access || on_files_access(); }
+    /* Another app may have changed the same .miga while this one was away:
+     * resumed() (start, back to the front) has the next frame reload or merge
+     * it; a phone, with no Rancho note, keeps what it last matched in
+     * miga_seen (folder_sync.cpp). */
+    void resumed() { resume_due = true; ++resumes; }
+    int resumes = 0; // how many times it came back to the front (the phone's profile reads it)
+    bool resume_due = false, save_after_merge = false;
+    void resume_from_file();
+    struct MigaSeen { std::string path; long long mtime = 0; unsigned long long size = 0, state = 0; bool loaded = false; } miga_seen;
+    void note_miga_seen();
+    void pause_into_file(); // the phone's pause: write cur_miga if this app changed it
     // decode + upload an image file to the GPU; id 0 = failed
     struct HostTexture {
         unsigned long long id = 0;
@@ -1366,7 +1383,8 @@ private:
     // texture cache so freed image paths don't return stale GPU textures.
     void reset_working_copy(bool clear_assets);
     void save_database(bool background = false); // pack → cur_miga (or Save As if none); backs up
-    void save_database_as(const std::string& path, bool background = false); // pack → chosen .miga path
+    void save_database_as(const std::string& path, bool background = false, bool same_database = false); // pack → chosen .miga path (same_database: a move, not a copy: it keeps its identity)
+    std::string move_database_to(const std::filesystem::path& folder); // "Save to folder" (folder_sync.cpp): the error, "" = done
     void open_database(const std::string& path);     // unpack + reload the core
     void reload_from_state(const std::string& state); // replace core, re-seed host
     void adopt_core(maiz::Core&& fresh, const hormiga::Prepared* in_store = nullptr); void finish_open_store(const std::string& path, const hormiga::Prepared& p, maiz::Core&& fresh, double ms); void finish_open(const std::string& path, const hormiga::miga::OpenResult& r, maiz::Core&& fresh, double bundle_ms, double core_ms); // the main-thread halves (database.cpp)

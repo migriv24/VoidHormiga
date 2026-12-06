@@ -562,8 +562,14 @@ int main(int argc, char** argv) {
         // a phone keeps everything inside its app folder; here that is the folder
         // this run was pointed at, so a phone tested on this desktop has its own
         // profile and databases, as a second device would (platform/device_paths.hpp).
-        // Before enable_phone: it reads this device's settings (the bar).
-        hormiga::device::set(hormiga::device::phone(app.base_dir));
+        // Before enable_phone: it reads this device's settings (the bar). Its
+        // shared storage, where the apps' shared folder is, is HORMIGA_SIM_STORAGE
+        // (two runs pointed at one play two apps on one phone), else beside it.
+        {
+            const char* st = std::getenv("HORMIGA_SIM_STORAGE");
+            hormiga::device::set(hormiga::device::phone(
+                app.base_dir, st && *st ? std::filesystem::path(st) : app.base_dir / "storage"));
+        }
         app.enable_phone(touch_mode, nullptr, sim.density, flavor);
         if (const char* pick = std::getenv("HORMIGA_SIM_PICK")) {
             const std::string picked = pick;
@@ -618,6 +624,7 @@ int main(int argc, char** argv) {
         app.open_from_shell(std::filesystem::absolute(open_bundle_arg, oec).string());
     } else if (!named_database || phone_mode) {
         app.open_default_database(phone_mode, first_run);
+        if (phone_mode) app.resumed(); // as the Android shell: another app may have changed the file meanwhile
     }
     lap("app.init");
 
@@ -630,6 +637,11 @@ int main(int argc, char** argv) {
         ImGui_ImplGlfw_NewFrame();
         const bool scripted = !sim.script.empty();
         if (phone_mode || scripted) sim.inject(ImGui::GetIO()); // after the backend's, so a script's finger wins
+        if (!sim.lifecycle.empty()) { // a script's pause / resume: what the Android shell does on each
+            if (sim.lifecycle == "pause") app.shutdown();
+            else app.resumed();
+            sim.lifecycle.clear();
+        }
         ImGui::NewFrame();
         if (phone_mode) { // the system's edges first, as the Android shell does
             maiz::reserve_safe_area({0, sim.safe_top * sim.density, 0, sim.safe_bottom * sim.density});

@@ -230,7 +230,10 @@ void HormigaApp::wc_edited() {
 /* The .miga was written from the cache, or the cache filled from the .miga, as
  * it stood at edit `at`. Edits made while a save ran keep the cache ahead. */
 void HormigaApp::wc_matched(unsigned long at) {
-    if (wc.cache.empty()) return;
+    if (wc.cache.empty()) { // a phone's own working copy: remember the file as it is now (folder_sync.cpp)
+        note_miga_seen();
+        return;
+    }
     rancho::mark_matched(wc.cache);
     wc.ahead = false;
     if (wc.edits != at) wc.ahead = rancho::mark_ahead(wc.cache);

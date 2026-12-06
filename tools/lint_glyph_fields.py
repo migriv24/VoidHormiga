@@ -63,6 +63,7 @@ DOMAINS = {
 EXEMPT = {
     'notes': 'internal-notes class: never reaches an output (CLAUDE.md rule 6)',
     'done_at': "the moment a task was ticked: the person's own record on their calendar, never published",
+    'history': "how a thing got here (made, evolved, done, trashed: domain/tasks.hpp), the person's own record, never published",
     'row': 'layout, consumed by the grid driver', 'col': 'layout',
     'span': 'layout', 'page': 'layout', 'link_to': 'layout',
     # band_bg / band_full / band_image left this list 2026-09-15: both domains
@@ -133,6 +134,7 @@ SKIP_GLYPHS = {
     'rule', 'ui_list', 'ui_form', 'ui_input', 'ui_button',  # Allomone rules; in-app screens (shell.md)
     'kind', 'canvas',  # schema and worlds (domain/kinds.hpp, domain/canvas.hpp), never content
     'task',  # a person's own to-do (domain/tasks.hpp): withheld from every output by kind
+    'trashed',  # a receipt for something deleted, kept to restore it (domain/trash.hpp): never content
 }
 
 

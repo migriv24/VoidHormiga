@@ -27,7 +27,17 @@
  *                     what is on the calendar (occurrences, layers), settings
  *   calapp_views.cpp  Month, Year, Day / 3 days / Week, Schedule
  *   calapp_edit.cpp   one entry's page: when, repeats, layer, where, and,
- *                     for a task, its phase and its parts */
+ *                     for a task, its phase and its parts
+ *
+ * Round two (2026-12-04, "it just doesn't really 'flow' easily"):
+ *
+ *   calapp_add.cpp    the QUICK SHEET a new thing is made in (a tap or a drawn
+ *                     block on the hours, the +, Tasks): title, event or task,
+ *                     its layers, Save / More...; nothing is written until Save
+ *   calapp_layers.cpp the drawer's layer rows (eye, select for new things, edit)
+ *                     and a layer's page (name, colour, the tags it gives)
+ *   calapp_tasks.cpp  the Calendar's Tasks: swipe a task to Edit, Evolve or
+ *                     Delete; the Evolve page and its history; the Trash */
 #pragma once
 
 #include "phone/phone_ui.hpp"
@@ -60,7 +70,12 @@ struct Layer {
     std::string name, title, filter, kind; // kind: all | events | incidents
     unsigned col = 0;
     bool shown = true;
+    bool into = false; // selected: new things go on it
 };
+
+/* A layer's filter is a single tag ("layer:school") when a thing can be put on
+ * it by tagging it; a richer query is shown, never written to. */
+bool simple_tag(const std::string& f);
 
 /* Layers' colours, offered when one is made (the first unused is given). */
 // as ImU32 (ABGR): #2f7fd8 #2e9e5b #8a5cd1 #d4a017 #d8572f #1f9e9e #c2477f #6b7280
@@ -116,6 +131,50 @@ struct HormigaApp::PhoneUi::CalUi {
     // a layer's page
     char layer_title[96] = {};
     char layer_filter[160] = {};
+    char layer_gives[200] = {};
+    std::set<std::string> into;    // layers selected for new things (this device's, calendar.into)
+
+    // ── round two ────────────────────────────────────────────────────────────
+    // the month list: a run of months stacked, scrolled continuously
+    int month_from = 0, month_count = 0;  // as timeline::month_index
+    long long month_seen = -1;            // the anchor the list last scrolled to or reported
+    float month_shift = -1.0f;            // a scroll to go to next frame (-1 none)
+    float month_row = 0.0f;               // a week's height when the list was laid out
+
+    // drawing a block on the hours
+    int draw_state = 0;                   // 0 none, 1 pressed on empty time, 2 drawing
+    long long draw_day = 0;
+    int draw_pressed = 0, draw_now = 0;   // minutes of the day
+    bool draw_armed = false;              // held still long enough: the hours stop scrolling
+
+    // the quick sheet
+    struct Adding {
+        bool open = false, focus = false;
+        bool task = false;
+        long long day = -1;               // -1: someday (a task)
+        int t0 = -1, t1 = -1;             // minutes; -1: all day
+        bool all_day = false, someday = false; // switched in the sheet (the times are kept)
+        std::set<std::string> layers;     // the layers it will be on
+    } add;
+    char add_title[200] = {};
+
+    // Tasks (calapp_tasks.cpp)
+    maiz::SwipeListState swipe;
+    std::string edit_task;                // the edit sheet's task ("" closed)
+    bool edit_focus = false;              // just opened: take the focus once
+    char edit_title[200] = {};
+    char edit_tags[200] = {};
+    std::vector<char> edit_notes = std::vector<char>(4096, 0);
+    std::string evolving;                 // the Evolve page's task, loaded
+    char evo_title[200] = {};
+    char evo_note[200] = {};
+    char evo_parts[1200] = {};
+    int evo_phase = 1;
+    std::set<std::string> evo_drop;       // parts to drop (to the trash)
+    bool trash_confirm_empty = false;
+    char task_quick[200] = {};
+    int task_when = 0;                    // 0 someday, 1 today, 2 tomorrow
+    bool task_show_done = false;
 
     // ── the shell (calapp.cpp) ───────────────────────────────────────────────
     static void frame(HormigaApp& app, PhoneUi& ph, CalUi& c);
@@ -124,13 +183,14 @@ struct HormigaApp::PhoneUi::CalUi {
     static void find_results(HormigaApp& app, PhoneUi& ph, CalUi& c);
     static void add_button(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
     static void settings_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
-    static void layer_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const std::string& name);
     static std::vector<hormiga::phone::cal::Layer> layers(HormigaApp& app, CalUi& c);
     /* Everything shown between two days (inclusive), its layers applied. */
     static const std::vector<hormiga::phone::cal::Occ>& range(HormigaApp& app, CalUi& c, long long d0, long long d1);
-    /* A new event or task on a day (at a minute, or all day when -1), named and
-     * opened on its page. */
-    static std::string make(HormigaApp& app, CalUi& c, bool task, long long day, int minute);
+    /* A new event or task: on a day (-1: someday), from t0 to t1 (-1: all day),
+     * titled, on these layers (their tags and the tags they give), its history
+     * begun. Its name, or "" (said in a toast). */
+    static std::string make(HormigaApp& app, CalUi& c, bool task, long long day, int t0, int t1,
+                            const std::string& title, const std::set<std::string>& on_layers);
     static void go(CalUi& c, View v, long long day);
     static void save_prefs(CalUi& c);
     /* A step of a horizontal swipe over the rectangle drawn last: -1, 0, +1. */
@@ -148,4 +208,27 @@ struct HormigaApp::PhoneUi::CalUi {
     // ── one entry's page (calapp_edit.cpp) ───────────────────────────────────
     static void entry_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const maiz::SceneNode& n);
     static bool day_picker(CalUi& c, long long& day, float dp);
+    /* Delete = to the trash (domain/trash.hpp): the batch, and a snackbar to undo. */
+    static void to_trash(HormigaApp& app, PhoneUi& ph, Frame& f, const maiz::SceneNode& n);
+
+    // ── the quick sheet (calapp_add.cpp) ─────────────────────────────────────
+    static void open_add(CalUi& c, bool task, long long day, int t0, int t1);
+    static void add_sheet(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
+
+    // ── layers (calapp_layers.cpp) ───────────────────────────────────────────
+    static void drawer_layers(HormigaApp& app, PhoneUi& ph, CalUi& c);
+    static void layer_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const std::string& name);
+    /* What putting `n` (by name, of this glyph) on these layers writes: their
+     * tags and the tags they give, as one `tag` command ("" when none). */
+    static std::string layer_tag_command(HormigaApp& app, CalUi& c, const std::string& name,
+                                         const std::set<std::string>& on_layers);
+
+    // ── Tasks (calapp_tasks.cpp) ─────────────────────────────────────────────
+    static void tasks_screen(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
+    static void edit_sheet(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
+    static void evolve_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const maiz::SceneNode& n);
+    static void trash_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
+    /* Lines a person typed ("- milk\n- eggs") as new parts: (unique name,
+     * title), blank lines and list marks dropped. */
+    static std::vector<std::pair<std::string, std::string>> new_parts(HormigaApp& app, const std::string& lines);
 };

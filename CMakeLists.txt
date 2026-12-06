@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.5.1 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.5.2 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -299,7 +299,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/calendar_export.cpp src/ui/calendar_toolbar.cpp src/ui/builder_ext.cpp
   src/ui/tags.cpp src/ui/store_strip.cpp src/ui/connections.cpp src/domain/connections.cpp src/ui/niche_tools.cpp vendor/qrcodegen/qrcodegen.cpp
   src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
-  src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/render/map_png.cpp
+  src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/app/folder_sync.cpp src/render/map_png.cpp
   src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
   src/publish/publish.cpp src/publish/cloudflare.cpp src/publish/aws.cpp src/publish/push.cpp src/publish/panel.cpp
   src/publish/github.cpp
@@ -311,8 +311,9 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/share.cpp src/ui/profile_window.cpp src/ui/console.cpp
   src/ui/databases.cpp
   src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
-  src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/ui/calendar_index.cpp
-  src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
+  src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/phone/calapp_add.cpp
+  src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/ui/calendar_index.cpp
+  src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_folders.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
   src/antfarm/farm_kinds.cpp src/antfarm/farm_graph.cpp src/antfarm/farm_eval.cpp
   src/antfarm/farm_face.cpp src/antfarm/farm_verbs.cpp
@@ -959,6 +960,13 @@ add_executable(hormiga_timeline_smoke tests/timeline_smoke.cpp)
 target_link_libraries(hormiga_timeline_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_timeline_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_timeline_smoke COMMAND hormiga_timeline_smoke)
+
+# The trash and a task's history (2026-12-04, domain/trash.hpp): trashed and
+# restored byte for byte through a real Void Core; evolving in one batch.
+add_executable(hormiga_trash_smoke tests/trash_smoke.cpp)
+target_link_libraries(hormiga_trash_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_trash_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_trash_smoke COMMAND hormiga_trash_smoke)
 
 # The website's pure pieces (2026-11-18): short links, monogram initials, "is it
 # free", and EXIF — read for the gallery, and the GPS position stripped from

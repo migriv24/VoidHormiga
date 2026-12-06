@@ -185,12 +185,12 @@ inline void register_glyphs(maiz::Core& core,
         R"("fields":["title_en","title_es","date","end_date","days","start_time","end_time",)"
         R"("venue","virtual","summary_en","summary_es",)"
         R"("summary","email","color","icon_url","geo","ref","ref_off",)"
-        R"("ext_uid","rrule","cost","ages","register","done_at"],)"
+        R"("ext_uid","rrule","cost","ages","register","done_at","history"],)"
         R"("hints":{"color":"#3f6fae","face":{"w":210,"h":64},"category":"Events",)"
         R"("editors":{"date":"date","summary":"multiline:60",)"
         R"("summary_en":"multiline:60","summary_es":"multiline:60",)"
-        R"("ref_off":"hidden"},)"
-        R"__("labels":{"title_en":"Title (English; blank = the rune name)",)__"
+        R"("ref_off":"hidden","history":"multiline:80"},)"
+        R"__("labels":{"title_en":"Title (English; blank = the rune name)","history":"History (one line a moment)",)__"
         R"__("title_es":"Titulo (espanol)","summary_en":"Summary (English)",)__"
         R"__("summary_es":"Resumen (espanol)",)__"
         R"__("date":"Date (one-off)","end_date":"Last day (a span of days)","days":"Days (recurring)",)__"
@@ -290,12 +290,22 @@ inline void register_glyphs(maiz::Core& core,
     // being done (`status:done`) are switches on it, and on an event too.
     reg(with_channels(
         R"({"glyph":"task","label":"Task",)"
-        R"("fields":["title","date","end_date","start_time","end_time","rrule","details","venue","geo","ref","ref_off","done_at"],)"
+        R"("fields":["title","date","end_date","start_time","end_time","rrule","details","venue","geo","ref","ref_off","done_at","history"],)"
         R"("hints":{"color":"#2f7fd8","face":{"w":210,"h":64},"category":"Events",)"
-        R"("editors":{"date":"date","details":"multiline:80","ref_off":"hidden"},)"
-        R"__("labels":{"title":"Title","date":"Day (blank = someday)","end_date":"Last day","start_time":"Starts","end_time":"Ends","done_at":"Done at",)__"
+        R"("editors":{"date":"date","details":"multiline:80","ref_off":"hidden","history":"multiline:80"},)"
+        R"__("labels":{"title":"Title","date":"Day (blank = someday)","end_date":"Last day","start_time":"Starts","end_time":"Ends","done_at":"Done at","history":"History (one line a moment)",)__"
         R"__("rrule":"Repeats (a recurrence rule)","details":"Details","venue":"Where",)__"
         R"__("geo":"Location (lat,lon)","ref":"Reference point (fan-out parent)"}}})__"));
+    // THE TRASH (2026-12-04; domain/trash.hpp): what a deleted event or task
+    // was, and the commands that rebuild it. The thing itself is gone from
+    // everything the moment it is trashed; this receipt is withheld from every
+    // public output by kind (kinds::withheld).
+    reg(R"({"glyph":"trashed","label":"In the trash",)"
+        R"("fields":["title","was","rune","trashed_at","restore","history"],)"
+        R"("hints":{"color":"#80726b","face":{"w":200,"h":52},"category":"Events",)"
+        R"("editors":{"restore":"hidden","history":"multiline:60"},)"
+        R"__("labels":{"title":"What it was called","was":"Its kind","rune":"Its name","trashed_at":"Trashed at",)__"
+        R"__("history":"Its history"}}})__");
     // incidents are NOT events (author, 2026-07-22): dated occurrences —
     // road closures, safety alerts, emergencies — that belong on the map and,
     // when dated, on the calendar as a SEPARATE 'incident' entry, never mixed
@@ -391,12 +401,12 @@ inline void register_glyphs(maiz::Core& core,
     // finds it.
     reg(
         R"({"glyph":"calview","label":"Calendar view",)"
-        R"("fields":["title","filter","kind","mode","rules","color"],)"
+        R"("fields":["title","filter","kind","mode","rules","color","bestows"],)"
         R"("hints":{"color":"#b3592e","face":{"w":200,"h":52},"category":"Territory",)"
         R"("editors":{"kind":"combo:all,events,incidents",)"
         R"("mode":"combo:schedule,day,3day,week,month,year","rules":"hidden"},)"
         R"__("labels":{"title":"Name","filter":"Tag filter (query)",)__"
-        R"__("kind":"Kinds shown","mode":"Default view","color":"Layer colour",)__"
+        R"__("kind":"Kinds shown","mode":"Default view","color":"Layer colour","bestows":"Tags it gives (what is on it carries them)",)__"
         R"__("rules":"Style rules (shared with the map for now)"}}})__");
     // a MAP SHAPE (author 2026-07-24): a drawn rectangle or ellipse over the
     // map — an annotation that is a RUNE (taggable, colored by the same rules

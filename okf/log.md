@@ -8355,3 +8355,62 @@ entries were ordered by comparing the time *text*, so "10:00 AM" came before
 
 **Not done:** the redesigned Calendar on a phone; Maps and Notes await the
 author's feedback; issue #4's Linux pin; an Apple Silicon build.
+
+
+# Calendar, round two: the flow; one folder the apps share (2026-12-04)
+
+The author, having used 0.5.1 (quoted in
+[calendar-app.md](/concepts/sections/calendar-app.md), "Round two"): scroll the
+month, draw events on the timeline, make things on the selected layers, layers
+that give tags, a swipe on tasks for edit / evolve / delete with delete not the
+same as done, a trash, an evolve screen that keeps how things went; and for
+databases, *"save to folder"* in place of save, a minimal template, and the
+profile from a folder, *"so they can reference the same data and share
+files"*. *"We already have most of this functionality ... it just doesn't
+really 'flow' easily."*
+
+**Built** (the concepts say what each is; this is what was learned building it):
+
+- **The month scrolls** as one list of months. Two bugs on the way, both from a
+  child window's first frames: `SetNextWindowScroll` on a new window is clamped
+  to zero (content size unknown), which read as "near the top" and prepended a
+  year — fixed with `SetNextWindowContentSize` and re-applying the target until
+  it lands; and the row height depends on the screen height, which changes in
+  the first frames — a change of row height now re-targets the month.
+- **Drawing on the hours** arms on a hold (~0.3 s), then the hours stop
+  scrolling for that finger: Void Maiz's touch gate hands a held, moving press
+  to the scroll whenever the window under it can scroll, so an un-armed drag
+  scrolled instead of drawing.
+- **Layers** are selected in the drawer (`calendar.into`), edited on their page,
+  and give tags (`bestows` on `calview`, `domain/bestow.hpp`, which was not
+  self-contained and now is).
+- **Tasks**: the swipe (Edit / Evolve / Delete), the trash
+  (`domain/trash.hpp`: a real `rm` plus a `trashed` receipt that rebuilds it,
+  byte for byte, links and history included — `tests/trash_smoke.cpp`), the
+  Evolve page with *How it got here*, and the history verbs `renamed`,
+  `trashed`, `dropped` once per evolve.
+- **One folder the apps share** ([sibling-apps.md](/concepts/sections/sibling-apps.md)):
+  `Documents/Hormiga` as the meeting place (`device::Paths::shared`); *Save to
+  folder* moves the database and keeps its identity
+  (`save_database_as(..., same_database)`); *Open from folder*; starting or
+  coming back to the front reloads a file another app changed, or merges when
+  both did (`app/folder_sync.cpp`). **Found by driving two harness runs on one
+  file** (new harness verbs `pause`, `resume`, `sleep`): the plan leaned on Void
+  Rancho's note of the file's stamp, but a phone's working copy has no note,
+  and a phone wrote its `.miga` only on a switch or a save, never on leaving
+  the front — so one app's changes would never have reached another. A phone
+  now records the stamp and a state fingerprint itself (`miga-seen.txt`) and
+  writes the file on pause when it changed, unless another app wrote it first;
+  a `calendar`
+  workspace for Calendar's New database; the person in `hormiga-profile/`,
+  never the keys. Android: `MANAGE_EXTERNAL_STORAGE` (and the pre-11 storage
+  permissions), asked through the system's switch by a JNI call in Hormiga's
+  own shell (Q156, Q157).
+
+**Two mistakes that shipped in 0.5.1, found here** (why:
+[the focus that ate the tap](/discussion/2026-12-04-the-focus-that-ate-the-tap.md)):
+the drawer called `SetNextWindowFocus` every frame, which in Dear ImGui clears
+a press begun in any other window; and the shared Tasks quick-add field was
+wider than its row by the item spacing, so the body scrolled sideways and the
+touch gate gave a row's swipe to that scroll. Both are fixed, Calendar's
+copies and the same width in the full app's `phone_tasks.cpp`.

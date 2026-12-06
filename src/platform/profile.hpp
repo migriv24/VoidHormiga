@@ -78,6 +78,20 @@ std::string credentials_key(const Profile& p);
 /* The name a person sees when no username is set yet. */
 std::string display_name(const Profile& p);
 
+/* THE PERSON, IN A FOLDER THE APPS SHARE (2026-12-04, the author: "get profile
+ * info from folder ... use the same profile across all the applications").
+ * `<folder>/hormiga-profile/person.json` and its picture: the name, the colour,
+ * the picture, and NEVER the keys (Q157: a secret key in a folder any app with
+ * file access can read is a credential on a shelf; each app stays its own
+ * member, which is what lets two apps on one phone sync with each other). */
+std::filesystem::path person_file(const std::filesystem::path& folder);
+bool share_person(const Profile& p, const std::filesystem::path& folder, std::string* error = nullptr);
+/* Take the person from the folder into `p` (and save it). False with `error`
+ * empty when the folder holds none. */
+bool take_person(Profile& p, const std::filesystem::path& folder, std::string* error = nullptr);
+/* What the folder's person says, without taking it ("" fields = none there). */
+Profile peek_person(const std::filesystem::path& folder);
+
 struct Fact {
     std::string label, value;
 };

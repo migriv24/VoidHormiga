@@ -39,6 +39,7 @@
 #include <android/configuration.h>
 #include <android/log.h>
 #include <android_native_app_glue.h>
+#include <jni.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 
@@ -50,6 +51,123 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "voidhormiga", __VA_ARGS__)
 
 namespace {
+
+/* ── ALL-FILES ACCESS (2026-12-04): the folder the apps share ────────────────
+ * A .miga in shared storage, opened in place by every Hormiga app, is read and
+ * written by path; Android 11+ allows that only with all-files access, which a
+ * person grants on a Settings page (it has no dialog). Before 11 it is the
+ * ordinary storage permission. Plain JNI on the activity, the system's own
+ * classes only: nothing here needs a Java class of ours. */
+struct Jni {
+    JavaVM* vm = nullptr;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    explicit Jni(ANativeActivity* a) : vm(a ? a->vm : nullptr) {
+        if (!vm) return;
+        if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
+            if (vm->AttachCurrentThread(&env, nullptr) == JNI_OK) attached = true;
+            else env = nullptr;
+        }
+    }
+    ~Jni() {
+        if (attached) vm->DetachCurrentThread();
+    }
+    bool failed() { // a Java exception, cleared: the answer is "no", never a crash
+        if (!env->ExceptionCheck()) return false;
+        env->ExceptionClear();
+        return true;
+    }
+};
+
+int sdk_int(JNIEnv* env) {
+    jclass v = env->FindClass("android/os/Build$VERSION");
+    if (!v) { env->ExceptionClear(); return 0; }
+    jfieldID f = env->GetStaticFieldID(v, "SDK_INT", "I");
+    const int n = f ? env->GetStaticIntField(v, f) : 0;
+    if (!f) env->ExceptionClear();
+    env->DeleteLocalRef(v);
+    return n;
+}
+
+const char* kWriteStorage = "android.permission.WRITE_EXTERNAL_STORAGE";
+
+bool android_files_access(ANativeActivity* a) {
+    Jni j(a);
+    if (!j.env || !a->clazz) return false;
+    JNIEnv* env = j.env;
+    if (sdk_int(env) >= 30) {
+        jclass e = env->FindClass("android/os/Environment");
+        if (!e) { env->ExceptionClear(); return false; }
+        jmethodID m = env->GetStaticMethodID(e, "isExternalStorageManager", "()Z");
+        const bool ok = m && env->CallStaticBooleanMethod(e, m);
+        j.failed();
+        env->DeleteLocalRef(e);
+        return ok;
+    }
+    jclass c = env->GetObjectClass(a->clazz);
+    jmethodID m = env->GetMethodID(c, "checkSelfPermission", "(Ljava/lang/String;)I");
+    jstring perm = env->NewStringUTF(kWriteStorage);
+    const int r = m ? env->CallIntMethod(a->clazz, m, perm) : -1;
+    j.failed();
+    env->DeleteLocalRef(perm);
+    env->DeleteLocalRef(c);
+    return r == 0; // PERMISSION_GRANTED
+}
+
+void android_ask_files_access(ANativeActivity* a) {
+    Jni j(a);
+    if (!j.env || !a->clazz) return;
+    JNIEnv* env = j.env;
+    jclass act = env->GetObjectClass(a->clazz);
+    if (sdk_int(env) >= 30) {
+        // Settings' page for THIS app's all-files access ("package:<ours>")
+        jmethodID pkg = env->GetMethodID(act, "getPackageName", "()Ljava/lang/String;");
+        jstring name = pkg ? (jstring)env->CallObjectMethod(a->clazz, pkg) : nullptr;
+        if (j.failed() || !name) { env->DeleteLocalRef(act); return; }
+        const char* cn = env->GetStringUTFChars(name, nullptr);
+        const std::string uri_text = std::string("package:") + (cn ? cn : "");
+        if (cn) env->ReleaseStringUTFChars(name, cn);
+        jclass uri_c = env->FindClass("android/net/Uri");
+        jclass intent_c = env->FindClass("android/content/Intent");
+        if (!uri_c || !intent_c || j.failed()) { env->DeleteLocalRef(act); return; }
+        jmethodID parse = env->GetStaticMethodID(uri_c, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+        jmethodID ctor = env->GetMethodID(intent_c, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
+        jmethodID start = env->GetMethodID(act, "startActivity", "(Landroid/content/Intent;)V");
+        if (!parse || !ctor || !start || j.failed()) { env->DeleteLocalRef(act); return; }
+        jstring us = env->NewStringUTF(uri_text.c_str());
+        jobject uri = env->CallStaticObjectMethod(uri_c, parse, us);
+        jstring action = env->NewStringUTF("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
+        jobject intent = uri ? env->NewObject(intent_c, ctor, action, uri) : nullptr;
+        if (intent) env->CallVoidMethod(a->clazz, start, intent);
+        if (j.failed()) { // a phone without that page: the general one
+            jstring all = env->NewStringUTF("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION");
+            jmethodID ctor1 = env->GetMethodID(intent_c, "<init>", "(Ljava/lang/String;)V");
+            jobject i2 = ctor1 ? env->NewObject(intent_c, ctor1, all) : nullptr;
+            if (i2) env->CallVoidMethod(a->clazz, start, i2);
+            j.failed();
+        }
+        env->DeleteLocalRef(act);
+        return;
+    }
+    // before Android 11: the ordinary runtime prompt
+    jmethodID req = env->GetMethodID(act, "requestPermissions", "([Ljava/lang/String;I)V");
+    jclass str = env->FindClass("java/lang/String");
+    if (req && str && !j.failed()) {
+        jobjectArray arr = env->NewObjectArray(1, str, env->NewStringUTF(kWriteStorage));
+        env->CallVoidMethod(a->clazz, req, arr, (jint)4207);
+        j.failed();
+    }
+    env->DeleteLocalRef(act);
+}
+
+/* Where the device's shared storage begins: the primary volume, as every
+ * Android since 4.2 mounts it for an app. */
+std::filesystem::path shared_storage() {
+    std::error_code ec;
+    for (const char* p : {"/storage/emulated/0", "/sdcard"})
+        if (std::filesystem::is_directory(p, ec)) return p;
+    return {};
+}
 
 struct Shell {
     float density = 1.0f; // px per dp, for the touch gate's slop
@@ -191,7 +309,7 @@ void backends_up(Shell& s) {
         // where this device keeps its files, said ONCE, before anything reads it:
         // the profile and joined databases inside the app's folder, never HOME
         // (a phone has none: 0.1.7 joined into "test/" under "/", 2026-09-25)
-        hormiga::device::set(hormiga::device::phone(app.base_dir));
+        hormiga::device::set(hormiga::device::phone(app.base_dir, shared_storage()));
         // Android has no /tmp, and std::filesystem::temp_directory_path falls
         // back to it: the share bundle could not be written. TMPDIR is what it
         // reads first, so every temp file lands inside the app's own folder.
@@ -212,6 +330,8 @@ void backends_up(Shell& s) {
             return maiz::android_save_document(aapp->activity, request, src, name, "application/octet-stream");
         };
         app.on_quit = [aapp] { ANativeActivity_finish(aapp->activity); };
+        app.on_files_access = [aapp] { return android_files_access(aapp->activity); };
+        app.on_ask_files_access = [aapp] { android_ask_files_access(aapp->activity); };
         /* THE MAP ON A PHONE (2026-10-04). Tiles come over Android's own HTTP,
          * named as this app (OpenStreetMap asks every client to say who it is),
          * on the tile fetcher's worker threads; and the location holiday, which
@@ -246,6 +366,7 @@ void backends_up(Shell& s) {
         app.init();
         // a phone reopens the database it had; a new install starts EMPTY, not the demo
         app.open_default_database(true, first_run);
+        app.resumed(); // the file may have changed while this app was closed: as on coming back
         s.app_ready = true;
         // started by "Open with Void Hormiga" on a .miga: it arrives like a pick
         maiz::android_opened_document(s.aapp->activity, (app.base_dir / "incoming").string());
@@ -274,7 +395,12 @@ void on_cmd(android_app* a, int32_t cmd) {
     // shutdown() also releases the Human floor claim, which an agent would wait
     // on; no agent runs on a phone, so the floor has nobody to hold it from.
     case APP_CMD_RESUME: // "Open with" on a .miga while Hormiga was already running
-        if (s.app_ready) maiz::android_opened_document(a->activity, (s.app.base_dir / "incoming").string());
+        if (s.app_ready) {
+            maiz::android_opened_document(a->activity, (s.app.base_dir / "incoming").string());
+            // another Hormiga app may have changed the database in the shared
+            // folder meanwhile (folder_sync.cpp): read it on the next frame
+            s.app.resumed();
+        }
         break;
     case APP_CMD_PAUSE:
     case APP_CMD_SAVE_STATE:

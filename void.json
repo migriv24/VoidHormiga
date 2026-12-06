@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -260,33 +260,44 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.5.1",
-    "previous": "0.5.0",
+    "version": "0.5.2",
+    "previous": "0.5.1",
     "change": "compatible",
-    "date": "2026-12-04",
-    "summary": "Hormiga Calendar gets a calendar's own layout; events can last days, months or years; tasks have phases",
+    "date": "2026-12-05",
+    "summary": "Hormiga Calendar flows: draw events on the day, a swipe for tasks with a trash and an evolve screen, and one folder the phone apps share",
     "adds": [
-      "Hormiga Calendar's own layout: it opens on this month with everything on it, a tapped day opens that day, and a search beside the month's name finds any month (\"march\", \"mar 2027\", \"next month\", or in Spanish)",
-      "A menu of views: Schedule, Day, 3 days, Week, Month and Year. The Year view lays whole years out one under another, so a term, a degree or a long plan can be followed across years",
-      "Events as periods of time: an event can have a last day, and then it is a bar across every day it covers, from a weekend trip to a four-year plan. The website and the newsletter print \"11-13 Dec\", and a calendar file carries the last day both ways",
-      "Layers: calendars of their own colour, shown or hidden on each device, kept in the menu under the views",
-      "Task phases: not started, in progress, rethinking and done. A task finds its place on the calendar when it is ticked, at the moment it was done; one can be split into smaller tasks, and the whole shows how many of its parts are done",
-      "The task verb gains phase and split"
+      "The month view scrolls: one long list of months, opening on this one",
+      "Draw an event on the day: in Day, 3 days and Week, tap an empty time for an hour, or hold still a moment and drag to choose how long; a small sheet asks for the title and the layers, and nothing is made until Save",
+      "Layers you can select: new events and tasks go on the selected layers. A layer's pencil opens its page: its name, its colour, and tags it gives to everything on it",
+      "A swipe on a task: Edit (its name, tags and notes), Evolve, or Delete. Done and deleted are no longer the same thing",
+      "A trash: a deleted task waits there, and can be put back exactly as it was or deleted for good; Empty the trash clears it",
+      "Evolve: a task's own screen to split it, drop parts, add new ones and change its phase, with how it got here and the time between each step",
+      "Save to folder and Open from folder: a database can live in a folder every Hormiga app on the phone opens it from (Documents/Hormiga), so Hormiga, Calendar, Maps and Notes work on the same data",
+      "New database in Hormiga Calendar offers a minimal template: just events, tasks and layers",
+      "The profile can be shared through that folder (name, colour and picture, never keys), and follows itself from app to app"
     ],
     "behavior_changes": [
       {
-        "what": "HORMIGA CALENDAR NO LONGER HAS A NOTES TAB OR HORMIGA'S BOTTOM BAR. It has a calendar's own layout: a menu (the three lines at the top left) holds the views, the layers, Tasks, Settings, Sharing and Databases. Notes are in Hormiga Notes and in Hormiga itself, unchanged.",
-        "who_is_affected": "Anyone who used the Calendar app's Notes tab or bottom bar."
+        "what": "ON A PHONE, SAVE IS NOW SAVE TO FOLDER. It moves the database into the folder you pick and keeps it the same database (not a copy); the copy in the app's own folder is removed so it never lives in two places.",
+        "who_is_affected": "Anyone who used Save on the phone's Databases screen."
       },
       {
-        "what": "AN IMPORTED EVENT OF SEVERAL DAYS KEEPS ITS LAST DAY. A calendar file's multi-day event used to arrive as its first day only; it now covers every day, and the website prints its span.",
-        "who_is_affected": "Organizations that import calendar feeds with events longer than a day."
+        "what": "THE PHONE APPS WRITE THE DATABASE WHEN THEY LEAVE THE SCREEN, and on coming back read again what another app wrote, or merge when both changed it. The first start after this update merges once, because it cannot know which side is newer: something deleted in another app may come back that one time.",
+        "who_is_affected": "Anyone with two Hormiga apps open on the same database on one phone."
+      },
+      {
+        "what": "THE ANDROID APPS ASK FOR ACCESS TO ALL FILES, through the system's own switch, when you choose a folder outside the app. Without it they keep working in their own folders as before.",
+        "who_is_affected": "Anyone installing the 0.5.2 APKs."
+      },
+      {
+        "what": "DELETING A TASK IN HORMIGA CALENDAR PUTS IT IN THE TRASH instead of removing it at once.",
+        "who_is_affected": "Anyone who deletes tasks in the Calendar app."
       }
     ],
     "read_more": [
       "okf/concepts/sections/calendar-app.md",
       "okf/concepts/sections/tasks.md",
-      "okf/concepts/sections/calendar-roadmap.md"
+      "okf/concepts/sections/sibling-apps.md"
     ]
   },
   "update": {
