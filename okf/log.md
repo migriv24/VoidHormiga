@@ -8414,3 +8414,48 @@ a press begun in any other window; and the shared Tasks quick-add field was
 wider than its row by the item spacing, so the body scrolled sideways and the
 touch gate gave a row's swipe to that scroll. Both are fixed, Calendar's
 copies and the same width in the full app's `phone_tasks.cpp`.
+
+## 0.5.2 shipped (2026-12-05)
+
+- **Commit `1193893` (the work and the version), tag `v0.5.2`.** The author,
+  wanting the new APK on a phone: *"bump the version and upload to github ...
+  there are other agents currently working on parts of hormiga. be sure that
+  you pick out what to upload."* Committed by hand from a shared working tree:
+  the shared OKF files (`log.md`, `developer_questions.md`,
+  `discussion/index.md`) were staged as HEAD plus only this work's text, so a
+  concurrent session's internet-and-trust entries, Q148–Q153, the Q149 move,
+  `okf/index.md`, the platform concepts and `.github/` stay out.
+- **Built from the commit, not the working tree.** Two other sessions were
+  editing source in the shared tree (the website renderer; `src/sync`), and two
+  siblings carry unreleased work in theirs: Void Maiz (`mobile.hpp`,
+  `mobile.cpp`, `shell_android.cpp`, all compiled into an APK) and Void Palabra
+  (the sync session and wire). The release was built in a folder of its own: a
+  worktree of `1193893`, `git archive` exports of Void Maiz `10d76a2` and Void
+  Palabra `2da33cf` (both `origin/main`, what the runners clone), junctions to
+  the clean siblings, and a copy of the release key (the APK script mints a new
+  key when it finds none, which would have made every APK uninstallable over
+  the last). **Do this every release while siblings or the tree are shared.**
+  The suite passed there, 73 of 73 (Void Maiz's `reduce_conformance` excluded as
+  before). `-j 12` ran out of memory beside the other sessions' builds; `-j 3`
+  did not.
+- **Windows installer:** `8a291133…`, 18,778,039 bytes. `mago stage` took the
+  binaries and text from the shared tree, so both `.exe` were replaced by the
+  clean build's and every `ships_beside_binary` path by `git archive` of the
+  commit; the staged file list is 0.5.1's plus one discussion entry. The `.nsi`
+  equals 0.5.1's with versions masked, once the three Start-menu shortcuts were
+  added by hand and its comment corrected to Void Palabra 0.1.0 (Mago read 0.2.0
+  from Palabra's uncommitted manifest; the binary compiles `main`).
+- **APKs:** four, version code 502, the Hormiga key (`37d0ee24…`), ids, labels
+  and `MANAGE_EXTERNAL_STORAGE` checked from each APK: Hormiga `53d9b30e…`,
+  Calendar `a493484c…`, Maps `720f02eb…`, Notes `41e42d89…`. `build_apk.ps1`
+  refuses `-Flavor ""`: the plain app is built with no flavour argument.
+- **Runners:** linux-x64 (`19c21102…`, the downloaded archive matched the
+  runner's digest) and macos-x64 built; macos-arm64 cancelled (the retired
+  `macos-14` image, unchanged). CI on `main` passed.
+- **Feed:** `mago feed voidhormiga --artifacts … --base-url
+  …/releases/latest/download --output …` (the flag is `--output`). Both
+  artifacts match. Live: 18 assets; `releases/latest/download/void-updates.json`
+  says `latest 0.5.2`, and the stable Calendar APK URL serves `a493484c…`.
+
+**Not done:** the shared folder and all-files access on a real phone (the
+author is testing these APKs now); issue #4's Linux pin; an Apple Silicon build.
