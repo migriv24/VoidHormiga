@@ -8502,3 +8502,35 @@ imported, shared, hidden, kept secret, people added and removed, asking that
 Hormiga Server handle it: **Q162**, leaning to one database per sharing
 boundary, a layer that may be a whole database, and a server that holds rooms
 without knowing which ones one person reads together.
+
+## 0.5.3 shipped (2026-12-06)
+
+- **Commit `c5faede` (the work and the version), tag `v0.5.3`.** The author:
+  *"release as new github thing plz"*. Staged as in 0.5.2: this work's files
+  whole, and the shared ones (`CMakeLists.txt`, `log.md`,
+  `developer_questions.md`, `discussion/index.md`) as HEAD plus only this
+  work's lines, so the station, website and LAN sessions' work stays out.
+- **Built from the commit in a folder of its own** (a worktree of `c5faede`,
+  Void Maiz `10d76a2` and Void Palabra `2da33cf` exported from `origin/main`,
+  junctions to the clean siblings, the release key copied in). 73 of 73 tests
+  and every lint passed there; in the shared tree `hormiga_file_length` fails
+  on other sessions' files, which are not in the commit.
+- **Windows installer:** `f25ea7cd…`, 18,826,248 bytes; both `.exe` from the
+  clean build, the shipped text from `git archive` of the commit (0.5.2's file
+  list plus one discussion entry); the `.nsi` equals 0.5.2's with versions
+  masked, once the Start-menu shortcuts were added back by hand.
+- **APKs:** four, version code 503, the Hormiga key (`37d0ee24…`): Hormiga
+  `4d203104…`, Calendar `4a6d6d7d…`, Maps `68e2dc96…`, Notes `1b1e4bd6…`.
+- **Runners:** linux-x64 built (`556e71d0…`, the download matched). macos-x64
+  built but **its upload failed** (`CreateArtifact: ENOTFOUND`, GitHub's side),
+  and the token cannot re-run a job, so 0.5.3 has no macOS archive until the
+  author re-runs it from the Actions page. macos-arm64 cancelled (the retired
+  `macos-14`, unchanged). CI on `main` passed.
+- **Feed:** Windows and Linux; `releases/latest/download/void-updates.json`
+  says `latest 0.5.3`, and the stable Calendar APK URL serves `4a6d6d7d…`.
+- **Two slips on the way, no harm done:** `python -` hung the shell again (a
+  heredoc to stdin; the rule is a script file), and a `printf` turned `\22` in
+  a Windows path into a control byte.
+
+**Not done:** the round-three features on a real phone (the author has the
+APKs now); a macOS archive for 0.5.3.
