@@ -66,30 +66,6 @@ namespace {
 std::string field(const maiz::SceneNode& n, const char* k) { return hormiga::temper::field_value(n, k); }
 std::string notes_field(const maiz::SceneNode& n) { return n.glyph == "event" ? "summary_en" : "details"; }
 
-/* The tags a person gave it (not the ones the app keeps: its kind, the task
- * box, its phase), as they would type them. */
-std::string own_tags(const maiz::SceneNode& n) {
-    std::string out;
-    for (const auto& t : n.tags) {
-        if (t.rfind("type:", 0) == 0 || t == tk::kTaskTag || t.rfind("status:", 0) == 0) continue;
-        out += (out.empty() ? "" : " ") + t;
-    }
-    return out;
-}
-std::vector<std::string> words(const std::string& s) {
-    std::vector<std::string> out;
-    std::string cur;
-    for (const char ch : s + " ") {
-        if (ch == ' ' || ch == ',' || ch == '\n') {
-            while (!cur.empty() && (cur[0] == '#' || cur[0] == '+')) cur.erase(0, 1);
-            if (!cur.empty() && std::find(out.begin(), out.end(), cur) == out.end()) out.push_back(cur);
-            cur.clear();
-        } else {
-            cur += ch;
-        }
-    }
-    return out;
-}
 
 const char* const kMon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
@@ -147,8 +123,64 @@ void CalUi::tasks_screen(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
         if (on) ImGui::PopStyleColor();
     }
 
+    /* FILTER (round three: "we should also be able to filter tags. a 'filter'
+     * button should be next to where we currently are displaying 'someday',
+     * 'today', and 'tomorrow'"). Its chips are the layers and tags the tasks
+     * carry, counted from the list this screen already walks; picked ones
+     * narrow it to tasks carrying every one. */
+    const auto ls = layers(app, c);
+    const std::vector<const maiz::SceneNode*>& all = app.task_list();
+    {
+        const std::string label = c.task_filter.empty()
+                                      ? std::string(ICON_FA_FILTER "  Filter")
+                                      : std::string(ICON_FA_FILTER "  Filter \xc2\xb7 ") + std::to_string(c.task_filter.size());
+        const float w = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - w));
+        const bool lit = c.filter_open || !c.task_filter.empty();
+        if (lit) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::SmallButton(label.c_str())) c.filter_open = !c.filter_open;
+        if (lit) ImGui::PopStyleColor();
+    }
+    if (c.filter_open) {
+        std::map<std::string, int> count;
+        for (const maiz::SceneNode* n : all)
+            for (const auto& t : n->tags) ++count[t];
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        bool first = true;
+        auto option = [&](const std::string& tag, const std::string& label, ImU32 col) {
+            const bool on = c.task_filter.count(tag) > 0;
+            const std::string text = (on ? ICON_FA_CHECK "  " : "") + label;
+            const float w = ImGui::CalcTextSize(text.c_str()).x + st.FramePadding.x * 2;
+            if (!first && ImGui::GetItemRectMax().x + st.ItemSpacing.x + w < right) ImGui::SameLine();
+            first = false;
+            const ImU32 fill = on ? (col ? col : ImGui::GetColorU32(ImGuiCol_CheckMark)) : ImGui::GetColorU32(ImGuiCol_FrameBg);
+            ImGui::PushStyleColor(ImGuiCol_Button, fill);
+            ImGui::PushStyleColor(ImGuiCol_Text, on ? IM_COL32_WHITE : col ? col : ImGui::GetColorU32(ImGuiCol_Text));
+            ImGui::PushID(tag.c_str());
+            if (ImGui::Button(text.c_str())) {
+                if (on) c.task_filter.erase(tag);
+                else c.task_filter.insert(tag);
+            }
+            ImGui::PopID();
+            ImGui::PopStyleColor(2);
+        };
+        for (const auto& L : ls)
+            if (hormiga::phone::cal::simple_tag(L.filter) && count.count(L.filter)) option(L.filter, L.title, L.col);
+        for (const auto& [t, k] : count)
+            if (shown_tag(ls, t)) option(t, t + "  " + std::to_string(k), 0);
+        if (first) maiz::dim_wrapped("No task has a tag yet. Swipe one left and Edit it to give it some.");
+        else if (!c.task_filter.empty() && ImGui::SmallButton(ICON_FA_XMARK "  Clear the filter")) c.task_filter.clear();
+    }
+    auto passes = [&](const maiz::SceneNode& n) {
+        for (const auto& t : c.task_filter)
+            if (!tk::tagged(n, t.c_str())) return false;
+        return true;
+    };
+
     std::vector<const maiz::SceneNode*> by[5];
-    for (const maiz::SceneNode* n : app.task_list()) by[(int)tk::bucket(*n, today)].push_back(n);
+    for (const maiz::SceneNode* n : all)
+        if (passes(*n)) by[(int)tk::bucket(*n, today)].push_back(n);
     for (auto& list : by)
         std::stable_sort(list.begin(), list.end(), [](const maiz::SceneNode* a, const maiz::SceneNode* b) {
             const std::string da = field(*a, "date"), db = field(*b, "date");
@@ -203,8 +235,11 @@ void CalUi::tasks_screen(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
         if (const maiz::SceneNode* whole = tk::whole_of(app.scene, n)) sub += "   " ICON_FA_ARROW_LEFT " " + title_of(*whole);
         if (!tk::is_private(n)) sub += "   " ICON_FA_CALENDAR_DAYS;
         const bool overdue = !done && tk::day_of(n, day) && day < today;
-        dl->AddText(ImVec2(tx, ty + ImGui::GetFontSize() * 1.35f),
-                    overdue ? IM_COL32(214, 84, 64, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled), sub.c_str());
+        const float sy = ty + ImGui::GetFontSize() * 1.35f;
+        dl->AddText(ImVec2(tx, sy), overdue ? IM_COL32(214, 84, 64, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                    sub.c_str());
+        // its layers and tags, small, after the line ("a task's subtitle should have little tags in them")
+        tag_pills(dl, ls, n, tx + ImGui::CalcTextSize(sub.c_str()).x + 8.0f * dp, sy - 1.0f * dp, r1.x - 4.0f * dp, dp);
         dl->PopClipRect();
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, r1.y));
         maiz::end_swipe_row(c.swipe);
@@ -212,7 +247,7 @@ void CalUi::tasks_screen(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
             c.edit_task = n.name;
             c.edit_focus = true;
             std::snprintf(c.edit_title, sizeof c.edit_title, "%s", title.c_str());
-            std::snprintf(c.edit_tags, sizeof c.edit_tags, "%s", own_tags(n).c_str());
+            c.edit_tags = n.tags; // the field shows only a person's own (calapp_tags.cpp)
             std::snprintf(c.edit_notes.data(), c.edit_notes.size(), "%s", field(n, notes_field(n).c_str()).c_str());
         } else if (act == 1) {
             c.evolving.clear(); // the page loads it
@@ -267,7 +302,7 @@ void CalUi::edit_sheet(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     }
     const float dp = ph.dp;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float bottom = vp->WorkPos.y + vp->WorkSize.y - std::max(0.0f, ph.text_session.covered_px);
+    const float bottom = vp->WorkPos.y + vp->WorkSize.y - keyboard_cover(ph);
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
     ImGui::SetNextWindowBgAlpha(0.0f);
@@ -296,9 +331,13 @@ void CalUi::edit_sheet(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     ImGui::InputTextWithHint("##et", "Title", c.edit_title, sizeof c.edit_title);
     maiz::text_input_kind(maiz::InputKind::Text, maiz::InputAction::Done);
     ImGui::PopFont();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputTextWithHint("##etags", ICON_FA_TAGS "  Tags: errands school", c.edit_tags, sizeof c.edit_tags);
-    maiz::text_input_kind(maiz::InputKind::Text, maiz::InputAction::Done);
+    // its tags, as chips, kept here until Save (calapp_tags.cpp)
+    if (const std::string ch = tag_field(app, ph, c, f, *n, c.edit_tags); !ch.empty()) {
+        const std::string t = ch.substr(1);
+        auto it = std::find(c.edit_tags.begin(), c.edit_tags.end(), t);
+        if (ch[0] == '+' && it == c.edit_tags.end()) c.edit_tags.push_back(t);
+        else if (ch[0] == '-' && it != c.edit_tags.end()) c.edit_tags.erase(it);
+    }
     ImGui::InputTextMultiline("##enotes", c.edit_notes.data(), c.edit_notes.size(),
                               ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4));
     if (!c.edit_notes[0] && !ImGui::IsItemActive()) {
@@ -319,7 +358,8 @@ void CalUi::edit_sheet(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
         const std::string old_title = field(*n, tf.c_str());
         if (old_title != c.edit_title) cmds.push_back("set " + n->name + " " + tf + " " + tk::quoted(c.edit_title));
         if (field(*n, nf.c_str()) != c.edit_notes.data()) cmds.push_back(tk::set_text(n->name, nf, c.edit_notes.data()));
-        const auto was = words(own_tags(*n)), now = words(c.edit_tags);
+        const auto& was = n->tags;
+        const auto& now = c.edit_tags;
         std::string tag;
         for (const auto& t : now)
             if (std::find(was.begin(), was.end(), t) == was.end()) tag += " +" + t;

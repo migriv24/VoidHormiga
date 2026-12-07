@@ -41,7 +41,7 @@ void CalUi::open_add(CalUi& c, bool task, long long day, int t0, int t1) {
 void CalUi::add_sheet(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f) {
     const float dp = ph.dp;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float covered = std::max(0.0f, ph.text_session.covered_px);
+    const float covered = keyboard_cover(ph); // still under a finger: Save takes one tap
     const float bottom = vp->WorkPos.y + vp->WorkSize.y - covered;
 
     // the scrim: a tap above the sheet closes it (nothing was written)

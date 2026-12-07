@@ -218,6 +218,26 @@ int main() {
         CHECK((tl::drawn_block(1430, 2000) == std::pair<int, int>{1425, 1440})); // never past midnight
         CHECK((tl::drawn_block(600, 690, 60) == std::pair<int, int>{600, 720}));
     }
+    // ── moving a block by a long press (round three) ─────────────────────────
+    {
+        CHECK(tl::moved_start(640, 10, 60) == 630);    // held 10 min into it: the start follows by that
+        CHECK(tl::moved_start(646, 0, 60) == 645);     // to the nearest quarter hour
+        CHECK(tl::moved_start(653, 0, 60) == 660);
+        CHECK(tl::moved_start(5, 30, 60) == 0);        // never before midnight
+        CHECK(tl::moved_start(1430, 0, 90) == 1350);   // nor its end past the next one
+
+        const tl::MoveFields ev{"2026-12-06", "", "13:30", "14:30"};
+        auto same_day = tl::move_commands("ev", ev, 0, 16 * 60 + 30);
+        CHECK(same_day.size() == 2);
+        CHECK(same_day.size() == 2 && same_day[0] == "set ev start_time \"16:30\"" &&
+              same_day[1] == "set ev end_time \"17:30\""); // keeps its length
+        auto two_on = tl::move_commands("ev", ev, 2, 13 * 60 + 30);
+        CHECK(two_on.size() == 1 && two_on[0] == "set ev date \"2026-12-08\""); // the day alone
+        auto across = tl::move_commands("ev", tl::MoveFields{"2026-12-31", "2027-01-01", "23:00", ""}, 1, 9 * 60);
+        CHECK(across.size() == 3 && across[0] == "set ev date \"2027-01-01\"" &&
+              across[1] == "set ev end_date \"2027-01-02\"" && across[2] == "set ev start_time \"09:00\"");
+        CHECK(tl::move_commands("ev", ev, 0, 13 * 60 + 30).empty()); // put back where it was: nothing
+    }
 
     // ── a task's moments, and the time between them ──────────────────────────
     {

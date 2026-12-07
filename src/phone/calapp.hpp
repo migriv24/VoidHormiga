@@ -37,7 +37,15 @@
  *   calapp_layers.cpp the drawer's layer rows (eye, select for new things, edit)
  *                     and a layer's page (name, colour, the tags it gives)
  *   calapp_tasks.cpp  the Calendar's Tasks: swipe a task to Edit, Evolve or
- *                     Delete; the Evolve page and its history; the Trash */
+ *                     Delete; the Evolve page and its history; the Trash
+ *
+ * Round three (2026-12-06): a held block moves (calapp_views.cpp, `move`); Day
+ * keeps room to the right; 3 days and Week get a row to step by; Save works on
+ * the first press (keyboard_cover); nothing scrolls sideways (pin_sideways);
+ *
+ *   calapp_tags.cpp   the tag field (an entry's page, a task's Edit) with
+ *                     Hormiga's tag giving carried over, and a task's pills;
+ *                     Tasks gets a tag Filter */
 #pragma once
 
 #include "phone/phone_ui.hpp"
@@ -158,12 +166,30 @@ struct HormigaApp::PhoneUi::CalUi {
     } add;
     char add_title[200] = {};
 
+    // ── round three (2026-12-06) ─────────────────────────────────────────────
+    // moving a block on the hours: held still on it until it lifts, then dragged
+    struct Moving {
+        int state = 0;          // 0 none, 1 pressed on a block, 2 lifted (held still), 3 moved
+        std::string name;       // the rune
+        long long shown_day = 0; // the day the block was shown on (a repeat's occurrence)
+        int t0 = 0, t1 = 0;     // its minutes as shown
+        int grab = 0;           // minutes between its start and the finger
+        long long day = 0;      // where it would land
+        int at = 0;
+        unsigned col = 0;       // drawn as itself while it moves
+        std::string title;
+    } move;
+    char tag_add[64] = {};      // the tag field's add box (calapp_tags.cpp)
+    std::string tag_add_for;    // whose add box it is: it empties when another opens
+
     // Tasks (calapp_tasks.cpp)
     maiz::SwipeListState swipe;
     std::string edit_task;                // the edit sheet's task ("" closed)
     bool edit_focus = false;              // just opened: take the focus once
     char edit_title[200] = {};
-    char edit_tags[200] = {};
+    std::vector<std::string> edit_tags;   // its tags as the sheet holds them until Save
+    std::set<std::string> task_filter;    // Tasks shows what carries every one of these
+    bool filter_open = false;
     std::vector<char> edit_notes = std::vector<char>(4096, 0);
     std::string evolving;                 // the Evolve page's task, loaded
     char evo_title[200] = {};
@@ -195,6 +221,13 @@ struct HormigaApp::PhoneUi::CalUi {
     static void save_prefs(CalUi& c);
     /* A step of a horizontal swipe over the rectangle drawn last: -1, 0, +1. */
     static int swipe_step(CalUi& c, ImVec2 p0, ImVec2 p1, float dp);
+    /* What the keyboard covers, HELD STILL while a finger is down and on the frame
+     * it lifts: a tap on Save ends the text field, the keyboard starts to close,
+     * and a sheet laid out above it slid out from under the finger before it
+     * lifted, so the tap missed and Save took two (round three, item 6). */
+    static float keyboard_cover(const PhoneUi& ph);
+    /* The window just begun never scrolls sideways (calapp.cpp, round three). */
+    static void pin_sideways();
 
     // ── the views (calapp_views.cpp) ─────────────────────────────────────────
     static void month(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f);
@@ -231,4 +264,22 @@ struct HormigaApp::PhoneUi::CalUi {
     /* Lines a person typed ("- milk\n- eggs") as new parts: (unique name,
      * title), blank lines and list marks dropped. */
     static std::vector<std::pair<std::string, std::string>> new_parts(HormigaApp& app, const std::string& lines);
+
+    // ── tags (calapp_tags.cpp, round three) ──────────────────────────────────
+    /* A tag a person reads as theirs: not its kind (type:), its phase (status:),
+     * who may see it (clearance:), the task box, nor a layer's own tag (that is
+     * shown as the layer). */
+    static bool shown_tag(const std::vector<hormiga::phone::cal::Layer>& ls, const std::string& t);
+    /* The tag field, as Hormiga gives tags: what a layer GIVES in the layer's
+     * colour, linked (a tap opens the layer, where it is changed); what the
+     * thing carries itself, each with an x; what a layer over it offers and it
+     * lacks, outlined; and a box that finds the database's tags as you type.
+     * `have` is the tags as the caller holds them. Returns one change this frame:
+     * "+tag", "-tag", or "". */
+    static std::string tag_field(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const maiz::SceneNode& n,
+                                 const std::vector<std::string>& have);
+    /* Small pills for a row's tags: its layers in their colours, then its own
+     * tags, from x along a line at y, clipped at x_max. */
+    static void tag_pills(ImDrawList* dl, const std::vector<hormiga::phone::cal::Layer>& ls,
+                          const maiz::SceneNode& n, float x, float y, float x_max, float dp);
 };

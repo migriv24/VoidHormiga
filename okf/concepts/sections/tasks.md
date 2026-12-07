@@ -153,6 +153,14 @@ In Hormiga Calendar's Tasks, a row swiped left shows **Edit** (a sheet: rename,
 notes, tags), **Evolve** (above) and **Delete** (the trash). The box ticks it.
 A tap opens its page.
 
+Since round three (2026-12-06) the Edit sheet's tags are the Calendar's tag
+field (chips, given tags in their layer's colour, suggestions as you type; kept
+until Save, one batch). A row's subtitle carries its layers and tags as small
+pills, and **Filter**, beside Someday / Today / Tomorrow, keeps the tasks that
+carry every picked layer or tag ([the Calendar's round
+three](/concepts/sections/calendar-app.md)). A held task on the hour views
+moves like an event.
+
 # Where
 
 - `src/domain/tasks.hpp` (pure, `hormiga_tasks_smoke`, `hormiga_timeline_smoke`):

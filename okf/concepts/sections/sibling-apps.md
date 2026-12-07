@@ -188,6 +188,16 @@ another device; its UI toolkit is [Q154](/developer_questions.md).
 annotation — measured shapes, the layer list as the centre of the screen,
 sharing a layer — and no navigation.
 
+**The folder flow goes to Maps and Notes next** (the author, 2026-12-06: *"i
+do like the 'save to folder' ... we should really save that sort of flow for
+later, for implementing on the map and notes app (we should probably put things
+in those apps too)"*). Their Databases screen already has Save to folder and
+Open from folder (`phone_migas.cpp`, `phone_folders.cpp`); what is kept for
+them is the *flow*: a place you step into, Back to step out, and the errand
+done where you stand, as the way into their own things too, notes and map
+layers, when those apps get their own layouts as the Calendar did. Several
+databases open at once, as layers, is [Q162](/developer_questions.md).
+
 **Hormiga Server** is unchanged by the split: every flavour is a member like
 any other device, so the relay in `plans/hormiga-server-design.md` serves them
 with no per-app work.

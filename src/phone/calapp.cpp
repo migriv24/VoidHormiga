@@ -170,7 +170,7 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
     ImGui::SetNextWindowSize(
-        ImVec2(vp->WorkSize.x, std::max(120.0f, vp->WorkSize.y - std::max(0.0f, ph.text_session.covered_px))));
+        ImVec2(vp->WorkSize.x, std::max(120.0f, vp->WorkSize.y - keyboard_cover(ph))));
     {
         const std::string key = "cal:" + std::to_string(ph.screen) + ":" + f.route + ":" +
                                 (calendar_root ? tl::view_key(c.view) : "");
@@ -189,6 +189,7 @@ void CalUi::frame(HormigaApp& app, PhoneUi& ph, CalUi& c) {
                  kChrome | ImGuiWindowFlags_NoBringToFrontOnFocus |
                      (fixed ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : 0));
     if (fixed) ImGui::PopStyleVar();
+    pin_sideways();
 
     if (is_detail) {
         if (open_node) entry_page(app, ph, c, f, *open_node);
@@ -650,6 +651,34 @@ const std::vector<Occ>& CalUi::range(HormigaApp& app, CalUi& c, long long d0, lo
 
 /* A HORIZONTAL SWIPE over a view steps it: on release, a drag mostly sideways
  * and longer than a thumb's width. A wheel steps it too, on a desktop. */
+/* NOTHING IN THE CALENDAR SCROLLS SIDEWAYS (round three, item 7). The author:
+ * "when i try to swipe a task to the left, it doesn't show the inner menu ...
+ * instead it moves the screen, as if it was scrolling left and right". The
+ * touch gate scrolls whichever window under the finger can scroll along the
+ * drag's axis (voidmaiz/mobile.hpp), and a window can scroll sideways as soon
+ * as anything in it reaches a pixel past its edge: in 0.5.1 a field a few pixels
+ * too wide; and an hour view lays its full width out under its own vertical
+ * scrollbar. The case the author hit was not reproduced (the harness's `probe`
+ * found nothing), so instead of finding each overflow after it ships, no page
+ * here may scroll sideways at all: every one is laid out to the screen's width,
+ * and a sideways drag belongs to a swipe. Called after Begin / BeginChild. */
+void CalUi::pin_sideways() {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    w->Scroll.x = 0.0f;
+    w->ScrollMax.x = 0.0f; // what the gate reads until this window's next Begin
+}
+
+float CalUi::keyboard_cover(const PhoneUi& ph) {
+    static float held = -1.0f; // one screen, one finger: what it was when the finger went down
+    const float now = std::max(0.0f, ph.text_session.covered_px);
+    if (ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        if (held < 0.0f) held = now;
+        return held;
+    }
+    held = -1.0f;
+    return now;
+}
+
 int CalUi::swipe_step(CalUi& c, ImVec2 p0, ImVec2 p1, float dp) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool inside = io.MousePos.x >= p0.x && io.MousePos.x < p1.x && io.MousePos.y >= p0.y && io.MousePos.y < p1.y;

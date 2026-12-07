@@ -354,10 +354,49 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
     const float dp = ph.dp;
     const long long today = hormiga::today_days();
     const long long first = tl::view_first(c.view, c.anchor, c.week_start);
+    /* 3 DAYS AND WEEK: a row to step them (round three: "there should be some
+     * buttons at the top to still let us navigate through the weeks and such").
+     * The swipe still steps them; a button says that it can be done, and is there
+     * when a thumb is busy. Day keeps its head alone, as the author liked it. */
+    if (ndays > 1) {
+        const float bw = 52.0f * dp, row_y = ImGui::GetCursorScreenPos().y + 2.0f * dp;
+        const float x0 = ImGui::GetCursorScreenPos().x + 6.0f * dp, x1 = x0 + ImGui::GetContentRegionAvail().x - 12.0f * dp;
+        const tl::Ymd a = tl::ymd_of(first), b = tl::ymd_of(first + ndays - 1);
+        std::string label = std::string(tl::month_short(a.m)) + " " + std::to_string(a.d) + " \xe2\x80\x93 " +
+                            (a.m == b.m ? std::string() : std::string(tl::month_short(b.m)) + " ") + std::to_string(b.d);
+        if (b.y != tl::ymd_of(today).y || a.y != b.y) label += ", " + std::to_string(b.y);
+        ImGui::SetCursorScreenPos(ImVec2(x0, row_y));
+        int step = 0;
+        if (ImGui::Button(ICON_FA_CHEVRON_LEFT "##hprev", ImVec2(bw, 0))) step = -1;
+        const bool has_today = first <= today && today < first + ndays;
+        const char* back = c.view == View::Week ? "This week" : "Today";
+        const float lw = ImGui::CalcTextSize(label.c_str()).x;
+        const float bk = has_today ? 0.0f : ImGui::CalcTextSize(back).x + ImGui::GetStyle().FramePadding.x * 2;
+        ImGui::SameLine((x0 + x1) * 0.5f - (lw + (bk ? bk + ImGui::GetStyle().ItemSpacing.x : 0.0f)) * 0.5f -
+                        ImGui::GetWindowPos().x);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label.c_str());
+        if (!has_today) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(back)) c.anchor = today, c.hours_scrolled = false;
+        }
+        ImGui::SameLine(x1 - bw - ImGui::GetWindowPos().x);
+        if (ImGui::Button(ICON_FA_CHEVRON_RIGHT "##hnext", ImVec2(bw, 0))) step = 1;
+        if (step) {
+            c.anchor = tl::view_step(c.view, c.anchor, step);
+            c.hours_scrolled = true; // keep the hour the person was looking at
+        }
+        ImGui::SetCursorScreenPos(ImVec2(x0 - 6.0f * dp, row_y + ImGui::GetFrameHeight() + 2.0f * dp));
+    }
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const float W = avail.x;
     const float gw = ImGui::CalcTextSize("12 AM").x + 10.0f * dp, cw = (W - gw) / (float)ndays;
+    /* DAY: room on the right of every hour (round three: "always a little bit of
+     * space to the right of events in the day view, mostly for overlapping
+     * events ... so we can put new things in"). A tap there is empty time. Three
+     * days and Week keep their columns full: the author liked them as they are. */
+    const float gutter = ndays == 1 ? 36.0f * dp : 0.0f;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 grid = ImGui::GetColorU32(ImGuiCol_Border), dim = ImGui::GetColorU32(ImGuiCol_TextDisabled),
                 txt = ImGui::GetColorU32(ImGuiCol_Text);
@@ -435,7 +474,8 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
      * so the touch gate, finding nothing to scroll, hands its movement to ImGui
      * as a drag (voidmaiz/mobile.hpp). A quick press-and-move still scrolls. */
     ImGui::BeginChild("##hours", ImVec2(W, body_h), ImGuiChildFlags_None,
-                      c.draw_armed || c.draw_state == 2 ? ImGuiWindowFlags_NoScrollWithMouse : 0);
+                      c.draw_armed || c.draw_state == 2 || c.move.state >= 2 ? ImGuiWindowFlags_NoScrollWithMouse : 0);
+    pin_sideways(); // its full width is laid out under its own scrollbar: never a sideways scroll
     if (!c.hours_scrolled) {
         c.hours_scrolled = true;
         const std::string now = hormiga::local_stamp();
@@ -456,6 +496,8 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
     for (int i = 1; i < ndays; ++i)
         hl->AddLine(ImVec2(q0.x + gw + cw * i, q0.y), ImVec2(q0.x + gw + cw * i, q0.y + hh * 24), alpha(grid, 0.5f));
     std::vector<std::pair<ImVec2, ImVec2>> block_rects;
+    const ImVec2 mp = ImGui::GetIO().MousePos;
+    auto minute_at = [&](float y) { return std::clamp((int)((y - q0.y) / hh * 60.0f), 0, 24 * 60 - 1); };
     for (int i = 0; i < ndays; ++i) {
         const long long day = first + i;
         std::vector<int> mine;
@@ -466,17 +508,33 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
         const auto cols = tl::overlap_columns(blocks);
         for (std::size_t j = 0; j < mine.size(); ++j) {
             const Occ& o = occ[mine[j]];
-            const float colw = (cw - 3.0f * dp) / (float)cols[j].cols;
+            const float colw = (cw - 3.0f * dp - gutter) / (float)cols[j].cols;
             const ImVec2 b0(q0.x + gw + cw * i + 1.0f * dp + colw * cols[j].col, q0.y + hh * blocks[j].first / 60.0f + 1.0f);
             const ImVec2 b1(b0.x + colw - 1.5f * dp,
                             std::max(b0.y + ImGui::GetFontSize() + 4.0f * dp, q0.y + hh * blocks[j].second / 60.0f - 1.0f));
             ImGui::SetCursorScreenPos(b0);
             ImGui::PushID(mine[j]);
-            if (ImGui::InvisibleButton("##block", ImVec2(b1.x - b0.x, b1.y - b0.y)) && tapped_still(dp))
-                f.stack->push("detail:" + o.node->name);
+            const bool hit = ImGui::InvisibleButton("##block", ImVec2(b1.x - b0.x, b1.y - b0.y));
+            /* A press on a block may become a move: held still, it lifts (below).
+             * Only what a person made and can still move: not a ticked task (it
+             * sits where it was done), not an incident (a database's own kind). */
+            const bool movable = !o.done && !o.incident && (o.node->glyph == "event" || o.node->glyph == "task");
+            if (ImGui::IsItemActivated() && movable) {
+                c.move = Moving{};
+                c.move.state = 1;
+                c.move.name = o.node->name;
+                c.move.shown_day = c.move.day = day;
+                c.move.t0 = c.move.at = blocks[j].first;
+                c.move.t1 = blocks[j].second;
+                c.move.grab = minute_at(mp.y) - blocks[j].first;
+                c.move.col = o.col;
+                c.move.title = o.title;
+            }
+            if (hit && tapped_still(dp) && c.move.state < 2) f.stack->push("detail:" + o.node->name);
             ImGui::PopID();
             block_rects.push_back({b0, b1});
-            hl->AddRectFilled(b0, b1, alpha(o.col, o.done ? 0.4f : 0.92f), 4.0f * dp);
+            const bool lifted = c.move.state >= 2 && c.move.name == o.node->name && c.move.shown_day == day;
+            hl->AddRectFilled(b0, b1, alpha(o.col, lifted ? 0.22f : o.done ? 0.4f : 0.92f), 4.0f * dp);
             hl->PushClipRect(b0, b1, true);
             const ImU32 ink = ink_on(o.col);
             std::string t = o.title;
@@ -510,8 +568,49 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
      * block; nothing is written until Save. */
     ImGui::SetCursorScreenPos(q0);
     ImGui::Dummy(ImVec2(W, hh * 24));
-    const ImVec2 mp = ImGui::GetIO().MousePos;
-    auto minute_at = [&](float y) { return std::clamp((int)((y - q0.y) / hh * 60.0f), 0, 24 * 60 - 1); };
+    /* MOVING A BLOCK (round three). Pressed and held still for a moment, the
+     * block LIFTS: the hours stop scrolling under that finger (as for drawing),
+     * the block dims where it was and follows the finger as a ghost, by the
+     * point it was picked up, in quarter hours, across days too. Let go, and it
+     * lands: one batch (domain/timeline.hpp, move_commands), undone in one. A
+     * press that moves before it lifts was a scroll or a swipe, and stays one. */
+    if (c.move.state) {
+        if (ImGui::IsMouseDown(0)) {
+            const ImVec2 d = ImGui::GetMouseDragDelta(0, 0.0f);
+            if (c.move.state == 1) {
+                if (std::fabs(d.x) > 8.0f * dp || std::fabs(d.y) > 8.0f * dp) c.move.state = 0;
+                else if (ImGui::GetIO().MouseDownDuration[0] >= 0.35f) c.move.state = 2;
+            }
+            if (c.move.state >= 2) {
+                c.swiping = false; // sideways is to another day now, not the next week
+                c.move.day = first + std::clamp((int)((mp.x - q0.x - gw) / cw), 0, ndays - 1);
+                c.move.at = tl::moved_start(minute_at(mp.y), c.move.grab, c.move.t1 - c.move.t0);
+                if (c.move.day != c.move.shown_day || c.move.at != c.move.t0) c.move.state = 3;
+                const float wy0 = ImGui::GetWindowPos().y, wy1 = wy0 + ImGui::GetWindowHeight();
+                if (mp.y < wy0 + 30.0f * dp) ImGui::SetScrollY(ImGui::GetScrollY() - 8.0f * dp);
+                else if (mp.y > wy1 - 30.0f * dp) ImGui::SetScrollY(ImGui::GetScrollY() + 8.0f * dp);
+            }
+        } else {
+            const maiz::SceneNode* n = c.move.state == 3 ? app.scene.find(c.move.name) : nullptr;
+            if (n) {
+                using hormiga::temper::field_value;
+                const tl::MoveFields was{field_value(*n, "date"), field_value(*n, "end_date"),
+                                         field_value(*n, "start_time"), field_value(*n, "end_time")};
+                const auto cmds = tl::move_commands(n->name, was, c.move.day - c.move.shown_day, c.move.at);
+                if (!cmds.empty()) {
+                    f.out.push_back(cmds.size() == 1 ? cmds.front() : maiz::compile_commit(cmds));
+                    const tl::Ymd y = tl::ymd_of(c.move.day);
+                    std::string said = "Moved to " + std::string(tl::weekday_short(tl::weekday(c.move.day))) + " " +
+                                       std::to_string(y.d) + " " + tl::month_short(y.m) + ", " +
+                                       tl::clock_label(c.move.at, app.clock24);
+                    if (!field_value(*n, "rrule").empty() && c.move.day != c.move.shown_day)
+                        said += " (every repeat moves with it)";
+                    maiz::show_snackbar(ph.snack, said, "UNDO");
+                }
+            }
+            c.move = Moving{};
+        }
+    }
     auto on_block = [&](ImVec2 m) {
         for (const auto& [b0, b1] : block_rects)
             if (m.x >= b0.x && m.x < b1.x && m.y >= b0.y && m.y < b1.y) return true;
@@ -551,6 +650,25 @@ void CalUi::hours(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, int ndays) {
             c.draw_state = 0;
             c.draw_armed = false;
         }
+    }
+    // the block being moved: itself, where it would land, with its new times
+    if (c.move.state >= 2 && c.move.day >= first && c.move.day < first + ndays) {
+        const int i = (int)(c.move.day - first), len = c.move.t1 - c.move.t0;
+        const ImVec2 b0(q0.x + gw + cw * i + 1.0f * dp, q0.y + hh * c.move.at / 60.0f);
+        const ImVec2 b1(q0.x + gw + cw * (i + 1) - 2.0f * dp - gutter,
+                        std::max(b0.y + ImGui::GetFontSize() + 4.0f * dp, q0.y + hh * (c.move.at + len) / 60.0f));
+        hl->AddRectFilled(ImVec2(b0.x + 2.0f * dp, b0.y + 3.0f * dp), ImVec2(b1.x + 2.0f * dp, b1.y + 3.0f * dp),
+                          IM_COL32(0, 0, 0, 50), 4.0f * dp); // lifted: a shadow under it
+        hl->AddRectFilled(b0, b1, alpha(c.move.col, 0.95f), 4.0f * dp);
+        hl->AddRect(b0, b1, ImGui::GetColorU32(ImGuiCol_Text), 4.0f * dp, 0, 1.5f * dp);
+        hl->PushClipRect(b0, b1, true);
+        const ImU32 ink = ink_on(c.move.col);
+        hl->AddText(ImVec2(b0.x + 4.0f * dp, b0.y + 2.0f * dp), ink, c.move.title.c_str());
+        const std::string when = tl::clock_label(c.move.at, app.clock24) + " \xe2\x80\x93 " +
+                                 tl::clock_label(c.move.at + len, app.clock24);
+        hl->AddText(nullptr, ImGui::GetFontSize() * 0.85f, ImVec2(b0.x + 4.0f * dp, b0.y + 4.0f * dp + ImGui::GetFontSize()),
+                    ink, when.c_str());
+        hl->PopClipRect();
     }
     // the block being drawn, or waiting in the sheet: a ghost, with its times
     {

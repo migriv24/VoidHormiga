@@ -1,6 +1,7 @@
 /* main/phone_harness.cpp — see phone_harness.hpp. */
 #include "main/phone_harness.hpp"
 
+#include "imgui_internal.h"   // probe: the hovered window and its scroll
 #include "voidmaiz/location.hpp" // a stand-in for where the phone is (`location`)
 #include "voidmaiz/mobile.hpp" // the touch gate a scripted finger goes through
 
@@ -298,6 +299,15 @@ void PhoneHarness::inject(ImGuiIO& io) {
         }
         if (op == "pause" || op == "resume") {
             lifecycle = op;
+            return;
+        }
+        if (op == "probe") { // every window that could scroll sideways under a finger (2026-12-06)
+            int n = 0;
+            for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+                if (w->Active && w->ScrollMax.x > 0.5f && !(w->Flags & ImGuiWindowFlags_NoScrollWithMouse))
+                    ++n, std::fprintf(stderr, "probe: %s scrolls sideways: scroll %.1f max %.1f content %.1f inner %.1f\n",
+                                      w->Name, w->Scroll.x, w->ScrollMax.x, w->ContentSize.x, w->InnerRect.GetWidth());
+            if (!n) std::fprintf(stderr, "probe: nothing scrolls sideways\n");
             return;
         }
         if (op == "sleep") {

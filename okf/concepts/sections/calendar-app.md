@@ -183,6 +183,84 @@ newest first, with how long passed between steps. The whole of it is in
 folder*, *Open from folder*, a minimal `calendar` workspace for a new database,
 and the person shared through the folder.
 
+# Round three: moving, tags, the views' edges (2026-12-06, after 0.5.2)
+
+The author, having used 0.5.2: move an event *"by a long hold press on an
+event, and then it can be draggable"*; *"a tag thing"* on an entry's page, with
+Hormiga's tag giving carried over *"still keeping in mind the UX of the calander
+app"*; *"a little bit of space to the right of events in the day view ... so we
+can put new things in"* (the Day view only); buttons to step through weeks in 3
+days and Week; Save in the quick sheet that had to be pressed twice; a Tasks
+swipe that sometimes scrolled the screen sideways instead; little tags in a
+task's subtitle, and a **Filter** beside Someday, Today and Tomorrow.
+
+**Moving a block.** In Day, 3 days and Week, **hold a block still** (about a
+third of a second, as drawing does) and it lifts: the block dims where it was,
+a ghost follows the finger by the point it was held at, in quarter hours, to
+another day too, and the hours scroll at the edges. **Let go and it lands**: one
+batch (`tl::move_commands`: the day shifted for `date` and `end_date`, the start
+and the end keeping its length), undone in one, with a snackbar naming where it
+went — and, for a repeating entry moved to another day, that every repeat moves
+with it (the rune holds the rule; moving one occurrence alone is an exception
+the Calendar does not write yet). A press that moves before the hold is a
+scroll or a swipe, as before; a tap still opens the entry. Done tasks and
+incidents do not move.
+
+**Room to the right in Day.** The Day view keeps a 36 dp gutter right of its
+blocks, overlapping or not, so empty time is always there to tap or draw in. 3
+days and Week stay as they were, the author's choice.
+
+**Stepping in 3 days and Week.** A row above the hours: **‹**, the range
+("Dec 6 – 12", a year when not this one), *This week* / *Today* when today is
+out of view, and **›**, a step of the view's length (`tl::view_step`). Swiping
+still steps too; the buttons are what can be found.
+
+**Tags on an entry's page and in a task's Edit** (`calapp_tags.cpp`). Hormiga's
+tag editor (`ui/tags.cpp`) tells a tag a thing carries from one a giver gives
+it; that carries over, drawn for a finger:
+
+- its own tags are chips, and the whole chip removes it (a snackbar undoes);
+- a tag a layer over it gives wears the layer's colour, a link instead of an
+  x, and a tap opens the layer, where it is changed (removing it here would
+  only have it given back);
+- a tag a layer gives and it lacks is offered, outlined;
+- the box suggests the database's tags as you type, as chips under the box
+  (prefix matches first, then the most used), and *New tag: …* for a new one.
+  The suggestions are counted once per model change, not per frame;
+- what the Calendar shows elsewhere stays out: the kind, the phase, who may see
+  it, and a layer's own tag (the Layer row shows that).
+
+The page sends each change at once; the Edit sheet keeps them until Save, one
+batch with the name and the notes.
+
+**Tasks: pills and a filter.** A task's subtitle carries its layers (their
+titles, in their colours) and then its tags, as small pills, cut where the row
+ends. **Filter**, at the end of the Someday / Today / Tomorrow row, opens chips
+of the layers and tags the open tasks carry, with counts; tasks carrying **all**
+the picked ones stay. The button says how many are picked; *Clear the filter*
+ends it. Which are picked is the screen's, not saved.
+
+**Save twice, found.** The quick sheet stands on the keyboard. Pressing Save
+ends the title field, so the keyboard goes down **while the finger is still on
+the button**, the sheet drops with it, and the release lands where Save no
+longer is: a click needs press and release on the same widget. The harness
+never showed it because it had no keyboard. Now: `CalUi::keyboard_cover` holds
+the keyboard's height steady from a press until its release, for every sheet
+and page that stands on the keyboard; and the harness has one
+(`HORMIGA_SIM_KEYBOARD=<dp>`, a `maiz::TextInputPlatform` that covers that
+much of the screen while a field is in use). Proved in the harness: without the
+hold, one tap on Save wrote nothing; with it, one tap saves. The tag
+suggestions keep themselves shown through such a press for the same reason. See
+[the discussion entry](/discussion/2026-12-06-what-the-harness-could-not-feel.md).
+
+**The sideways scroll.** Not reproduced: a new harness verb, `probe`, lists
+every window a sideways drag could scroll, and Tasks had none. It did find the
+hours could scroll sideways by a scrollbar's width, a window the touch gate
+would hand a sideways drag to. The Calendar's body and the hours now pin their
+sideways scroll to nothing (`CalUi::pin_sideways`), so no sideways drag is ever
+a scroll, whatever a long title or a wrapped line measures. If the author sees
+it again, what text was in the row is the next clue.
+
 # Where the code is
 
 - `src/domain/timeline.hpp` — pure: civil days, spans and their scale, lanes
@@ -192,7 +270,10 @@ and the person shared through the folder.
   `calapp_views.cpp` (Month, Year, Day/3 days/Week, Schedule, drawing on the
   hours), `calapp_edit.cpp` (an entry's page), `calapp_add.cpp` (the quick
   sheet), `calapp_layers.cpp` (the drawer's layers, a layer's page, what a
-  layer gives), `calapp_tasks.cpp` (Tasks, its swipe, Edit, Evolve, Trash).
+  layer gives), `calapp_tasks.cpp` (Tasks, its swipe, Edit, Evolve, Trash,
+  the filter), `calapp_tags.cpp` (the tag field, a task's pills).
+- `src/main/phone_harness.hpp/.cpp` — the harness's keyboard (`SimKeyboard`)
+  and `probe`.
 - `src/domain/trash.hpp` (a removal that can be undone: the receipt rune) and
   `src/domain/tasks.hpp` (evolving, history). `tests/trash_smoke.cpp`.
 - `src/phone/phone_folders.cpp` (the folder browser, the shared person) and
@@ -208,7 +289,10 @@ and the person shared through the folder.
   [infinite-dataset premise](/concepts/foundation/index.md) it wants an
   interval index (spans by first day, a bounded look-back) before Year view
   over decades meets a database with a million spans.
-- **No pinch to zoom between views** yet (the year view is a scroll); no drag to
-  move or resize an entry on the phone (the desktop has both).
+- **No pinch to zoom between views** yet (the year view is a scroll). An entry
+  moves on the phone (round three) but is not **resized** there yet, and an
+  entry without a time (all day) does not move by dragging.
+- **One occurrence of a repeating entry** cannot be moved alone; moving it to
+  another day moves the rule (the snackbar says so).
 - **Accessibility**: Dear ImGui exposes nothing to a screen reader. This is the
   strongest argument in Q154.

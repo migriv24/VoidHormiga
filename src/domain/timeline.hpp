@@ -412,6 +412,49 @@ inline std::pair<int, int> drawn_block(int pressed, int now, int step = 15) {
     return {now / step * step, a + step};
 }
 
+/* ── MOVING A BLOCK (round three, 2026-12-06) ─────────────────────────────
+ * The author: "move around the events once made, maybe by a long hold press on
+ * an event, and then it can be draggable". Held still, a block lifts; dragged,
+ * it lands where the finger is, held at the point it was picked up by (`grab`
+ * minutes below its start), in quarter hours, kept whole inside the day. */
+inline int moved_start(int finger, int grab, int length, int step = 15) {
+    length = std::clamp(length, 0, 24 * 60);
+    const int raw = finger - grab;
+    const int snapped = (raw >= 0 ? raw + step / 2 : raw - step / 2) / step * step;
+    return std::clamp(snapped, 0, 24 * 60 - length);
+}
+
+/* What a move writes, as `set` commands, from the fields as they are: the day
+ * shifted by the days it moved (a repeat's whole series moves with it, and a
+ * span keeps its length), and the times moved to `to_start` with the same
+ * length. An end time that was never set stays unset. Empty when nothing moves. */
+struct MoveFields {
+    std::string date, end_date, start_time, end_time;
+};
+inline std::vector<std::string> move_commands(const std::string& name, const MoveFields& was, long long day_delta,
+                                              int to_start) {
+    std::vector<std::string> out;
+    auto set = [&](const char* k, const std::string& v) { out.push_back("set " + name + " " + k + " \"" + v + "\""); };
+    auto shifted = [&](const std::string& iso) {
+        int y = 0, m = 0, d = 0;
+        if (!parse_iso_date(iso, y, m, d)) return iso;
+        const Ymd s = ymd_of(days_from_civil(y, m, d) + day_delta);
+        char b[16];
+        std::snprintf(b, sizeof b, "%04d-%02d-%02d", s.y, s.m, s.d);
+        return std::string(b);
+    };
+    if (day_delta && !was.date.empty()) {
+        set("date", shifted(was.date));
+        if (!was.end_date.empty()) set("end_date", shifted(was.end_date));
+    }
+    const int t0 = parse_minutes(was.start_time), t1 = parse_minutes(was.end_time);
+    if (t0 >= 0 && to_start >= 0 && to_start != t0) {
+        set("start_time", hhmm(to_start));
+        if (t1 >= 0) set("end_time", hhmm(std::min(24 * 60 - 1, to_start + std::max(0, t1 - t0))));
+    }
+    return out;
+}
+
 /* ── FINDING A MONTH ──────────────────────────────────────────────────────
  * The search beside the month's name: "march", "mar 2027", "marzo 27",
  * "2027-03", "3/2027", "2027", "next month", "last year", "today". A month

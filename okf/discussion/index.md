@@ -64,3 +64,7 @@ entry itself stays as it was written.
   in Calendar 0.5.1 a drawer focused every frame swallowed taps behind it, and a
   field a few pixels too wide turned row swipes into a sideways scroll. Found by
   touching, not looking, while building on top of them.
+- [2026-12-06 — what the harness could not feel](/discussion/2026-12-06-what-the-harness-could-not-feel.md):
+  Save had to be pressed twice because the keyboard went down under the finger,
+  and the harness had no keyboard; a sideways swipe came back after its fix and
+  was not reproduced. The harness has a keyboard and a `probe` now.

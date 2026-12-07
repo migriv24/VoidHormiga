@@ -570,7 +570,12 @@ int main(int argc, char** argv) {
             hormiga::device::set(hormiga::device::phone(
                 app.base_dir, st && *st ? std::filesystem::path(st) : app.base_dir / "storage"));
         }
-        app.enable_phone(touch_mode, nullptr, sim.density, flavor);
+        /* A keyboard that covers the screen as a phone's does (phone_harness.hpp,
+         * SimKeyboard): HORMIGA_SIM_KEYBOARD=<dp>. Unset, the drawn one. */
+        std::unique_ptr<maiz::TextInputPlatform> sim_keys;
+        if (const char* kb = std::getenv("HORMIGA_SIM_KEYBOARD"); kb && std::atof(kb) > 0.0)
+            sim_keys = std::make_unique<SimKeyboard>((float)std::atof(kb) * sim.density);
+        app.enable_phone(touch_mode, std::move(sim_keys), sim.density, flavor);
         if (const char* pick = std::getenv("HORMIGA_SIM_PICK")) {
             const std::string picked = pick;
             app.on_pick_document = [picked](int request, const std::string&) {

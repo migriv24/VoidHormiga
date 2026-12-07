@@ -340,14 +340,23 @@ void CalUi::entry_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const m
         }
     }
 
+    // ── its tags (round three): given, its own, and a box (calapp_tags.cpp) ─
+    ImGui::SeparatorText("Tags");
+    if (const std::string ch = tag_field(app, ph, c, f, n, n.tags); !ch.empty()) {
+        f.out.push_back("tag " + n.name + " " + ch);
+        if (ch[0] == '-') maiz::show_snackbar(ph.snack, "Tag removed: " + ch.substr(1), "UNDO");
+    }
+
     // ── where, and notes ────────────────────────────────────────────────────
     ImGui::SeparatorText("Details");
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##where", "Where", c.where_buf, sizeof c.where_buf);
     maiz::text_input_kind(maiz::InputKind::Text, maiz::InputAction::Done);
+    if (ImGui::IsItemActivated()) ImGui::SetScrollHereY(0.3f); // above the keyboard
     if (ImGui::IsItemDeactivatedAfterEdit()) set("venue", c.where_buf);
     ImGui::InputTextMultiline("##notes", c.notes_buf.data(), c.notes_buf.size(),
                               ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 5));
+    if (ImGui::IsItemActivated()) ImGui::SetScrollHereY(0.3f);
     if (ImGui::IsItemDeactivatedAfterEdit()) set(nf, c.notes_buf.data());
     if (!c.notes_buf[0] && !ImGui::IsItemActive()) {
         const ImVec2 r = ImGui::GetItemRectMin();

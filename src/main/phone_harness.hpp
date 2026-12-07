@@ -35,6 +35,8 @@
  *                  app changed meanwhile, app/folder_sync.cpp)
  *   sleep MS       stop for MS milliseconds of real time (two runs taking turns
  *                  on one file, as two apps on one phone do)
+ *   probe          every window a finger could scroll sideways (stderr)
+ *   (HORMIGA_SIM_KEYBOARD=<dp>: a keyboard that covers the screen while a field is active)
  *   quit
  * `#` starts a comment. */
 #pragma once
@@ -79,4 +81,25 @@ struct PhoneHarness {
     bool quit_ = false;
     int perf_left_ = 0;          // frames still to time (perf N)
     std::vector<float> perf_;    // their durations, seconds
+};
+
+#include "voidmaiz/textinput.hpp"
+
+/* A PLATFORM KEYBOARD, PLAYED (2026-12-06; HORMIGA_SIM_KEYBOARD=<dp>, phone mode).
+ * Android's keyboard covers the bottom of the screen while a field is active and
+ * goes when it lets go, and a sheet laid out above it moves with it. Without one
+ * the harness never saw that: Calendar's Save took two taps on a phone, because
+ * the first ended the field and the sheet slid out from under the finger. This
+ * one covers `height_px` from the field's first frame to its last; keys still
+ * come from the desktop (`type`), which the text session takes as a hardware
+ * keyboard's. */
+struct SimKeyboard : maiz::TextInputPlatform {
+    explicit SimKeyboard(float px) : height_px(px) {}
+    float height_px = 0.0f;
+    bool up = false;
+    void show(maiz::InputKind, maiz::InputAction, const maiz::EditingState&) override { up = true; }
+    void update(const maiz::EditingState&) override {}
+    void hide() override { up = false; }
+    void poll(std::vector<maiz::TextInputEvent>&) override {}
+    float covered_px() const override { return up ? height_px : 0.0f; }
 };

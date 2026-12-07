@@ -11,6 +11,29 @@ fold into concepts and clear from here.
 
 # Open
 
+- **Q162 — several `.miga` open at once, as layers?** (Opened 2026-12-06.) The
+  author foresees *"using multiple miga files at the same time, and more or less
+  organizing them with layers"*: importing other people's calendars, sharing
+  one, not showing some, keeping some secret, adding and removing people —
+  *"for now ... make sure to have hormiga server function properly with this."*
+  Today a Calendar layer is a filter inside the one open database (Q145).
+  **Lean: one `.miga` is one sharing boundary, and a layer may be a whole
+  database.** A database is already its own room (its own key, members and
+  replicas; `plans/hormiga-server-design.md`), so
+  "share this calendar with these people" is that database's membership, "remove
+  someone" is its member removal and key rotation (Q80), "secret" is a database
+  nobody else is a member of, and "not shown" stays this device's hidden set.
+  The Calendar would keep several databases open side by side, drawing each
+  one's ranges into one view (never merged into one scene: by the
+  [infinite-dataset premise](/concepts/foundation/index.md) each is asked for
+  its own range), and **every change still goes to one database's dispatcher**,
+  the one its thing lives in; a new thing goes into the selected layer's
+  database. **For Hormiga Server this means: one device in many rooms at once,
+  rooms that know nothing of each other, and nothing on the server that says
+  which rooms one person reads together** (that grouping is the device's, like
+  the hidden set). Not built; the folder browser (`phone_folders.cpp`) is where
+  "open another calendar beside this one" would start.
+
 - **Q154 — what should the sibling apps' screens be drawn with?** (Opened
   2026-12-04, the author: *"you don't have to use maiz as the mobile backend ...
   internally in the code, it is hormiga, but the appearance could be with dart,

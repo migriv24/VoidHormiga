@@ -8459,3 +8459,46 @@ copies and the same width in the full app's `phone_tasks.cpp`.
 
 **Not done:** the shared folder and all-files access on a real phone (the
 author is testing these APKs now); issue #4's Linux pin; an Apple Silicon build.
+
+# Calendar, round three: moving, tags, the views' edges; Save on the first press (2026-12-06)
+
+The author, having used 0.5.2, asked for eight things; all eight are built and
+were driven in the harness
+([calendar-app, round three](/concepts/sections/calendar-app.md)):
+
+1. **A held block moves** in Day, 3 days and Week: hold it still, drag it, in
+   quarter hours and to another day; it lands as one batch, undone in one, and
+   says where it went (`tl::moved_start`, `tl::move_commands`, tested).
+2. **Tags on an entry's page**, and 3. **Hormiga's tag giving carried over**
+   (`calapp_tags.cpp`): chips; a tag a layer gives in the layer's colour, a
+   link not an x, a tap to the layer; what a layer gives and the entry lacks,
+   offered; the database's tags suggested as you type, as chips under the box.
+4. **Room to the right of the blocks in Day** (36 dp), only in Day.
+5. **A row to step by in 3 days and Week**: ‹, the range, This week / Today, ›.
+6. **Save on the first press.** Pressing Save ended the field, the keyboard
+   went down under the finger, the sheet dropped, and the release missed.
+   `CalUi::keyboard_cover` holds the keyboard's height from press to release.
+   The harness gained a keyboard (`HORMIGA_SIM_KEYBOARD=<dp>`, `SimKeyboard`),
+   which reproduced it, and proved the fix both ways.
+7. **The sideways swipe** was not reproduced. The harness's new `probe` verb
+   lists windows a sideways drag could scroll; Tasks had none, the hours did
+   (by a scrollbar's width). The Calendar's body and hours now cannot scroll
+   sideways (`CalUi::pin_sideways`).
+8. **Tags on a task's subtitle and a Filter** beside Someday / Today /
+   Tomorrow: layer and tag chips with counts; tasks carrying all the picked
+   ones stay ([tasks](/concepts/sections/tasks.md)). The task Edit sheet uses
+   the same tag field, kept until Save.
+
+Found on the way, before shipping: the tag suggestions were outlined in colour
+0, transparent, so they were invisible buttons; an outlined chip with no colour
+is now drawn in the text colour. Why the two shipped bugs got out:
+[what the harness could not feel](/discussion/2026-12-06-what-the-harness-could-not-feel.md).
+
+**Recorded, not built.** The author likes Save to folder and the folder
+browser and wants that flow for Maps and Notes
+([sibling apps](/concepts/sections/sibling-apps.md)); and foresees several
+`.miga` open at once, organised as layers, with other people's calendars
+imported, shared, hidden, kept secret, people added and removed, asking that
+Hormiga Server handle it: **Q162**, leaning to one database per sharing
+boundary, a layer that may be a whole database, and a server that holds rooms
+without knowing which ones one person reads together.
