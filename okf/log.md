@@ -8582,3 +8582,42 @@ other sessions' uncommitted work and kept out of its way: new files under
   the right-click menu) with no ImGui errors. **Not yet driven:** its letter
   keys (the harness types only Enter, Back, Escape and Backspace), the two apps
   side by side on one file, and a Linux build.
+
+## 0.5.4 shipped (2026-12-07)
+
+- **Commit `cd7e57c` (the desktop Calendar and the version), tag `v0.5.4`.** The
+  author: *"release these as a new version and new update and stuff. git push
+  and release."* Staged as in 0.5.3, from a working tree other sessions share:
+  this work's files whole, and the shared ones (`app.hpp`, `app.cpp`,
+  `calapp.cpp`, `CMakeLists.txt`, `find_long.py`, the sections concepts,
+  `developer_questions.md`, `log.md`) composed as HEAD plus only this work's
+  lines and written to the index (`git hash-object` + `update-index`), so the
+  working tree was never touched and the station, website and Pagina sessions'
+  work stays out.
+- **Built from the commit in a folder of its own** (a worktree of `cd7e57c`, Void
+  Maiz `10d76a2` and Void Palabra `2da33cf` exported from `origin/main`,
+  junctions to the clean siblings, the release key copied in). 73 of 73 tests
+  and every lint passed there; the release binary opened the desktop Calendar.
+- **Windows installer:** `dcb5ee8e…`, 18,988,433 bytes; both `.exe` from the
+  clean build, the shipped text from `git archive` of the commit (0.5.3's file
+  list plus `calendar-desktop.md`); the `.nsi` equals 0.5.3's with versions
+  masked, once the Start-menu shortcuts were added back and the Palabra comment
+  corrected to 0.1.0 (Mago read 0.2.0 from Palabra's uncommitted manifest again).
+  The Start menu's *Hormiga Calendar* (`--app calendar`) now opens the desktop
+  window.
+- **APKs:** four, version code 504, the Hormiga key (`37d0ee24…`): Hormiga
+  `00f1dbe0…`, Calendar `926c7345…`, Maps `87784ce2…`, Notes `2c656eea…`.
+- **Runners:** linux-x64 built (`ddc4ab18…`, the download matched) and macos-x64
+  built; macos-arm64 cancelled (the retired `macos-14`, unchanged). CI on `main`
+  passed.
+- **Feed:** Windows and Linux; `releases/latest/download/void-updates.json`
+  says `latest 0.5.4`, and the stable Calendar APK and Windows installer URLs
+  serve this release's files.
+- **A desktop shortcut for the author**, outside the repo: a copy of the
+  release's staged files in the user's local programs folder, and *Hormiga
+  Calendar* on the desktop (`--app calendar`, the Calendar's blue square as its
+  icon, made from `android/res/calendar`). It ran from another folder with only
+  Windows on the PATH.
+
+**Not done:** the desktop Calendar on a Linux screen (the archive is built, not
+yet run); its letter keys driven by a script; an Apple Silicon build.
