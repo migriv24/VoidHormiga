@@ -214,9 +214,11 @@ struct HormigaApp::PhoneUi::CalUi {
     static const std::vector<hormiga::phone::cal::Occ>& range(HormigaApp& app, CalUi& c, long long d0, long long d1);
     /* A new event or task: on a day (-1: someday), from t0 to t1 (-1: all day),
      * titled, on these layers (their tags and the tags they give), its history
-     * begun. Its name, or "" (said in a toast). */
+     * begun. Its name, or "" (said in a toast). `last_day` past `day` makes it a
+     * span of days (the desktop's drag across days, desk/deskcal_tasks.cpp). */
     static std::string make(HormigaApp& app, CalUi& c, bool task, long long day, int t0, int t1,
-                            const std::string& title, const std::set<std::string>& on_layers);
+                            const std::string& title, const std::set<std::string>& on_layers,
+                            long long last_day = -1);
     static void go(CalUi& c, View v, long long day);
     static void save_prefs(CalUi& c);
     /* A step of a horizontal swipe over the rectangle drawn last: -1, 0, +1. */

@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.5.3 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.5.4 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -313,6 +313,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
   src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/phone/calapp_add.cpp
   src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
+  src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp
   src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_folders.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
   src/antfarm/farm_kinds.cpp src/antfarm/farm_graph.cpp src/antfarm/farm_eval.cpp

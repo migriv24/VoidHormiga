@@ -53,6 +53,13 @@ rather than a rewrite ([application boundaries](/concepts/foundation/application
   search that finds a month, today, Tasks), a drawer of views (Schedule, Day,
   3 days, Week, Month, Year) and layers, Month on opening. Events as periods at
   any scale (`end_date`, C3b); a linear year view across years.
+- [Hormiga Calendar on a desktop](/concepts/sections/calendar-desktop.md) —
+  **built 2026-12-07.** The phone's Calendar translated for a mouse and a wide
+  screen: a sidebar that stays, a toolbar, Tasks as a pane beside the calendar
+  (drag a task onto a day or an hour), the phone's pages in a panel,
+  press-and-drag to draw, move and stretch, Google Calendar's keys. The phone's
+  `CalUi` underneath; its own cache of the same `.miga`, taking turns through
+  the file.
 - [Tasks](/concepts/sections/tasks.md) — **built 2026-12-03.** The Calendar
   doubles as a tasks app: on the calendar, a task and done are three switches on
   any entry; who may see it is the kind (`event`, or a private `task`).

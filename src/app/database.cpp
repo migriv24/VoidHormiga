@@ -344,7 +344,7 @@ void HormigaApp::save_database_as(const std::string& path, bool background, bool
             remember_bundle(cur_miga);
             LanRuntime::claim_home(*this);
             if (!wc.cache.empty()) { // this cache is the new file's now (Rancho's reassign: nothing moves)
-                rancho::reassign(wc.cache, out, rancho::cache_root("hormiga"));
+                rancho::reassign(wc.cache, out, rancho::cache_root(wc_cache_app()));
                 wc_matched(at);
             }
             wc_title();

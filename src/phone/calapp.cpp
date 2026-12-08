@@ -505,7 +505,7 @@ void CalUi::add_button(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame&) {
 }
 
 std::string CalUi::make(HormigaApp& app, CalUi& c, bool task, long long day, int t0, int t1, const std::string& title,
-                        const std::set<std::string>& on_layers) {
+                        const std::set<std::string>& on_layers, long long last_day) {
     if (app.scene.mantle != kDataMantle) app.dispatch_and_reproject(std::string("use ") + kDataMantle);
     const std::string glyph = task ? tk::kGlyph : "event";
     const std::string name = app.mint_name(glyph);
@@ -515,6 +515,10 @@ std::string CalUi::make(HormigaApp& app, CalUi& c, bool task, long long day, int
     if (day >= 0) { // -1: a task for someday
         const tl::Ymd d = tl::ymd_of(day);
         cmds.push_back("set " + name + " date \"" + tk::iso(d.y, d.m, d.d) + "\"");
+        if (last_day > day) {
+            const tl::Ymd e = tl::ymd_of(last_day);
+            cmds.push_back("set " + name + " end_date \"" + tk::iso(e.y, e.m, e.d) + "\"");
+        }
         if (t0 >= 0) {
             cmds.push_back("set " + name + " start_time \"" + tl::hhmm(t0) + "\"");
             const int end = t1 > t0 ? t1 : t0 + 60;

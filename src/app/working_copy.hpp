@@ -17,6 +17,17 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
+
+/* WHOSE CACHES (2026-12-07): "hormiga", or a sibling app's on a desktop
+ * ("hormiga-calendar", desktop.cpp). Hormiga and Hormiga Calendar may be open
+ * side by side on one .miga; each works in a cache of its own, so no two
+ * processes write one SQLite file, and they take turns through the file as the
+ * phone apps do (app/folder_sync.cpp, desk/deskcal.cpp). Set before init. */
+inline std::string& wc_cache_app() {
+    static std::string app = "hormiga";
+    return app;
+}
 
 struct WorkingCopy {
     std::filesystem::path cache;   // the Rancho cache this working copy is; empty: not a cache

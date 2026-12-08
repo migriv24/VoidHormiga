@@ -8534,3 +8534,51 @@ without knowing which ones one person reads together.
 
 **Not done:** the round-three features on a real phone (the author has the
 APKs now); a macOS archive for 0.5.3.
+
+# Hormiga Calendar on a desktop (2026-12-07)
+
+The author asked for the phone's Calendar as a desktop application (Windows and
+Linux), with its philosophy and its UI/UX, everything on the phone synced and
+present, *"mostly tasks, as tasks are unique and not really on the current
+hormiga desktop thing"*; the full Hormiga stays the overview of everything
+([calendar-desktop](/concepts/sections/calendar-desktop.md)). Built beside
+other sessions' uncommitted work and kept out of its way: new files under
+`src/desk/`, and a few lines in the shared ones.
+
+- **`voidhormiga-calendar` (and `--app calendar`) opens a desktop window**
+  (1320×840, titled Hormiga Calendar) instead of the phone-shaped one;
+  `--phone` and its kin still play the phone's. The other flavours are
+  unchanged. `HormigaApp::desk_cal` holds it; `frame()` hands over to it as it
+  does to the phone.
+- **Translated, not redrawn**: a sidebar that stays (Create, a small month, the
+  views with their keys, the layers, the rest), a toolbar (Today, ‹ ›, the
+  month, Find a month, the views, Tasks), Tasks as a pane beside the calendar,
+  the phone's pages in a panel on the right, press-and-drag to draw, move and
+  stretch, a span of days dragged in Month, a quick popover where you clicked,
+  Google Calendar's keys. The table of each translation, and why, is in the
+  concept.
+- **Underneath it is the phone's `CalUi`**, in a `PhoneUi` the window owns (not
+  `app.phone`, so the app stays a desktop app). One change to it: `make` takes
+  a last day, so a dragged span is one entry with an `end_date`.
+- **Tasks on the desktop**, the author's point: the pane lists them in the
+  phone's buckets, adds them in a line that keeps the cursor, ticks them in the
+  box, and **plans one by dragging it onto a day or an hour** (an hour of it,
+  on the quarter hour; one batch, one undo); a right-click holds the rest.
+- **Its own cache of the same `.miga`** (`wc_cache_app()`, `hormiga-calendar`),
+  so it and Hormiga can have one database open side by side; it **takes turns
+  through the file**: on leaving the front it writes its changes in (when the
+  file did not change meanwhile), and on coming back it reads or merges the file
+  (`resumed()`). The full Hormiga does not take turns yet: **Q178**.
+- **A crash caught before shipping**: the Tasks pane read the task list before
+  a quick-added task was dispatched, and dispatching reprojects the scene, so
+  the rows held dangling pointers. The phone's pane already read it after; the
+  desktop's now does too.
+- **A harness finding**: a scripted `drag` straight after typing jumps the
+  pointer and presses in one frame, and ImGui, having seen keys, ignores hover
+  until the mouse moves, so the press missed the task's row. A real mouse
+  always moves first; a script now puts a `move` before such a drag.
+- **Driven in the harness** (Month, Week, drawing a block, the popover, Tasks,
+  a task dropped on an hour and on a day, the entry's panel, a span in Month,
+  the right-click menu) with no ImGui errors. **Not yet driven:** its letter
+  keys (the harness types only Enter, Back, Escape and Backspace), the two apps
+  side by side on one file, and a Linux build.

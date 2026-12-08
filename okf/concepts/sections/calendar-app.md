@@ -261,6 +261,14 @@ sideways scroll to nothing (`CalUi::pin_sideways`), so no sideways drag is ever
 a scroll, whatever a long title or a wrapped line measures. If the author sees
 it again, what text was in the row is the next clue.
 
+# On a desktop (2026-12-07)
+
+The same Calendar has a desktop window: a sidebar instead of the drawer, Tasks
+beside the calendar, these pages in a panel, press-and-drag instead of
+hold-then-drag. See [calendar-desktop](/concepts/sections/calendar-desktop.md).
+A change to the Calendar's logic here reaches it by construction; a change to
+how the phone draws does not.
+
 # Where the code is
 
 - `src/domain/timeline.hpp` — pure: civil days, spans and their scale, lanes

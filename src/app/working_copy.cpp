@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-fs::path cache_root() { return rancho::cache_root("hormiga"); }
+fs::path cache_root() { return rancho::cache_root(wc_cache_app()); }
 
 std::string fresh_suffix() {
     std::random_device rd;

@@ -11,6 +11,20 @@ fold into concepts and clear from here.
 
 # Open
 
+- **Q178 — should the full Hormiga take turns through the `.miga` too?**
+  (Opened 2026-12-07, with the desktop Calendar,
+  [calendar-desktop](/concepts/sections/calendar-desktop.md).) Hormiga Calendar
+  on a desktop works in a cache of its own and takes turns with other apps
+  through the file: it writes its changes into the `.miga` when it leaves the
+  front, and reads or merges the file when it comes back. The full Hormiga
+  still reads the file only at start and on Open, and writes it on Ctrl+S and
+  on close, so with both open side by side the Calendar sees Hormiga's changes
+  only after a save there, and Hormiga sees the Calendar's only on reopening.
+  **Lean: yes, the same two steps (on focus lost, save if this copy changed and
+  the file did not; on focus gained, `resumed()`), behind a setting that
+  defaults on; it is a change to the full app's saving, so it waits for the
+  author.**
+
 - **Q162 — several `.miga` open at once, as layers?** (Opened 2026-12-06.) The
   author foresees *"using multiple miga files at the same time, and more or less
   organizing them with layers"*: importing other people's calendars, sharing

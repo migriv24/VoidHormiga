@@ -256,6 +256,9 @@ struct HormigaApp {
     hormiga::phone::Flavor phone_flavor = hormiga::phone::Flavor::Full;
     void enable_phone(bool touch, std::unique_ptr<maiz::TextInputPlatform> keyboard = nullptr, float density = 1.0f,
                       hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full);
+    // HORMIGA CALENDAR ON A DESKTOP (src/desk/deskcal.hpp, 2026-12-07): its own window; null = not that app
+    struct DeskCal;
+    std::shared_ptr<DeskCal> desk_cal; void enable_desk_calendar(); void desk_cal_frame();
     void frame_prelude();           // merges, jobs, deferred commands: both front-ends
     void open_default_database(bool reopen_last, bool first_run); // a shell given no database, after init (app/database.cpp)
     void phone_frame();
@@ -1184,7 +1187,7 @@ public:
     void open_from_shell(const std::string& path); // `--open`, a double-clicked .miga (database.cpp)
     // THE WORKING COPY IS A CACHE OF THE .miga (2026-11-18, app/working_copy.cpp; Void Rancho's authority.md)
     WorkingCopy wc; std::string wc_boot_target(const std::string& open_arg); bool wc_boot(const std::string& miga); void wc_boot_unsaved(); void wc_switch(const std::filesystem::path& dir);
-    bool wc_open(const std::string& miga); void wc_new(); void wc_edited(); void wc_matched(unsigned long at); void wc_keep_aside(const char* why); void wc_title(); void wc_start_new() { new_database(); }
+    bool wc_open(const std::string& miga); void wc_new(); void wc_edited(); void wc_matched(unsigned long at); void wc_keep_aside(const char* why); void wc_title(); void wc_start_new(const std::string& workspace = "") { new_database(workspace); }
     // THE APPLICATION AS DATA (2026-11-15): a database's tabs and default layout (app/shell_app.cpp)
     ShellUi shellui;
     void shell_register(); void shell_load(); void shell_frame(); void shell_save_layout(); void shell_use_layout();

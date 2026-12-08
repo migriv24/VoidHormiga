@@ -59,9 +59,12 @@ Calendar's bar never rearranges Hormiga's.
 - **Desktop.** `voidhormiga-calendar`, `-maps` and `-notes` are the full
   `voidhormiga` binary **copied under three names** (`hormiga_sibling_apps` in
   `CMakeLists.txt`); the flavour is read from the name it was started as, and
-  `--app calendar|maps|notes|full` overrides it on any of them. A flavour starts
-  in phone mode. (They were first written as three executables compiled with a
-  define; that compiled the whole application four times for one string.)
+  `--app calendar|maps|notes|full` overrides it on any of them. Maps and Notes
+  start in phone mode; **Hormiga Calendar opens a desktop window of its own
+  since 2026-12-07** ([calendar-desktop](/concepts/sections/calendar-desktop.md)),
+  and `--phone` still plays the phone's. (They were first written as three
+  executables compiled with a define; that compiled the whole application four
+  times for one string.)
 - **Android.** One library per flavour (`HORMIGA_BUILD_FLAVORS=ON`, the
   `HORMIGA_APP_FLAVOR` define, `android/hormiga_android.cmake`), and
   `build_apk.ps1 -Flavor calendar|maps|notes` packages it as its own app —
@@ -175,7 +178,11 @@ Android activity.
 `[[links]]` that are real edges, daily notes, templates and to-dos, on the
 desktop's Notes tab, the phone's Notes screen and the `note` verb alike.
 
-**Calendar** doubles as a tasks app ([tasks](/concepts/sections/tasks.md),
+**Calendar has a desktop window** (2026-12-07,
+[calendar-desktop](/concepts/sections/calendar-desktop.md)): the phone's layout
+translated for a mouse, with Tasks beside the calendar, over the same `CalUi`;
+on one `.miga` beside the full Hormiga it works in a cache of its own and takes
+turns through the file. **Calendar** doubles as a tasks app ([tasks](/concepts/sections/tasks.md),
 2026-12-03): any entry can be a task, a task need not be on a day, and a
 private task becomes the organization's event and back. Since 2026-12-04 it
 has **its own layout** ([calendar-app](/concepts/sections/calendar-app.md)):

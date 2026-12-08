@@ -302,7 +302,9 @@ BUDGET = {
     # 1374 -> 1392 (2026-12-04): one folder the Hormiga apps share -- two host
     # hooks (all-files access), resuming from a file another app changed, and
     # moving a database to a folder (app/folder_sync.cpp, documented there).
-    'src/app/app.hpp': 1392,
+    # 1392 -> 1395 (2026-12-07): Hormiga Calendar's desktop window: the DeskCal
+    # member and its two entry points (desk/deskcal.hpp documents it, not here).
+    'src/app/app.hpp': 1395,
     'src/domain/hormiga_allomone.cpp': 900,
     # NEW ENTRY 2026-08-28 (was on the 1000 default): two effects the field
     # report asked for -- `query`, which is `ls --tag` plus the clock because

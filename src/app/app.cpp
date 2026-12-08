@@ -2546,6 +2546,10 @@ void HormigaApp::frame() {
         phone_frame();
         return;
     }
+    if (desk_cal) { // Hormiga Calendar's desktop window (desk/deskcal.cpp)
+        desk_cal_frame();
+        return;
+    }
 
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {
