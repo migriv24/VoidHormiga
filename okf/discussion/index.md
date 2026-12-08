@@ -68,3 +68,8 @@ entry itself stays as it was written.
   Save had to be pressed twice because the keyboard went down under the finger,
   and the harness had no keyboard; a sideways swipe came back after its fix and
   was not reproduced. The harness has a keyboard and a `probe` now.
+- [2026-12-07 — the phone that never rested](/discussion/2026-12-07-the-phone-that-never-rested.md):
+  a laptop could not find a phone sharing a database, and sharing drained the
+  phone. Its shell drew every vsync, held the multicast lock in the background,
+  and let the phone sleep while it was the one being looked for; Discover had
+  nothing to offer but *Looking...*.

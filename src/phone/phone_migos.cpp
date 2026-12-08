@@ -222,6 +222,14 @@ void HormigaApp::PhoneUi::migos(HormigaApp& app, PhoneUi& ph, Frame&) {
     if (rt.sharing) {
         ImGui::TextColored(ImVec4(0.35f, 0.70f, 0.40f, 1.0f), ICON_FA_TOWER_BROADCAST "  Shared from this phone");
         maiz::dim_wrapped("Devices on this network can ask to join. You are asked each time, on any screen.");
+        /* Findable only while in front (2026-12-07): the shell keeps the screen
+         * on while sharing (android/src/main_android.cpp), and says why here. */
+        maiz::dim_wrapped("Keep Hormiga open while someone joins: a phone that sleeps or switches app cannot be "
+                          "found, so the screen stays on until you stop sharing.");
+        if (!rt.my_networks.empty()) {
+            ImGui::TextDisabled("If the other device cannot find this phone, type this address there:");
+            for (const auto& n : rt.my_networks) ImGui::BulletText("%s", n.c_str());
+        }
         if (ImGui::Button("Stop sharing", ImVec2(-FLT_MIN, 0))) LanRuntime::stop_sharing(app);
     } else {
         maiz::dim_wrapped("Let others on this network join this database from this phone. Its room key then lives "

@@ -65,7 +65,13 @@ std::string first_letter(const std::string& name) {
     return s;
 }
 
+void draw_my_addresses(const LanRuntime& rt, const char* who); // below, beside Discover's help
+
 }  // namespace
+
+bool LanRuntime::wants_screen_on(const HormigaApp& app) {
+    return app.lan && (app.lan->sharing || app.lan->joining);
+}
 
 void HormigaApp::draw_share_window() {
     LanRuntime::draw_windows(*this);
@@ -299,6 +305,7 @@ void LanRuntime::draw_share(HormigaApp& app) {
         } else {
             ImGui::TextColored(ImVec4(0.4f, 0.85f, 0.5f, 1), ICON_FA_WIFI "  %s", status.c_str());
             ImGui::TextDisabled("Anyone on this network can see that it is offered. Nothing is sent until you allow someone.");
+            draw_my_addresses(rt, "This computer"); // for a device that cannot find it: Discover asks by address
             if (ImGui::Button("Stop sharing", ImVec2(-1, 0))) stop_sharing(app);
         }
         if (!rt.plan.items.empty()) {
@@ -428,6 +435,74 @@ void LanRuntime::draw_home(HormigaApp& app) {
 
 /* ── Discover databases ─────────────────────────────────────────────────────── */
 
+namespace {
+
+/* Where this device is, for the other device's "join by address" (the lines
+ * LanRuntime::tick reads every few seconds: "Wi-Fi  10.0.0.42"). */
+void draw_my_addresses(const LanRuntime& rt, const char* who) {
+    if (rt.my_networks.empty()) {
+        maiz::dim_wrapped("This device is not on a local network right now.");
+        return;
+    }
+    ImGui::TextDisabled("%s is at:", who);
+    for (const auto& n : rt.my_networks) ImGui::BulletText("%s", n.c_str());
+}
+
+void draw_discover_help(HormigaApp& app) {
+    LanRuntime& rt = LanRuntime::of(app);
+    ImGui::Spacing();
+    ImGui::TextColored(ImVec4(0.95f, 0.7f, 0.3f, 1), ICON_FA_TRIANGLE_EXCLAMATION "  Nothing found yet");
+    maiz::dim_wrapped("The sharing device has to stay open on its sharing screen. A phone that goes to sleep, "
+                      "or that is switched to another app, stops being findable within seconds.");
+    maiz::dim_wrapped("Both devices have to be on the same Wi-Fi: the first numbers of their addresses match "
+                      "(10.0.0.x and 10.0.0.y).");
+    draw_my_addresses(rt, "This device");
+    if (!app.phone)
+        maiz::dim_wrapped("On Windows, if a window asked whether to let Hormiga use the network, it has to be "
+                          "allowed (Windows Security > Firewall > Allow an app through firewall).");
+    maiz::dim_wrapped("Public Wi-Fi (libraries, cafes, hotels) usually keeps devices apart, and no app can get "
+                      "past it: put both on one phone's hotspot instead.");
+
+    ImGui::TextDisabled("Or ask by the address the sharing device shows:");
+    static char typed[48] = {};
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    const bool enter = ImGui::InputTextWithHint("##join_addr", "10.0.0.42", typed, sizeof typed,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(rt.joining || rt.me.username.empty());
+    const bool ask = ImGui::Button("Ask to join##by_addr") || enter;
+    ImGui::EndDisabled();
+    if (!ask) return;
+    std::string a(typed);
+    while (!a.empty() && a.back() == ' ') a.pop_back();
+    while (!a.empty() && a.front() == ' ') a.erase(a.begin());
+    int port = hormiga::collab::kShareStreamPort; // what every Share over LAN node starts with
+    if (const auto colon = a.find(':'); colon != std::string::npos) {
+        port = std::atoi(a.c_str() + colon + 1);
+        a.resize(colon);
+    }
+    auto said = [&rt](const std::string& why) { // shown under "Joining", below
+        std::lock_guard<std::mutex> lk(rt.mu);
+        rt.join_status = "could not ask";
+        rt.join_error = why;
+    };
+    if (!maiz::lan::Ipv4::parse(a) || port <= 0 || port > 65535) {
+        said("that is not an address like 10.0.0.42");
+        return;
+    }
+    hormiga::lan::Offer o;
+    o.peer_id = "typed:" + a;
+    o.address = a;
+    o.port = port;
+    o.user = "the device at " + a;
+    o.db = "Shared from " + a;
+    std::string err;
+    const fs::path dest = fs::path(rt.dest) / hormiga::lan::file_stem(o.db);
+    if (!LanRuntime::start_join(app, o, dest, err)) said(err);
+}
+
+}  // namespace
+
 void LanRuntime::draw_discover(HormigaApp& app) {
     of(app).discovering = true;
     ImGui::SetNextWindowSize(ImVec2(520, 520), ImGuiCond_FirstUseEver);
@@ -465,6 +540,19 @@ void LanRuntime::draw_discover_body(HormigaApp& app) {
     const auto found = offers(app);
     if (found.empty()) {
         maiz::dim_wrapped("Looking... (the other device needs Share database > Share over local network)");
+    }
+    /* NOTHING FOUND, SAID AND ANSWERED (2026-12-07). The author shared from a
+     * phone and the laptop showed "Looking..." for good, with nothing to try.
+     * After a few seconds this says what keeps devices apart, in the order it
+     * happens, and offers the last path: the sharing device's address, which
+     * its own sharing screen shows. A join by address is the same join (the
+     * code on both screens, the host's Allow); only the finding is skipped. */
+    {
+        static double opened = -1.0, drawn = -1.0;
+        const double now = ImGui::GetTime();
+        if (drawn < 0.0 || now - drawn > 1.0) opened = now; // the list was just opened
+        drawn = now;
+        if (found.empty() && now - opened > 8.0) draw_discover_help(app);
     }
     for (const auto& o : found) {
         ImGui::PushID(o.peer_id.c_str());

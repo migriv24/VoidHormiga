@@ -248,6 +248,9 @@ struct LanRuntime {
     /* Once a frame: the beacon's payload, presence in and out, thread results
      * into the log. Cheap when nothing is shared. */
     static void tick(HormigaApp& app, double now);
+    /* Sharing or joining right now: a phone keeps its screen on meanwhile,
+     * since in the background it can be neither found nor asked (ui/share.cpp). */
+    static bool wants_screen_on(const HormigaApp& app);
 
     /* Runes removed from a document before it leaves this device. */
     /* `antfarm_too`: member sync also leaves the Antfarm out -- wiring and keys come

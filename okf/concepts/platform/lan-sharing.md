@@ -498,6 +498,25 @@ open ports on the network; Windows shows its "allow public and private networks"
 prompt for `voidhormiga.exe`. That is the operating system doing its job, and
 answering it is the person's decision, not the application's.
 
+**A sharing phone is findable only while it is in front (2026-12-07).** In the
+background Android pauses Hormiga and soon freezes it, and the beacon stops with
+it. So while a phone shares a database or joins one, its screen stays on
+(`ANativeActivity_setWindowFlags`, in the Android shell), and its sharing screen
+says so and shows its address. The multicast lock is held only while the app is
+in front: a lock held in the background keeps the Wi-Fi chip waking for every
+broadcast on the network. And the shell no longer draws at every vsync: at the
+screen's rate only while something moves, four frames a second otherwise
+([the phone that never rested](/discussion/2026-12-07-the-phone-that-never-rested.md)).
+
+**When Discover finds nothing, it says why and asks by address.** Discover still
+listens without announcing (§2). After eight seconds with nothing found it shows
+what keeps devices apart (the host asleep, two networks, the firewall, public
+Wi-Fi's client isolation), this device's own addresses, and a field for the
+host's address, `10.0.0.42` or `10.0.0.42:47733`, which the host's sharing screen
+shows. A join by address is the same join: the code on both screens and the
+host's Allow. Only the finding is skipped, so the folder is named for the address
+rather than the database.
+
 # Boundaries
 
 - **Joining carries keys; syncing never does.** Two paths, kept two. A refresh

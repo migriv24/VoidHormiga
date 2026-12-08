@@ -19,6 +19,7 @@
  *     no shell, no opening URLs. The app treats an absent hook as "not on this
  *     device". */
 #include "app/app.hpp"
+#include "app/lan_share.hpp"   // sharing or joining keeps the screen on
 #include "IconsFontAwesome6.h" // vendor/fonts: the icon codepoints
 
 #include "imgui.h"
@@ -38,6 +39,8 @@
 #include <android/asset_manager.h>
 #include <android/configuration.h>
 #include <android/log.h>
+#include <android/native_activity.h> // ANativeActivity_setWindowFlags
+#include <android/window.h>          // AWINDOW_FLAG_KEEP_SCREEN_ON
 #include <android_native_app_glue.h>
 #include <jni.h>
 #include <EGL/egl.h>
@@ -45,6 +48,7 @@
 
 #include <algorithm>
 #include <cstdlib> // setenv
+#include <ctime>   // clock_gettime: when the screen may idle
 #include <filesystem>
 #include <memory>
 
@@ -184,7 +188,46 @@ struct Shell {
      * rotation and a change of navigation mode move it. */
     maiz::SafeArea safe;
     int safe_age = 1 << 20;
+    /* A PHONE THAT IS NOT TOUCHED DRAWS FOUR TIMES A SECOND (2026-12-07). This
+     * shell drew a frame at every vsync, 60 to 120 a second, for as long as the
+     * app was in front, whether anything moved or not: a phone left open on the
+     * sharing screen, waiting for a laptop, emptied its battery doing nothing.
+     * Now it draws at the screen's rate while something moves (a finger down, a
+     * list gliding, text being typed, and `kLively` seconds after any touch or
+     * system event, which covers a fling's coast and a screen's transition),
+     * and otherwise wakes every `kIdleMs`: often enough that a request to join,
+     * a member arriving or a sync's progress shows up within a quarter second. */
+    double lively_until = 0.0;
+    bool foreground = true;
+    /* The Wi-Fi multicast lock (see backends_up): wanted while the LAN beacon
+     * runs, held only while the app is in front, because a held lock keeps the
+     * Wi-Fi chip waking for every broadcast on the network, screen off or not. */
+    std::shared_ptr<std::unique_ptr<maiz::lan::MulticastLock>> lan_lock =
+        std::make_shared<std::unique_ptr<maiz::lan::MulticastLock>>();
+    bool lan_wanted = false;
+    bool screen_kept = false; // FLAG_KEEP_SCREEN_ON, while sharing or joining
 };
+
+constexpr double kLively = 2.5;
+constexpr int kIdleMs = 250;
+
+double now_s() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+void lively(Shell& s, double seconds = kLively) { s.lively_until = std::max(s.lively_until, now_s() + seconds); }
+
+/* Take or let go of the lock to match what the app wants and where it is. */
+void sync_lan_lock(Shell& s) {
+    const bool hold = s.lan_wanted && s.foreground;
+    if (!hold) {
+        s.lan_lock->reset();
+        return;
+    }
+    if (!*s.lan_lock) *s.lan_lock = std::make_unique<maiz::lan::MulticastLock>(s.aapp->activity, "voidhormiga-lan");
+}
 
 bool egl_init(Shell& s) {
     s.display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -348,14 +391,12 @@ void backends_up(Shell& s) {
          * Without it Android's Wi-Fi drops the broadcast and multicast it
          * receives: the phone was heard by a desktop but never heard one, which
          * a home router that turns multicast into unicast happens to hide. */
-        {
-            auto lock = std::make_shared<std::unique_ptr<maiz::lan::MulticastLock>>();
-            app.on_lan_listening = [aapp, lock](bool on) -> std::string {
-                if (!on) { lock->reset(); return {}; }
-                if (!*lock) *lock = std::make_unique<maiz::lan::MulticastLock>(aapp->activity, "voidhormiga-lan");
-                return (*lock)->held() ? std::string() : (*lock)->error();
-            };
-        }
+        app.on_lan_listening = [&s](bool on) -> std::string {
+            s.lan_wanted = on;
+            sync_lan_lock(s); // held only while in front (Shell::lan_lock)
+            if (!*s.lan_lock) return {};
+            return (*s.lan_lock)->held() ? std::string() : (*s.lan_lock)->error();
+        };
         app.on_load_texture = gl_load_texture;
         /* Which app this APK is: the full Hormiga, or one of its dedicated
          * siblings (Calendar, Maps, Notes). The flavour library carries the
@@ -387,7 +428,12 @@ void backends_down(Shell& s) {
 
 void on_cmd(android_app* a, int32_t cmd) {
     Shell& s = *(Shell*)a->userData;
+    lively(s, 1.0); // a new window, a rotation, coming back: draw it at once
     switch (cmd) {
+    case APP_CMD_GAINED_FOCUS:
+        s.foreground = true;
+        sync_lan_lock(s);
+        break;
     case APP_CMD_INIT_WINDOW: backends_up(s); break;
     case APP_CMD_TERM_WINDOW: backends_down(s); break;
     // leaving the foreground: save now, since Android may end the process
@@ -395,6 +441,8 @@ void on_cmd(android_app* a, int32_t cmd) {
     // shutdown() also releases the Human floor claim, which an agent would wait
     // on; no agent runs on a phone, so the floor has nobody to hold it from.
     case APP_CMD_RESUME: // "Open with" on a .miga while Hormiga was already running
+        s.foreground = true;
+        sync_lan_lock(s);
         if (s.app_ready) {
             maiz::android_opened_document(a->activity, (s.app.base_dir / "incoming").string());
             // another Hormiga app may have changed the database in the shared
@@ -403,6 +451,10 @@ void on_cmd(android_app* a, int32_t cmd) {
         }
         break;
     case APP_CMD_PAUSE:
+        s.foreground = false;
+        sync_lan_lock(s); // not while in the background: it keeps the Wi-Fi awake
+        if (s.app_ready) s.app.shutdown();
+        break;
     case APP_CMD_SAVE_STATE:
         if (s.app_ready) s.app.shutdown();
         break;
@@ -455,6 +507,7 @@ bool gate_motion(AInputEvent* ev) {
 int32_t on_input(android_app* a, AInputEvent* ev) {
     Shell& s = *(Shell*)a->userData;
     if (!s.backends_ready) return 0;
+    lively(s); // a touch, a key: draw at the screen's rate for a moment
     if (s.app_ready && gate_motion(ev)) return 1;
     return ImGui_ImplAndroid_HandleInputEvent(ev);
 }
@@ -474,6 +527,29 @@ void render_frame(Shell& s) {
     maiz::reserve_safe_area(s.safe); // before the phone's own bars, which then sit inside it
     maiz::touch_gate_frame(maiz::default_touch_gate(), s.density); // taps, presses, scrolls, pinches
     s.app.frame(); // the phone front-end: it runs the platform keyboard itself
+    /* What still moves without a new event: a finger held still (a press
+     * arming), a list gliding, text being typed (the keyboard's characters
+     * arrive by JNI, not through the looper). */
+    {
+        const maiz::TouchGate& g = maiz::default_touch_gate();
+        if (g.mode != maiz::TouchGate::Mode::Idle || g.gliding || g.scrolling || ImGui::GetIO().WantTextInput ||
+            ImGui::IsAnyMouseDown())
+            lively(s, 0.5);
+    }
+    /* SHARING KEEPS THE SCREEN ON (2026-12-07). A phone is findable only while
+     * Hormiga is in front: in the background Android pauses it, then freezes
+     * the process, and its beacon stops. The author shared from a phone, went
+     * to the laptop, and the laptop found nothing. So while this phone shares
+     * a database or joins one, its screen stays on; the person who asks to join
+     * also needs it on, to be allowed in. Off again the moment it stops. */
+    {
+        const bool keep = LanRuntime::wants_screen_on(s.app);
+        if (keep != s.screen_kept) {
+            s.screen_kept = keep;
+            ANativeActivity_setWindowFlags(s.aapp->activity, keep ? AWINDOW_FLAG_KEEP_SCREEN_ON : 0,
+                                           keep ? 0 : AWINDOW_FLAG_KEEP_SCREEN_ON);
+        }
+    }
     ImGui::Render();
     EGLint w = 0, h = 0;
     eglQuerySurface(s.display, s.surface, EGL_WIDTH, &w);
@@ -502,8 +578,10 @@ void android_main(android_app* a) {
     while (true) {
         int events;
         android_poll_source* source;
-        // render-driven: poll without blocking while we can draw
-        while (ALooper_pollOnce(s.backends_ready ? 0 : -1, nullptr, &events, (void**)&source) >= 0) {
+        /* Render-driven while something moves (Shell::lively_until); otherwise
+         * wait for an event, but no longer than kIdleMs; with no window, wait. */
+        const int wait_ms = !s.backends_ready ? -1 : now_s() < s.lively_until ? 0 : kIdleMs;
+        while (ALooper_pollOnce(wait_ms, nullptr, &events, (void**)&source) >= 0) {
             if (source) source->process(a, source);
             if (a->destroyRequested) {
                 if (s.app_ready) s.app.shutdown();

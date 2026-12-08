@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -260,32 +260,27 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.5.4",
-    "previous": "0.5.3",
+    "version": "0.5.5",
+    "previous": "0.5.4",
     "change": "compatible",
-    "date": "2026-12-07",
-    "summary": "Hormiga Calendar on a computer: a desktop window of its own, with Tasks beside the calendar",
+    "date": "2026-12-08",
+    "summary": "Sharing over Wi-Fi: a phone that saves its battery, stays findable while it shares, and a Join that says why nothing was found",
     "adds": [
-      "Hormiga Calendar on Windows and Linux opens a desktop window: a sidebar with a small month, the views and the layers; a toolbar with Today, back and forward, the month, Find a month and the views",
-      "Tasks in a pane beside the calendar: add them in one line, tick them, and drag one onto a day or an hour to plan it. A right-click holds the rest: today, tomorrow, someday, Evolve, delete",
-      "With a mouse: drag on empty hours to make an event, drag an event to move it (to another day too), and drag its lower edge to make it longer. In Month, drag across days for an event that lasts several days",
-      "An event's page, a layer's page, Evolve, the Trash and Settings open in a panel on the right, so the calendar stays in view",
-      "Keyboard shortcuts as in other calendars: T for today, D X W M Y A for the views, J and K to step, C for a new event, / to find, ? lists them all",
-      "Hormiga and Hormiga Calendar can have the same database open side by side: the Calendar writes its changes into the file when you switch away from it, and reads or merges the file when you come back"
+      "On a phone, Hormiga draws the screen only while something moves, instead of 60 to 120 times a second all the time: an open, untouched Hormiga uses far less battery",
+      "While a phone shares a database or joins one, its screen stays on: a phone that sleeps or switches app cannot be found. The sharing screen says so and shows the phone's address",
+      "On a phone, the Wi-Fi setting that lets it hear other devices is held only while Hormiga is open in front, so it no longer keeps the Wi-Fi awake in the background",
+      "Join a shared database: when nothing is found after a few seconds, it says what usually keeps devices apart, shows this device's address, and lets you type the address of the device that shares. It is the same join, with the code on both screens and the other person's Allow",
+      "Share this database on a computer shows the computer's address too"
     ],
     "behavior_changes": [
       {
-        "what": "ON A COMPUTER, HORMIGA CALENDAR OPENS A DESKTOP WINDOW instead of the phone-shaped one. Starting it with --phone shows the phone's layout, as before.",
-        "who_is_affected": "Anyone who opened Hormiga Calendar from the Start menu or the voidhormiga-calendar program."
-      },
-      {
-        "what": "ON A COMPUTER, HORMIGA CALENDAR KEEPS ITS OWN WORKING COPY of a database, beside Hormiga's, so the two can be open at once. If Hormiga Calendar has changes you have not saved, save them before updating.",
-        "who_is_affected": "Anyone who used Hormiga Calendar on a computer."
+        "what": "WHILE A PHONE SHARES OR JOINS A DATABASE, ITS SCREEN STAYS ON, until sharing stops or the join ends.",
+        "who_is_affected": "Anyone who shares a database from a phone, or joins one on a phone."
       }
     ],
     "read_more": [
-      "okf/concepts/sections/calendar-desktop.md",
-      "okf/concepts/sections/calendar-app.md"
+      "okf/concepts/platform/lan-sharing.md",
+      "okf/discussion/2026-12-07-the-phone-that-never-rested.md"
     ]
   },
   "update": {

@@ -8621,3 +8621,40 @@ other sessions' uncommitted work and kept out of its way: new files under
 
 **Not done:** the desktop Calendar on a Linux screen (the archive is built, not
 yet run); its letter keys driven by a script; an Apple Silicon build.
+
+## A phone that rests, and a Discover that says why (2026-12-07)
+
+- **The report.** The author: *"i tried sharing from my phone, and on the
+  computer, it couldn't find anything"*, and *"sharing a database drains battery
+  super quick"*; no logs. Reviewed both ends' networking; the why is in
+  [the phone that never rested](/discussion/2026-12-07-the-phone-that-never-rested.md).
+- **Measured on the author's computer:** multicast passes on the Wi-Fi (other
+  devices' mDNS arrived), and every installed Hormiga has a firewall allow rule
+  on the network's profile. So the likeliest cause is the phone itself: asleep or
+  in the background, its process is paused and the beacon stops.
+- **The Android shell rests** (`android/src/main_android.cpp`): it draws at
+  the screen's rate only while something moves (a finger, a glide, a scroll,
+  typing, and 2.5 s after any touch or system event) and otherwise wakes four
+  times a second, enough for the LAN's own rhythm (3 s announcements). The
+  multicast lock is held only while the app is in front (focus and resume take
+  it; pause lets it go). While sharing or joining, the screen stays on
+  (`LanRuntime::wants_screen_on`, `AWINDOW_FLAG_KEEP_SCREEN_ON`), and only then.
+- **The phone's sharing screen says so** (`phone/phone_migos.cpp`): keep Hormiga
+  open while someone joins, and this phone's address, for the other device to
+  type.
+- **Discover answers "nothing"** (`ui/share.cpp`): after eight seconds with
+  nothing found it says what keeps devices apart (the sharing device asleep, a
+  different Wi-Fi, the Windows firewall on a desktop, public Wi-Fi), shows this
+  device's addresses, and asks by address (`addr` or `addr:port`, the share
+  port by default). It is the same join: the code on both screens and the
+  host's Allow. The desktop Share window shows this computer's address too.
+  Discover still never announces while looking.
+- **Driven in the harness:** the desktop Calendar, with no beacon so nothing
+  could be found, showed the help after eight seconds; typing `127.0.0.1` asked a
+  CLI host sharing on this machine, which allowed it and sent the database, and
+  the joined database opened. A harness note: a single `sleep` longer than a
+  second looks like the window being reopened to the eight-second timer, so the
+  wait is stepped in half seconds. The Android objects compile.
+- **Not verified on a phone.** The frame rate at rest, the battery use, the
+  screen staying on while sharing, and a laptop finding a phone that shares:
+  for the author to try. Released as 0.5.5.
