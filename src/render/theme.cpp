@@ -105,6 +105,7 @@ std::string site_css(const SiteTheme& t) {
     const std::string on_accent = ink_on(t.accent);
     const std::string on_accent2 = ink_on(t.accent2);
     const std::string on_accent_dark = ink_on(t.accent_dark);
+    const std::string on_gradient = ink_on_pair(t.accent, t.accent2); // B4: both ends
     // muted text is the classic failure: a grey chosen against white, then used
     // on a tinted band. Rescued against the page background at the chosen floor.
     const std::string muted = meet_contrast("#6b6b6b", t.bg, floor_ratio);
@@ -124,7 +125,7 @@ std::string site_css(const SiteTheme& t) {
         ":root{--accent:" + t.accent + ";--accent2:" + t.accent2 +
         ";--accent-lite:" + t.accent_lite + ";--accent-dark:" + t.accent_dark +
         ";--on-accent:" + on_accent + ";--on-accent2:" + on_accent2 +
-        ";--on-accent-dark:" + on_accent_dark +
+        ";--on-accent-dark:" + on_accent_dark + ";--on-gradient:" + on_gradient +
         ";--ink:" + t.ink + ";--muted:" + muted + ";--prose:" + prose_ink +
         ";--line:" + line_tok + ";--bg:" + t.bg + ";--card:" + card_tok + ";"
         "--gap:" + std::to_string(gap) + "px;"
@@ -168,6 +169,12 @@ std::string site_css(const SiteTheme& t) {
     // renderer adds it to the <body> tag directly (see render_site). This var
     // records the choice for that stamp:
     css += std::string("/*preset:") + presetClass + "*/\n";
+    /* VIEW TRANSITIONS (2026-12-05, website/motion.md): a multi-page static
+     * site crossfades between its pages with one at-rule and no script. Off
+     * for a still site, and for a visitor who asks for less motion. */
+    if (t.motion >= 1)
+        css += "@view-transition{navigation:auto}\n"
+               "@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}}\n";
     /* The computed half (tokens derived from this org's theme) is built
      * above; the static half is a REAL stylesheet at src/render/web/style.css,
      * embedded at build time by tools/embed_asset.py. Nothing is fetched at

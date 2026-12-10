@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Identity — who made this change
-description: "The three different things a conventional design collapses into one users table: the admin profile (a key on a device), the signed-in identity (a provider's claim), and the contact (a rune, a person). What attribution means when there is no server, why an admin profile is a credential rather than a person, and why permissions stay tags."
+description: "The three different things a conventional design collapses into one users table: the admin profile (a key on a device), the signed-in identity (a provider's claim), and the contact (a rune, a person). What attribution means in a mesh of peers, with or without a station, why an admin profile is a credential rather than a person, and why permissions stay tags."
 tags: [status:current, audience:dev, confidence:asserted]
 timestamp: 2026-08-27T00:00:00Z
 ---

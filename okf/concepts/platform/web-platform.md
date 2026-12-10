@@ -155,8 +155,8 @@ Ground rule 2 says no credentials in the repo, ever; a config field that holds a
 token is a credential in the state document, which is the same mistake wearing a
 different hat.
 
-**Nothing is seeded.** A fresh org still ships local-only. Cloud agents are
-things a person adds, never a default — unchanged from 2026-08-05.
+**Nothing is seeded.** A fresh org still ships local-first, working with no
+network at all. Cloud agents are things a person adds, never a default — unchanged from 2026-08-05.
 
 ---
 
@@ -394,6 +394,8 @@ instinct **for infrastructure only**. It does not touch ground rule 5 — third
 party *code* is still vendored, no package managers — and it does not touch
 local-first: a fresh org still ships working with no network at all. What is now
 permitted is *paying a vendor to run a service the org has chosen to add*.
+(2026-12-03: and running a station of its own, so that members in different
+states share one database; see [network posture](/concepts/foundation/network-posture.md).)
 
 Recorded here because §2's recommendation (Supabase) was partly reasoned from
 the old constraint, and a stance that changes silently is not a stance.

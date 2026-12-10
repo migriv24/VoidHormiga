@@ -141,8 +141,25 @@ void HormigaApp::draw_document_canvas(float body_h) {
         if (g == "narrative" || g == "footer") return "text";
         return nullptr; // link edits via the inspector (it has the target UI)
     };
-    ImU32 acc_col = ImGui::ColorConvertFloat4ToU32(
-        ImVec4(theme_accent[0], theme_accent[1], theme_accent[2], 1.0f));
+    /* THE DOCUMENT'S OWN ACCENT (B2, 2026-12-05). A document may wear its own
+     * theme (`<doc>:theme.*`); the canvas painted the organization's accent
+     * over it, so a site designed in orange was edited in the org's gold. */
+    ImVec4 acc_v(theme_accent[0], theme_accent[1], theme_accent[2], 1.0f);
+    {
+        static std::string memo_key;
+        static ImVec4 memo_v;
+        const std::string key = cur_doc + "@" + std::to_string(model_gen);
+        if (key != memo_key) { // read once per change, not once per frame
+            memo_key = key;
+            memo_v = acc_v;
+            const std::string hex = read_site_theme(core, cur_doc).accent;
+            unsigned r = 0, g = 0, b = 0;
+            if (hex.size() == 7 && std::sscanf(hex.c_str() + 1, "%02x%02x%02x", &r, &g, &b) == 3)
+                memo_v = ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+        }
+        acc_v = memo_v;
+    }
+    ImU32 acc_col = ImGui::ColorConvertFloat4ToU32(acc_v);
 
     // ── PAGE tab-strip (W2): switch which page the canvas edits; "+ Page"
     // mints one. No pages yet = a single implicit document (the strip shows
@@ -333,9 +350,7 @@ void HormigaApp::draw_document_canvas(float body_h) {
             } else if (n.glyph == "stat") {
                 std::string num = field_value(n, "number");
                 ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.7f);
-                ImGui::PushStyleColor(ImGuiCol_Text,
-                                      ImVec4(theme_accent[0], theme_accent[1],
-                                             theme_accent[2], 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, acc_v);
                 ImGui::TextUnformatted(num.empty() ? "0" : num.c_str());
                 ImGui::PopStyleColor();
                 ImGui::PopFont();
@@ -1306,8 +1321,10 @@ void HormigaApp::draw_builder_section(float /*avail_h*/) {
                 if (!cur_img.empty())
                     ImGui::TextDisabled("photo band: text renders white over a\n"
                                         "dark gradient (auto full-bleed)");
+                draw_band_motion(*sel, myrow, mypage); // layout, height, video, drift
                 ImGui::Spacing();
             }
+            draw_motion_inspector(*sel); // ui/builder_motion.cpp
 
             // FILTER builder (author #2: no more typing AND/OR). For query-
             // backed elements — tag chips + an AND/OR joiner; the raw string is

@@ -28,7 +28,56 @@ timestamp: 2026-11-18T00:00:00Z
 - ✅ The block glyphs are linted again; the newsletter renders `divider bar`,
   `link_style text` and a named `flier`
 
+## Built (2026-12-05): motion, layers and symbols
+
+- ✅ **Motion** ([motion](/concepts/website/motion.md)):
+  - `theme.motion` 0/1/2 and page cross-fades;
+  - eleven entrances and ten moving-heading presets (words, letters, lines,
+    rotating words, scramble, typewriter, highlight, a drawn underline, a
+    gradient sweep, a weight wave);
+  - loops, hovers (lift, tilt with glare, spotlight, magnetic...), blends;
+  - **reactions between blocks** (`react_to`/`react_on`/`reaction`);
+  - parallax and pointer depth;
+  - count-up stats;
+  - a hero's background video and slow zoom/pan;
+  - the reading bar and the pointer companion (`theme.cursor`).
+- ✅ **Layers** ([layers](/concepts/website/layers.md)):
+  - `band_layout stack` (placed, stacked layers), `deck` (sticky) and `pin`
+    (sideways);
+  - a band's video, drift and own scroll speed;
+  - the `picture` and `icon` blocks;
+  - the whole Lucide set (2,184) and `:name:` symbols in text.
+- ✅ **In the Builder**:
+  - a *Motion & interaction* section on every block (with the layer frame to
+    drag);
+  - the row's layout, height, video and drift;
+  - *Motion* and *Pointer* on the Style tab;
+  - symbol search;
+  - the canvas paints the document's own accent.
+- ✅ **The Storefront template** and `cat-store`.
+- ✅ Fixed:
+  - map tiles on a page opened from a file (blocked by OpenStreetMap; now a
+    plain ground and a note);
+  - Save as template and the newsletter preview losing a document's own theme;
+  - stats and quotes ignoring a band's colours;
+  - gradient text contrast judged against one end;
+  - `calendar_embed mode agenda`;
+  - stale files left in `site/assets`;
+  - a warning for a photo too small for its slot;
+  - carousel arrows that cannot move are disabled, and hidden when the row fits;
+  - the live preview keeps its scroll and carousel positions across a reload.
+
 ## Next
+
+- ⬜ **Variable fonts**: a weight axis for `weight-wave` and a scroll-driven
+  weight. Today `weight-wave` steps between the embedded weights.
+- ⬜ **Tabs, a timeline, a vertical span and a type specimen** as blocks, from
+  the design client's wishlist.
+- ⬜ **A dark/light switch** on the page (today the visitor's system decides).
+- ⬜ **Lottie or another vector animation format**: a vendoring question
+  ([developer questions](/developer_questions.md)).
+- ⬜ **A live motion preview in the Builder canvas.** Today the browser preview
+  shows motion, and the canvas shows the fields.
 
 - ⬜ **The Style tab edits a document's own theme**, with a "use the
   organization's" switch. Today the tab only warns.
@@ -55,10 +104,10 @@ Each built **generically**, so one site's art direction becomes vocabulary
 
 - ⬜ **Hover swap**: an `image_grid`/`gallery` tile that shows a second image
   on hover (a `hover` relation between images).
-- ⬜ **A pinned horizontal row**: a band whose blocks scroll sideways while the
-  page holds still.
-- ⬜ **Scroll scenes**: a band that fades and scales its contents with scroll
-  progress (CSS scroll-driven animations, with a reduced-motion fallback).
+- ✅ **A pinned horizontal row** (`band_layout pin`, 2026-12-05).
+- 🔨 **Scroll scenes**: per-block `parallax` uses CSS scroll-driven animations
+  where the browser has them, with a script fallback (2026-12-05); a whole band
+  that fades and scales with scroll progress is not built.
 - ⬜ **Split doors**: two large panels that grow on hover (the feature card's
   `bold` style, sized as a band).
 - ⬜ **A store-like product row**, from a database's own kind with a `price`.

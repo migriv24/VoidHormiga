@@ -37,7 +37,7 @@ of blocks (`Build::block(glyph, name, page, row, fields, col, span)`) so a
 template reads as a layout. `templates.hpp` lists them beside the newsletter
 templates.
 
-## The three
+## The four
 
 ### Community Hub (preset Hub)
 
@@ -77,11 +77,37 @@ One subject told in pictures. Home, Journal, Calendar:
 - Journal: every photo, feed-first, grouped by month. Calendar: the month
   widget and every date with a Free-only switch.
 
-## The cat colony's three sites
+### Storefront (preset Clean, warm ground; 2026-12-05)
+
+A shop that looks like one, and the template that uses the
+[motion](/concepts/website/motion.md) and [layer](/concepts/website/layers.md)
+vocabulary on purpose. It was written for a store client who wants a very
+professional site with a lot of visuals. Three pages:
+
+- **Home**
+  - a layered front window: a rotating-words heading, a button that drifts
+    toward the pointer, a shape, two product cut-outs and a sparkle, each
+    floating at its own depth;
+  - a ticker;
+  - four promises as symbols that arrive one by one;
+  - a pinned shelf of departments that slides sideways;
+  - three numbers that count up on an accent band;
+  - a sticky deck of how the shop works;
+  - a quote;
+  - a "come say hello" band in layers whose cat symbol jumps, and whose map pin
+    appears, when the button is hovered.
+- **Shop**: the gallery and a FAQ.
+- **Visit**: three facts as symbols and the calendar as a list.
+
+`theme.motion 2`. **Every picture field is empty.** A template carries no assets,
+so a store fills them with its own product shots. A picture with no file is not
+drawn, which leaves the symbols and words standing on day one.
+
+## The cat colony's four sites
 
 `src/domain/cat_sites.hpp` gives the [Cat Colony](/concepts/projects/cat-dataset.md)
 what a website needs to show every feature, then builds **`cat-hub`,
-`cat-studio` and `cat-spotlight`**, one per template, each with its own
+`cat-studio`, `cat-spotlight` and `cat-store`**, one per template, each with its own
 theme. A fresh database gets them. An existing cat database can replay them:
 
     catgen --script cat-sites.txt
@@ -95,6 +121,8 @@ future events, fifty photos as image runes linked to their cats and some to
 events (albums), the moving GIFs when `demo-assets/gifs/` is present, palettes
 and colour chips, marquees, FAQs, feature cards, stats, quotes, bands, the
 section bar, the calendar widget, carousels, three presets on one database.
+`cat-store` adds layered transparent cut-outs (`demo-assets/shapes/`, drawn
+for Hormiga), reactions, a deck, a pinned row and count-up numbers.
 
 ## Making a new template
 

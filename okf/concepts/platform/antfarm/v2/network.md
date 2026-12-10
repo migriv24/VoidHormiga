@@ -125,3 +125,6 @@ and decides nothing:
 - whether a router is a *reservoir*, a *domain* (the address the local network
   reaches the preview at), a *reach* (the LAN itself), or all three is the
   question for the author.
+- **2026-12-03:** a station is now also the peer members in different states
+  sync through ([network posture](/concepts/foundation/network-posture.md)), so a *reach* is not only the LAN: an internet
+  link to a station is one.

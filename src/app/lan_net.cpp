@@ -27,6 +27,9 @@
 
 #include <sodium.h>
 
+#include <system_error>
+#include <thread>
+
 namespace fs = std::filesystem;
 using namespace lan_detail;
 
@@ -197,6 +200,7 @@ void LanRuntime::net_tick(HormigaApp& app, double now) {
         if (trace) std::fprintf(stderr, "[%s] sync: %s (%s)\n", n.level.c_str(), n.text.c_str(), n.link.c_str());
     }
     if (rt.net->take_spliced()) {
+        ++rt.spliced;  // a station writes its document when this moves
         /* A MERGE CHANGED THE DOCUMENT. Void Maiz splices `mantles` and
          * `glyphs` into the core we handed it, so there is no state to swap --
          * only the projection to redo. Undo history is gone by then, and must
@@ -256,11 +260,28 @@ bool prove_room(LanRuntime& rt, hormiga::sync::Session& s, const std::string& sa
         why = "this device has no database's room open";
         return false;
     }
+    /* Bound to the session's 32-byte channel binding, not the SAS (security
+     * review, 2026-12-08): the SAS was a function of the two public keys, so a
+     * recorded proof was a bearer token for that pair of devices for ever. */
+    (void)sas;
+    const std::string& b = s.channel_binding();
+    if (b.size() != 32) {
+        why = "the link has no channel binding";
+        return false;
+    }
+    std::string code;
+    for (unsigned char c : b) {
+        code += "0123456789abcdef"[c >> 4];
+        code += "0123456789abcdef"[c & 15];
+    }
     s.set_timeout_ms(5000);
-    if (!s.send("HZL1	" + hormiga::lan::room_proof(room, sas, mine), &why)) return false;
+    s.set_deadline_ms(5000);  // for the whole proof, however slowly its bytes come (review A1)
+    if (!s.send("HZL1	" + hormiga::lan::room_proof(room, code, mine), &why)) return false;
     std::string in;
-    if (!s.receive(in, &why, 256)) return false;
-    const std::string want = "HZL1	" + hormiga::lan::room_proof(room, sas, theirs);
+    const bool got = s.receive(in, &why, 256);
+    s.set_deadline_ms(0);
+    if (!got) return false;
+    const std::string want = "HZL1	" + hormiga::lan::room_proof(room, code, theirs);
     if (in.size() != want.size() || sodium_memcmp(in.data(), want.data(), in.size()) != 0) {
         why = "it is not in this database (another database is open there, or an older Hormiga)";
         return false;
@@ -389,7 +410,7 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
     if (!rt.net) return;
     const maiz::NetMillis ms = (maiz::NetMillis)(now * 1000.0);
     const std::string mine = fingerprint(rt);
-    const hormiga::sync::KeyPair keys{rt.me.public_key, rt.me.secret_key};
+    const hormiga::sync::KeyPair keys{rt.me.public_key, rt.me.secret_key, rt.me.kem_public, rt.me.kem_secret};
 
     std::set<std::string> members;
     for (const auto& row : rt.member_rows)
@@ -412,8 +433,17 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
     for (const auto& link : to_open) rt.net->connect(link, ms);
     for (const auto& link : to_close) rt.net->disconnect(link, ms);
 
+    /* A STATION NEVER DIALS (2026-12-05): its members are behind routers it
+     * cannot reach, and they dial it. And nobody dials a station by the
+     * fingerprint rule below, because it is dialled by its line instead: two
+     * dials for one pair refuse each other at both listeners. */
+    std::set<std::string> station_fps;
+    for (const auto& st : rt.stations) station_fps.insert(st.fingerprint);
+    const bool station = rt.station_mode.load();
+
     // dial the members who are here and are not already carried
     for (const auto& [fp, a] : rt.present) {
+        if (station || station_fps.count(fp)) continue;
         if (a.address.empty() || !members.count(fp) || !(mine < fp)) continue;
         {
             std::lock_guard<std::mutex> lk(rt.mu);
@@ -428,7 +458,31 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
         }
         rt.exchange_started[fp] = now;
         std::thread(net_dial, app.lan, keys, a,
-                    a.sync_port > 0 ? a.sync_port : hormiga::collab::kMemberSyncPort)
+                    a.sync_port > 0 ? a.sync_port : hormiga::collab::kMemberSyncPort, 6, std::string(),
+                    std::string())
+            .detach();
+    }
+
+    /* Dial each station this device has a line for, by its address, with a
+     * backoff that doubles on each failure up to five minutes: a station that
+     * is down must not cost a member a connection attempt a second. */
+    if (station) return;
+    const double t = now_seconds();
+    for (const auto& st : rt.stations) {
+        if (st.fingerprint.empty() || st.fingerprint == mine) continue;
+        {
+            std::lock_guard<std::mutex> lk(rt.mu);
+            if (rt.link_io.count(st.fingerprint)) continue;
+            if (auto b = rt.reach_backoff.find(st.fingerprint); b != rt.reach_backoff.end() && t < b->second.second)
+                continue;
+            rt.link_io[st.fingerprint].carrying = true;
+        }
+        hormiga::lan::Activity a;
+        a.fingerprint = st.fingerprint;
+        a.user = st.label.empty() ? "the station " + st.host : st.label;
+        a.address = st.host;
+        std::thread(net_dial, app.lan, keys, a, st.port > 0 ? st.port : hormiga::collab::kMemberSyncPort, 1,
+                    st.public_key, st.kem)
             .detach();
     }
 }
@@ -436,37 +490,45 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
 /* The dialling half: reach the peer, prove it is who the beacon said, then move
  * bytes until the round goes quiet. Nothing here touches `Network`. */
 void LanRuntime::net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys,
-                          hormiga::lan::Activity peer, int port) {
+                          hormiga::lan::Activity peer, int port, int tries, std::string pin,
+                          std::string kem_pin) {
     hormiga::sync::Session s;
     std::string pk, sas, err;
-    /* PATIENTLY: the listener rebinds between accepts, so a dial that lands in
-     * that window is refused and means nothing. Six tries over three seconds. */
+    /* PATIENTLY, for a peer on the LAN: until 0.5.2 its listener rebound
+     * between accepts, so a dial that landed in that window was refused and
+     * meant nothing, and a member on an older Hormiga still does. A station's
+     * listener never rebinds, so it gets one try and the backoff. */
     bool ok = false;
     double handshake_ms = 0.0;
-    for (int i = 0; i < 6 && !ok; ++i) {
+    for (int i = 0; i < tries && !ok; ++i) {
         const double t0 = now_seconds();
         ok = s.connect(peer.address, (std::uint16_t)port, keys, pk, sas, &err);
         handshake_ms = (now_seconds() - t0) * 1000.0;
-        if (!ok) std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        if (!ok && i + 1 < tries) std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
     const std::string link = peer.fingerprint;
-    if (!ok || hormiga::sync::fingerprint_of(pk) != link) {
+    auto failed = [&](const std::string& line) {
         std::lock_guard<std::mutex> lk(rt->mu);
-        if (!ok) rt->thread_log.push_back({"warn", "sync: could not reach " + peer.user + ": " + err});
-        else rt->thread_log.push_back({"warn", "sync: the device at " + peer.address +
-                                                   " is not " + peer.user + " - nothing sent"});
+        rt->thread_log.push_back({"warn", line});
         rt->link_io.erase(link);
-        return;
-    }
+        auto& b = rt->reach_backoff[link];
+        b.first = std::min(b.first + 1, 7);
+        b.second = now_seconds() + std::min(300.0, 5.0 * (1 << (b.first - 1)));
+    };
+    if (!ok) return failed("sync: could not reach " + peer.user + ": " + err);
+    if (hormiga::sync::fingerprint_of(pk) != link ||
+        (!pin.empty() && (pin.size() != pk.size() || sodium_memcmp(pin.data(), pk.data(), pk.size()) != 0)) ||
+        (!kem_pin.empty() && kem_pin != hormiga::sync::kem_fingerprint_of(s.peer_kem_key())) ||
+        !kem_matches(*rt, link, s.peer_kem_key()))
+        return failed("sync: the device at " + peer.address + " is not " + peer.user + " - nothing sent");
     if (std::string why; !prove_room(*rt, s, sas, hormiga::sync::fingerprint_of(keys.public_key), link, why)) {
         s.close();
-        std::lock_guard<std::mutex> lk(rt->mu);
-        rt->thread_log.push_back({"warn", "sync: " + peer.user + " was not let in: " + why + " - nothing sent"});
-        rt->link_io.erase(link);
-        return;
+        return failed("sync: " + peer.user + " was not let in: " + why + " - nothing sent");
     }
+    s.keep_alive();
     {
         std::lock_guard<std::mutex> lk(rt->mu);
+        rt->reach_backoff.erase(link);
         rt->thread_log.push_back({"info", "sync: reached " + peer.user + ", carrying frames"});
         /* The sealed handshake is two round trips (keys out, keys back, then the
          * proof), so half of it is this link's ping, near enough to show. */
@@ -476,38 +538,103 @@ void LanRuntime::net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair
 }
 
 /* The listening half. A link is accepted only from a member of this database;
- * the frame thread learns about it from `link_io` and opens the session side. */
+ * the frame thread learns about it from `link_io` and opens the session side.
+ *
+ * ONE SOCKET, BOUND ONCE (2026-12-05, station review B1/B2). It used to bind,
+ * accept one connection, close and bind again, and run the handshake on this
+ * thread with no deadline: one silent connection from anywhere held the port.
+ * Now this thread only accepts. Each connection gets its own thread, a
+ * five-second greeting, and a slot under the listener's limits; the session
+ * moves on into the pump there, so neither a slow proof nor a long link
+ * holds the port. */
 void LanRuntime::net_listen(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys, int port) {
-    while (rt->listening) {
-        auto carried = std::make_shared<hormiga::sync::Session>();
-        std::string pk, sas, err;
-        if (!carried->accept_one((std::uint16_t)port, keys, pk, sas, 1000, &err)) continue;
-        const std::string link = hormiga::sync::fingerprint_of(pk);
-        {
+    hormiga::sync::Listener::Limits limits;
+    if (const char* e = std::getenv("HORMIGA_HANDSHAKES"))  // a station's profile (server/station.cpp)
+        if (const int n = std::atoi(e); n > 0 && n <= 4096) limits.in_flight = n;
+    /* Links carried at once, after the room is proven: a station's profile
+     * sets it (links: 8 / 32 / 256). Without a cap, one holder of the room key
+     * (a removed member, until rotation) could open a link per made-up key. */
+    std::size_t max_links = 256;
+    if (const char* e = std::getenv("HORMIGA_LINKS"))
+        if (const int n = std::atoi(e); n > 0 && n <= 4096) max_links = (std::size_t)n;
+    hormiga::sync::Listener listener;
+    std::string err;
+    bool said = false;
+    while (rt->listening && !listener.open((std::uint16_t)port, &err, limits)) {
+        if (!said) {  // this listener's previous life, or another program, still holds it
             std::lock_guard<std::mutex> lk(rt->mu);
-            if (!rt->member_fps.count(link) || rt->link_io.count(link)) continue;
-            rt->link_io[link].carrying = true;
+            rt->thread_log.push_back({"warn", "sync: " + err + "; trying again every second"});
+            said = true;
         }
-        /* THE LISTENER KEEPS LISTENING. Pumping here would mean nobody is bound
-         * for as long as one link lives, so a second member -- or the same one
-         * reconnecting -- would dial a closed port and the failure would look
-         * like a network problem. The session moves into its own thread, and
-         * proves the room there, so a slow proof does not hold the port. */
-        const std::string mine = hormiga::sync::fingerprint_of(keys.public_key);
-        std::thread([rt, carried, link, sas, mine] {
-            if (std::string why; !prove_room(*rt, *carried, sas, mine, link, why)) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
+    const std::string mine = hormiga::sync::fingerprint_of(keys.public_key);
+    while (rt->listening) {
+        hormiga::sync::Accepted in;
+        if (!listener.wait(in, 1000, &err)) continue;
+        /* A thread the system will not start (a station's TasksMax, or plain
+         * exhaustion) throws. Uncaught, that ended the whole process, and
+         * systemd restarted it for the next round (security review A1). Now
+         * the connection is closed and the listener carries on. */
+        try {
+        std::thread([rt, keys, mine, max_links, in = std::move(in)]() mutable {
+            auto carried = std::make_shared<hormiga::sync::Session>();
+            std::string pk, sas, why;
+            const std::string from = in.address;
+            if (!carried->adopt(std::move(in), keys, pk, sas, &why)) return;  // a stranger, or silence
+            const std::string link = hormiga::sync::fingerprint_of(pk);
+            {
+                std::lock_guard<std::mutex> lk(rt->mu);
+                const bool admitted = rt->admit_by_room ? !rt->left_fps.count(link) : rt->member_fps.count(link) > 0;
+                if (!admitted || rt->link_io.count(link)) return;  // a cheap refusal; nothing is reserved yet
+                /* a row that pins a post-quantum key admits only its holder */
+                if (auto k = rt->member_kems.find(link);
+                    k != rt->member_kems.end() && k->second != hormiga::sync::kem_fingerprint_of(carried->peer_kem_key())) {
+                    rt->thread_log.push_back({"warn", "sync: a device at " + from + " named a member's key but not "
+                                                      "that member's post-quantum key - refused"});
+                    return;
+                }
+            }
+            /* ── NOTHING IS RESERVED FOR A KEY UNTIL ITS HOLDER PROVES THE ROOM
+             * (2026-12-08). The greeting carries a public key and proves nothing
+             * about it, and every member's key crosses the network in the clear.
+             * Reserving `link_io[fingerprint]` before the proof let a stranger who
+             * had seen a member's key hold that member's place and stall: the real
+             * member was turned away for as long as the stall lasted (security
+             * review A2). The proof needs the session keys, so only the key's
+             * holder can pass it. */
+            if (!prove_room(*rt, *carried, sas, mine, link, why)) {
                 carried->close();
                 std::lock_guard<std::mutex> lk(rt->mu);
-                rt->thread_log.push_back({"warn", "sync: a member's device was not let in: " + why});
-                rt->link_io.erase(link);
+                rt->thread_log.push_back({"warn", "sync: a device at " + from + " was not let in: " + why});
                 return;
             }
             {
                 std::lock_guard<std::mutex> lk(rt->mu);
-                rt->thread_log.push_back({"info", "sync: a member connected, carrying frames"});
+                if (rt->link_io.count(link)) return;  // it got there first by another connection
+                if (rt->link_io.size() >= max_links) {
+                    rt->thread_log.push_back({"warn", "sync: a member at " + from + " was turned away: " +
+                                                          std::to_string(max_links) + " links are already carried"});
+                    return;
+                }
+                rt->link_io[link].carrying = true;
+            }
+            carried->release_slot();  // proven: no longer counted as a handshake
+            carried->keep_alive();
+            {
+                std::lock_guard<std::mutex> lk(rt->mu);
+                rt->thread_log.push_back(
+                    {"info", rt->member_fps.count(link)
+                                 ? std::string("sync: a member connected, carrying frames")
+                                 : "sync: a device that is not in this station's members list proved the room (" +
+                                       link.substr(0, 12) + "), carrying frames"});
             }
             net_pump(rt, carried.get(), link, now_seconds() + 600.0);
         }).detach();
+        } catch (const std::system_error&) {
+            std::lock_guard<std::mutex> lk(rt->mu);
+            rt->thread_log.push_back({"warn", "sync: a connection was closed: no thread could be started for it"});
+        }
     }
 }
 

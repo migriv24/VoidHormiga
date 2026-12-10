@@ -18,6 +18,14 @@ site that has to build its own header will build a worse one.
 home page hero's title, plus `org.logo`/`org.logo_dark` when set), the nav
 (pages with `in_nav 1`, in `order`) and the language switch.
 
+**It has stuck only since 2026-12-05.** The page's `overflow-x:hidden` (meant to
+stop sideways scrolling) made the body a scroll container, so every sticky
+element on every site scrolled away. The page now uses `overflow-x:clip` where
+the browser has it, which cuts the same overflow and makes no scroll container.
+Anything added later must not put `overflow` other than `visible` or `clip` on
+an ancestor of a sticky element ([the header that never
+stuck](/discussion/2026-12-05-the-header-that-never-stuck.md)).
+
 - **It condenses on scroll** (2026-11-18). Once the page has moved 24px,
   `app.js` adds `.scrolled`: less padding, a smaller logo, a shadow. This is the
   pattern of a regional family hub's site the author pointed at: a full header

@@ -576,7 +576,13 @@ int main(int argc, char** argv) {
         // Before enable_phone: it reads this device's settings (the bar). Its
         // shared storage, where the apps' shared folder is, is HORMIGA_SIM_STORAGE
         // (two runs pointed at one play two apps on one phone), else beside it.
-        {
+        /* ONLY WHEN A PHONE WAS ASKED FOR (2026-12-10). A sibling app started
+         * as itself (`voidhormiga-plaza`, `--app maps`: the Start menu's
+         * shortcuts) is phone-shaped but is THIS computer's person, so it keeps
+         * the desktop's profile and databases. Before, it played a phone in its
+         * working folder (the install folder), with another profile: Plaza
+         * showed a stranger's pin and an empty book. */
+        if (asked_phone) {
             const char* st = std::getenv("HORMIGA_SIM_STORAGE");
             hormiga::device::set(hormiga::device::phone(
                 app.base_dir, st && *st ? std::filesystem::path(st) : app.base_dir / "storage"));

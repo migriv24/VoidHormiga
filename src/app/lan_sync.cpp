@@ -106,7 +106,7 @@ void exchange(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys, hormi
         if (!msg.empty()) rt->thread_log.push_back({level, msg});
     };
     if (!ok) return finish("warn", "sync: could not reach " + peer.user + ": " + err);
-    if (hormiga::sync::fingerprint_of(pk) != fp)
+    if (hormiga::sync::fingerprint_of(pk) != fp || !kem_matches(*rt, fp, s.peer_kem_key()))
         return finish("warn", "sync: the device at " + peer.address + " is not " + peer.user + " - nothing sent");
     s.set_timeout_ms(30000);
     set_progress(*rt, fp, peer.user, 0, (long long)doc.size(), true);
@@ -137,7 +137,9 @@ void listen_loop(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys, in
         const std::string fp = hormiga::sync::fingerprint_of(pk);
         {
             std::lock_guard<std::mutex> lk(rt->mu);
-            if (!rt->member_fps.count(fp)) {
+            auto k = rt->member_kems.find(fp);
+            if (!rt->member_fps.count(fp) ||
+                (k != rt->member_kems.end() && k->second != hormiga::sync::kem_fingerprint_of(s.peer_kem_key()))) {
                 rt->thread_log.push_back({"warn", "sync: refused a device that is not a member (" +
                                                       fp.substr(0, 8) + ")"});
                 continue;
@@ -209,7 +211,16 @@ std::string LanRuntime::database_id(HormigaApp& app, bool create) {
 fs::path LanRuntime::database_file(HormigaApp& app, const std::string& raw) {
     std::string name = unquote(raw);
     if (name.empty()) return {};
-    if (fs::path(name).is_absolute()) return fs::path(name); // the Antfarm said exactly where
+    /* ── A PLAIN NAME, IN THIS DATABASE'S OWN KEYRING, OR NOTHING (2026-12-08) ──
+     * The name comes from the database's Antfarm (`lan-share key_file`,
+     * `members file`), and the Antfarm arrives with a join, written by whoever
+     * shared it. An absolute path, or one with "..", was followed as it stood:
+     * sharing such a database read whatever file it named as the room key, and,
+     * that not being 32 bytes, wrote a new key over it, destroying a file of the
+     * sharer's choosing; the members file was written the same way (found while
+     * checking the server-readiness swarm). Every name Hormiga itself writes is
+     * plain ("lan-room.key", "members"), so nothing legitimate is refused. */
+    if (name == "." || name == ".." || name.find_first_of("/\\:") != std::string::npos) return {};
     const std::string id = database_id(app, false);
     if (id.empty()) return {};
     const fs::path ring = keyring(id), at = ring / from_u8(name);
@@ -228,7 +239,8 @@ fs::path LanRuntime::database_file(HormigaApp& app, const std::string& raw) {
     for (const std::string& raw_name : {hormiga::collab::share_settings(farm).key_file,
                                         hormiga::collab::membership_settings(farm).file}) {
         const std::string want = unquote(raw_name);
-        if (want.empty() || fs::path(want).is_absolute()) continue;
+        if (want.empty() || want == "." || want == ".." || want.find_first_of("/\\:") != std::string::npos)
+            continue;  // a plain name only, as above
         for (const auto& d : dirs) {
             const fs::path old = d / from_u8(want);
             if (!fs::is_regular_file(old, ec)) continue;
@@ -405,16 +417,17 @@ void LanRuntime::sync_tick(HormigaApp& app, double now, bool presence) {
     {
         std::lock_guard<std::mutex> lk(rt.mu);
         rt.member_fps.clear();
+        rt.left_fps.clear();
         for (const auto& row : rt.member_rows)
-            if (auto f = row.find("fingerprint"), l = row.find("left");
-                f != row.end() && (l == row.end() || l->second.empty()))
-                rt.member_fps.insert(f->second);
+            if (auto f = row.find("fingerprint"), l = row.find("left"); f != row.end())
+                (l == row.end() || l->second.empty() ? rt.member_fps : rt.left_fps).insert(f->second);
+        pin_kems(rt);
     }
     if (!rt.listening) {
         rt.listening = true;
         const auto mine_share = hormiga::collab::share_settings(project(app.core, kAntfarmMantle));
         std::thread(net_listen, app.lan,
-                    hormiga::sync::KeyPair{rt.me.public_key, rt.me.secret_key},
+                    hormiga::sync::KeyPair{rt.me.public_key, rt.me.secret_key, rt.me.kem_public, rt.me.kem_secret},
                     lan_detail::member_sync_port(mine_share.port))
             .detach();
     }
@@ -430,8 +443,9 @@ void LanRuntime::sync_tick(HormigaApp& app, double now, bool presence) {
             if (auto f = row.find("fingerprint"), l = row.find("left");
                 f != row.end() && (l == row.end() || l->second.empty()))
                 rt.member_fps.insert(f->second);
+        pin_kems(rt);
     }
-    const hormiga::sync::KeyPair keys{rt.me.public_key, rt.me.secret_key};
+    const hormiga::sync::KeyPair keys{rt.me.public_key, rt.me.secret_key, rt.me.kem_public, rt.me.kem_secret};
     if (!rt.listening) {
         rt.listening = true;
         std::thread(listen_loop, app.lan, keys, hormiga::collab::kMemberSyncPort).detach();

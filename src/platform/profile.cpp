@@ -1,5 +1,6 @@
 /* platform/profile.cpp — see profile.hpp and okf/concepts/platform/lan-sharing.md §1. */
 #include "platform/profile.hpp"
+#include "platform/vault.hpp"
 
 #include "domain/collab.hpp" // kPalette: one set of colours for profiles and presence
 
@@ -117,6 +118,39 @@ Profile load_or_create(std::string* error) {
         sodium_memzero(sk, sizeof sk);
         dirty = true;
     }
+    /* The post-quantum key, in a file of its own so a profile.key written by
+     * an older Hormiga is read unchanged, and so an older Hormiga reading this
+     * profile still finds the 64 bytes it expects (2026-12-08). */
+    if (sodium_init() >= 0) {
+        std::string seed = slurp(d / "profile.kem");
+        if (seed.size() != crypto_kem_SEEDBYTES) {
+            seed.assign(crypto_kem_SEEDBYTES, '\0');
+            randombytes_buf(&seed[0], seed.size());
+            dirty = true;
+        }
+        unsigned char pk[crypto_kem_PUBLICKEYBYTES], sk[crypto_kem_SECRETKEYBYTES];
+        if (crypto_kem_seed_keypair(pk, sk, (const unsigned char*)seed.data()) == 0) {
+            p.kem_secret = seed;
+            p.kem_public.assign((char*)pk, sizeof pk);
+        }
+        sodium_memzero(sk, sizeof sk);
+        sodium_memzero(&seed[0], seed.size());
+    }
+    /* The signing seed (2026-12-09, Q191), in its own file for the same
+     * reason: a profile from before it is read unchanged and gains one. Only
+     * the seed lives here: platform may not depend on sync (the layering
+     * test), so the public key is sync::sign::public_of(sign_secret), derived
+     * by whoever needs it. */
+    {
+        std::string seed = slurp(d / "profile.sign");
+        if (seed.size() != 32) {
+            seed.assign(32, '\0');
+            randombytes_buf(&seed[0], seed.size());
+            dirty = true;
+        }
+        p.sign_secret = seed;
+        sodium_memzero(&seed[0], seed.size());
+    }
     if (p.color.empty() && p.public_key.size() == crypto_kx_PUBLICKEYBYTES) {
         // a first colour from the key, so two fresh profiles are unlikely to match
         p.color = hormiga::collab::kPalette[(unsigned char)p.public_key[0] % 12];
@@ -154,6 +188,35 @@ bool save(const Profile& p, std::string* error) {
         out << p.public_key << p.secret_key;
         out.close();
         owner_only(kf);
+    }
+    if (p.kem_secret.size() == crypto_kem_SEEDBYTES) {
+        const fs::path kf = d / "profile.kem";
+        {
+            /* made owner-only BEFORE the secret is written into it */
+            std::ofstream touch(kf, std::ios::binary | std::ios::app);
+        }
+        owner_only(kf);
+        std::ofstream out(kf, std::ios::binary | std::ios::trunc);
+        out << p.kem_secret;
+        out.close();
+        if (!out) {
+            if (error) *error = "cannot write " + u8(kf);
+            return false;
+        }
+    }
+    if (p.sign_secret.size() == 32) {
+        const fs::path kf = d / "profile.sign";
+        {
+            std::ofstream touch(kf, std::ios::binary | std::ios::app);  // owner-only before the secret
+        }
+        owner_only(kf);
+        std::ofstream out(kf, std::ios::binary | std::ios::trunc);
+        out << p.sign_secret;
+        out.close();
+        if (!out) {
+            if (error) *error = "cannot write " + u8(kf);
+            return false;
+        }
     }
     return true;
 }
@@ -243,7 +306,7 @@ bool erase(std::string* error) {
     return !ec;
 }
 
-std::string credentials_key(const Profile& p) {
+std::string credentials_key_legacy(const Profile& p) {
     if (p.secret_key.size() != crypto_kdf_KEYBYTES || sodium_init() < 0) return {};
     unsigned char sub[32];
     // subkey 1 of context "hrmgcred": only this use, never the key exchange's own key
@@ -410,6 +473,39 @@ std::vector<Fact> device_facts(const std::vector<Fact>& extra) {
 #endif
     for (const auto& e : extra) f.push_back(e);
     return f;
+}
+
+std::string credentials_key(const Profile& p) {
+    if (p.kem_secret.size() != crypto_kem_SEEDBYTES) return credentials_key_legacy(p);
+    if (p.secret_key.size() != crypto_kx_SECRETKEYBYTES || sodium_init() < 0) return {};
+    /* master = BLAKE2b(label, X-Wing seed, X25519 secret): either secret
+     * alone is not enough; then subkey 2 of "hrmgcred" (1 was the legacy one) */
+    unsigned char master[crypto_kdf_KEYBYTES], sub[32];
+    crypto_generichash_state st;
+    crypto_generichash_init(&st, nullptr, 0, sizeof master);
+    crypto_generichash_update(&st, (const unsigned char*)"hormiga-credentials-v2", 22);
+    crypto_generichash_update(&st, (const unsigned char*)p.kem_secret.data(), p.kem_secret.size());
+    crypto_generichash_update(&st, (const unsigned char*)p.secret_key.data(), p.secret_key.size());
+    crypto_generichash_final(&st, master, sizeof master);
+    const bool ok = crypto_kdf_derive_from_key(sub, sizeof sub, 2, "hrmgcred", master) == 0;
+    sodium_memzero(master, sizeof master);
+    if (!ok) return {};
+    char hex[sizeof sub * 2 + 1];
+    sodium_bin2hex(hex, sizeof hex, sub, sizeof sub);
+    sodium_memzero(sub, sizeof sub);
+    std::string out(hex);
+    sodium_memzero(hex, sizeof hex);
+    return out;
+}
+
+bool unlock_credentials(hormiga::Vault& vault, const std::string& path, const Profile& p) {
+    const std::string now = credentials_key(p);
+    if (!now.empty() && vault.unlock(path, now)) return true;
+    const std::string old = credentials_key_legacy(p);
+    if (old.empty() || old == now || !vault.unlock(path, old)) return false;
+    vault.rekey(now);  // resealed at once: the legacy key opens nothing after this
+    vault.save(path);  // opened either way; a failed save is retried at the next open
+    return true;
 }
 
 }  // namespace hormiga::profile

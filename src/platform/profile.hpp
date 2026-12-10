@@ -26,6 +26,10 @@
 #include <string>
 #include <vector>
 
+namespace hormiga {
+class Vault;  // platform/vault.hpp
+}
+
 namespace hormiga::profile {
 
 struct Profile {
@@ -34,6 +38,16 @@ struct Profile {
     std::string avatar;      // file name inside dir(); "" = the drawn default
     std::string public_key;  // 32 raw bytes (X25519, crypto_kx) -- public
     std::string secret_key;  // 32 raw bytes -- NEVER transmitted, never logged
+    /* 2026-12-08: the X-Wing (post-quantum) key that authenticates this
+     * person's devices in the sync handshake. Kept in profile.kem, drawn on
+     * its own (never derived from the X25519 key above). */
+    std::string kem_public;  // 1216 raw bytes -- public, derived from the seed
+    std::string kem_secret;  // 32-byte seed -- NEVER transmitted, never logged
+    /* 2026-12-09 (Q191): the post-quantum SIGNING key, ML-DSA-65 with Ed25519
+     * as padding (sync/sign.hpp), in profile.sign. What signs a change, a
+     * report, a station line; never used to prove a link (the X-Wing key does).
+     * Only the seed: its public key is sync::sign::public_of(sign_secret). */
+    std::string sign_secret;  // 32-byte seed -- NEVER transmitted, never logged
     std::string created;     // ISO date
 };
 
@@ -74,6 +88,19 @@ std::string avatar_png(const Profile& p, int size = 64);
  * credentials unrecoverable, which is what logging out promises.
  * "" when the profile has no secret key. */
 std::string credentials_key(const Profile& p);
+
+/* SINCE 2026-12-08 the key comes from BOTH secrets, the X25519 one and the
+ * X-Wing seed: the ruling that elliptic curves may fall made a key derived from
+ * the X25519 secret alone one that anyone holding the public key could compute.
+ * `credentials_key_legacy` is the one before (X25519 only), kept to open a vault
+ * sealed with it. */
+std::string credentials_key_legacy(const Profile& p);
+
+/* Open the credential vault at `path` with this profile's key. A vault sealed
+ * with the legacy key opens with it and is resealed with the current one at
+ * once, so the old key opens nothing afterwards. False if neither opens it (a
+ * passphrase vault, or another profile's). */
+bool unlock_credentials(::hormiga::Vault& vault, const std::string& path, const Profile& p);
 
 /* The name a person sees when no username is set yet. */
 std::string display_name(const Profile& p);

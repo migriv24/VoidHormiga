@@ -15,8 +15,10 @@
 
 set(HORMIGA_PLATFORM_TAG "android-arm64")
 if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
+  # libsodium is built from source for any ABI since 2026-12-08 (vendor/libsodium);
+  # what is arm64-only is the APK's packaging and what has been tried on a phone
   message(FATAL_ERROR "Void Hormiga's Android build is arm64-v8a only: "
-                      "vendor/libsodium/lib/android-arm64-v8a is the one libsodium built for it")
+                      "the APK is packaged and tested for that ABI alone")
 endif()
 
 add_library(voidhormiga SHARED
@@ -79,4 +81,5 @@ if(HORMIGA_BUILD_FLAVORS)
   hormiga_android_app(voidhormiga-calendar calendar)
   hormiga_android_app(voidhormiga-maps maps)
   hormiga_android_app(voidhormiga-notes notes)
+  hormiga_android_app(voidhormiga-plaza plaza)
 endif()

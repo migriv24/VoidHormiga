@@ -27,6 +27,7 @@
  */
 #include "sync/merge.hpp"
 #include "sync/peer.hpp"
+#include "sync/peer_detail.hpp"
 
 #include <sodium.h>
 
@@ -42,8 +43,12 @@ using hz_test_socket = SOCKET;
 using hz_test_socket = int;
 #endif
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
+#include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -226,30 +231,24 @@ static void test_config_is_not_merged() {
        "the rest of the local document is preserved around the spliced mantles");
 }
 
-/* ── 5. the short authentication string ─────────────────────────────────── */
+/* ── 5. the keys (the short code is the handshake's now: §8d) ──────────── */
 static void test_sas() {
-    std::printf("short authentication string\n");
-    KeyPair a = generate_keypair(), b = generate_keypair(), c = generate_keypair();
-    ok(a.public_key.size() == 32 && a.secret_key.size() == 32, "keypairs are X25519-sized");
-    ok(a.public_key != b.public_key, "two keypairs differ");
-
-    const std::string ab = short_auth_string(a.public_key, b.public_key);
-    ok(ab.size() == 6, "the SAS is six characters - short enough to read aloud");
-    /* THE PROPERTY THAT MAKES IT COMPARABLE OUT OF BAND: both ends compute it
-     * without agreeing who goes first. */
-    ok(ab == short_auth_string(b.public_key, a.public_key),
-       "the SAS is symmetric, so both ends compute the same string");
-    ok(ab != short_auth_string(a.public_key, c.public_key),
-       "a substituted key changes it - which is what makes a machine-in-the-middle visible");
-
-    for (char ch : ab)
-        if (ch == '0' || ch == 'O' || ch == '1' || ch == 'I' || ch == 'L')
-            ok(false, "the alphabet excludes characters that are misheard aloud");
-    ok(true, "the alphabet excludes characters that are misheard aloud");
-    ok(short_auth_string("short", b.public_key).empty(), "a malformed key yields no SAS");
+    std::printf("keys\n");
+    KeyPair a = generate_keypair(), b = generate_keypair();
+    ok(a.public_key.size() == 32 && a.secret_key.size() == 32, "the X25519 pair is X25519-sized");
+    ok(a.kem_public.size() == 1216 && a.kem_secret.size() == 32,
+       "the post-quantum pair is X-Wing: a 1216-byte public key from a 32-byte seed");
+    ok(a.public_key != b.public_key && a.kem_public != b.kem_public, "two keypairs differ");
+    ok(kem_public_of(a.kem_secret) == a.kem_public, "the X-Wing public key follows from its seed");
+    ok(kem_public_of("short").empty(), "a malformed seed yields no key");
+    ok(new_kem_secret().size() == 32 && new_kem_secret() != new_kem_secret(), "fresh seeds are random");
     ok(fingerprint_of(a.public_key).size() == 16 &&
            fingerprint_of(a.public_key) != fingerprint_of(b.public_key),
        "fingerprints are short and distinguish keys");
+    ok(kem_fingerprint_of(a.kem_public).size() == 32 &&
+           kem_fingerprint_of(a.kem_public) != kem_fingerprint_of(b.kem_public) &&
+           kem_fingerprint_of(a.public_key).empty(),
+       "a post-quantum fingerprint is 128 bits, and only of an X-Wing key");
 }
 
 /* ── 6. the sealed blob, including the failure a single-shot seal misses ── */
@@ -328,12 +327,13 @@ static void test_loopback_session() {
     const std::uint16_t port = 47799;
     KeyPair server = generate_keypair(), client = generate_keypair();
 
-    std::string s_peer_pk, s_sas, s_err, s_got;
+    std::string s_peer_pk, s_sas, s_err, s_got, s_kem;
     bool s_ok = false, s_recv = false, s_send = false;
     std::thread listener([&] {
         Session in;
         s_ok = in.accept_one(port, server, s_peer_pk, s_sas, 5000, &s_err);
         if (!s_ok) return;
+        s_kem = in.peer_kem_key();
         s_recv = in.receive(s_got, &s_err);
         s_send = in.send("pong: " + s_got, &s_err);
     });
@@ -347,6 +347,7 @@ static void test_loopback_session() {
     bool c_send = c_ok && out.send(payload, &c_err);
     std::string reply;
     bool c_recv = c_send && out.receive(reply, &c_err);
+    const std::string c_kem = out.peer_kem_key();
     out.close();
     listener.join();
 
@@ -358,8 +359,8 @@ static void test_loopback_session() {
         /* The whole security property, asserted: both ends independently
          * compute the same six characters for two humans to compare. */
         ok(!c_sas.empty() && c_sas == s_sas, "both ends derive the SAME short auth string");
-        ok(c_sas == short_auth_string(client.public_key, server.public_key),
-           "and it matches the SAS computed from the two public keys directly");
+        ok(c_kem == server.kem_public && s_kem == client.kem_public,
+           "each side learned the post-quantum key the other PROVED it holds");
         ok(c_send && s_recv && s_got == payload,
            "a multi-chunk payload crosses the sealed channel intact");
         ok(c_recv && reply == "pong: " + payload, "and the reverse direction works too");
@@ -410,20 +411,10 @@ static void test_oversized_frame_refused() {
             else got += (std::size_t)r;
         }
     };
-    // the greeting: magic, protocol 1, public key; then the peer's
-    std::string hello = std::string("HRMG") + char(1) + evil.public_key;
-    put(hello.data(), hello.size());
-    unsigned char theirs[5 + crypto_kx_PUBLICKEYBYTES];
-    get(theirs, sizeof theirs);
-    unsigned char rxk[crypto_kx_SESSIONKEYBYTES], txk[crypto_kx_SESSIONKEYBYTES];
-    sent = sent && crypto_kx_client_session_keys(rxk, txk, (const unsigned char*)evil.public_key.data(),
-                                                 (const unsigned char*)evil.secret_key.data(),
-                                                 theirs + 5) == 0;
-    crypto_secretstream_xchacha20poly1305_state tx;
-    unsigned char hdr[crypto_secretstream_xchacha20poly1305_HEADERBYTES];
-    crypto_secretstream_xchacha20poly1305_init_push(&tx, hdr, txk);
-    put(hdr, sizeof hdr);
-    get(hdr, sizeof hdr);  // theirs; not needed to send
+    // the real handshake, by the test-only door; then a frame Session never sends
+    crypto_secretstream_xchacha20poly1305_state tx, rx;
+    std::string epk, ekem, esas, eerr;
+    sent = sent && detail::handshake_on((std::uintptr_t)s, evil, true, epk, ekem, esas, tx, rx, &eerr);
     // ONE frame carrying 200 KB: valid, authenticated, and far over a chunk
     const std::string big(200 * 1024, 'x');
     std::vector<unsigned char> ct(big.size() + crypto_secretstream_xchacha20poly1305_ABYTES);
@@ -443,6 +434,435 @@ static void test_oversized_frame_refused() {
 #endif
     ok(sent && s_ok, sent && s_ok ? "a hand-rolled peer completes the handshake" : s_err.c_str());
     ok(!s_recv && s_got.empty(), "a frame larger than one chunk is refused, not decrypted into the buffer");
+}
+
+/* ── 8c. a listener on the internet (2026-12-05, station review B1/B2) ─────
+ * Before: one accept at a time, the handshake on the listener's own thread with
+ * no deadline. One connection that says nothing -- an internet scanner, a phone
+ * that lost its signal mid-dial -- held the port, and no member could connect
+ * until a restart. Now the listener only accepts, each handshake has its own
+ * thread and a deadline, and slots are capped per address. The real client
+ * here dials by NAME ("localhost"), which also proves the resolver and the
+ * dual-stack socket. */
+static hz_test_socket silent_connect(std::uint16_t port) {
+    hz_test_socket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    ::connect(s, (sockaddr*)&a, sizeof a);
+    return s;  // and then it says nothing
+}
+static void hz_test_close(hz_test_socket s) {
+#ifdef _WIN32
+    closesocket(s);
+#else
+    close(s);
+#endif
+}
+
+static void test_listener_survives_silence() {
+    std::printf("a listener on the internet: silence, caps, a name\n");
+    KeyPair server = generate_keypair(), member = generate_keypair();
+    Listener l;
+    std::string err;
+    ListenerLimits limits;
+    limits.per_address = 2;
+    const bool opened = l.open(0, &err, limits);
+    ok(opened && l.port() != 0, opened ? "the listener binds once, on a port it chose" : err.c_str());
+    if (!opened) return;
+    const std::uint16_t port = l.port();
+
+    std::atomic<bool> done{false};
+    std::atomic<int> served{0};
+    std::vector<std::thread> workers;
+    std::mutex wmu;
+    std::thread acceptor([&] {
+        while (!done) {
+            Accepted in;
+            if (!l.wait(in, 100)) continue;
+            std::lock_guard<std::mutex> lk(wmu);
+            workers.emplace_back([&, in = std::move(in)]() mutable {
+                Session s;
+                std::string pk, sas, why, got;
+                if (!s.adopt(std::move(in), server, pk, sas, &why, 1000)) return;  // a 1 s greeting, for the test
+                s.set_timeout_ms(2000);
+                if (s.receive(got, &why) && s.send("pong: " + got, &why)) ++served;
+            });
+        }
+    });
+
+    auto member_round_trip = [&](const char* host) {
+        Session out;
+        std::string pk, sas, e, reply;
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ok_ = out.connect(host, port, member, pk, sas, &e) && out.send("hello", &e) &&
+                         (out.set_timeout_ms(3000), out.receive(reply, &e)) && reply == "pong: hello";
+        const double ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (!ok_) std::printf("      (%s)\n", e.c_str());
+        return ok_ && ms < 2500.0;
+    };
+
+    hz_test_socket quiet = silent_connect(port);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    ok(member_round_trip("localhost"),
+       "a member dialling by NAME is served at once while a silent connection sits on the port");
+
+    // the same address opens three more silent connections: over its cap of two
+    std::vector<hz_test_socket> flood;
+    for (int i = 0; i < 3; ++i) flood.push_back(silent_connect(port));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    ok(l.refused() >= 1, "connections over the per-address cap are refused before a byte is read");
+
+    // every silent connection's greeting expires (1 s), and its slot comes back
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    ok(member_round_trip("127.0.0.1"), "once the silent ones time out, the address may connect again");
+
+    hz_test_close(quiet);
+    for (auto s : flood) hz_test_close(s);
+    done = true;
+    acceptor.join();
+    for (auto& w : workers) w.join();
+    ok(served == 2, "both members were answered");
+
+    Session nobody;
+    std::string pk, sas;
+    ok(!nobody.connect("no-such-host.invalid", port, member, pk, sas, &err) && !err.empty(),
+       "a name that does not resolve is reported, not hung on");
+}
+
+/* ── 8d. a stranger who stalls on purpose (2026-12-08, security review A1-A3) ──
+ * SO_RCVTIMEO bounds one recv(), not an exchange: a peer that sent one byte
+ * just inside each timeout kept a five-second greeting or room proof going for
+ * as long as it liked. And the listener's slot was freed at the end of the
+ * handshake, which proves nothing, so strangers past it were never counted.
+ * Each check below fails on the code before the fix. */
+static hz_test_socket dial_raw(std::uint16_t port) {
+    hz_test_socket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    ::connect(s, (sockaddr*)&a, sizeof a);
+    return s;
+}
+
+static double ms_since(std::chrono::steady_clock::time_point t0) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+
+static void test_stalling_stranger() {
+    std::printf("a stranger who stalls on purpose\n");
+    KeyPair server = generate_keypair(), evil = generate_keypair(), member = generate_keypair();
+
+    // 1. a greeting dripped one byte every 300 ms: 1221 bytes would take six minutes
+    {
+        Listener l;
+        std::string err;
+        ok(l.open(0, &err), "a listener for the drip");
+        const std::uint16_t port = l.port();
+        std::atomic<bool> stop{false};
+        std::thread drip([&] {
+            hz_test_socket s = dial_raw(port);
+            const std::string hello = std::string("HRMG") + char(3) + evil.kem_public;
+            for (char c : hello) {
+                if (stop) break;
+                ::send(s, &c, 1, 0);
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            }
+            hz_test_close(s);
+        });
+        Accepted in;
+        const bool got = l.wait(in, 3000);
+        Session s;
+        std::string pk, sas, why;
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool adopted = got && s.adopt(std::move(in), server, pk, sas, &why, 1000);
+        const double took = ms_since(t0);
+        stop = true;
+        drip.join();
+        ok(got && !adopted && took < 2500.0,
+           "a dripped greeting is cut off at its deadline, not kept alive byte by byte");
+    }
+
+    // 2. the slot stays counted after the handshake, until the room is proven
+    {
+        Listener l;
+        std::string err;
+        ListenerLimits limits;
+        limits.in_flight = 8;
+        limits.per_address = 1;
+        ok(l.open(0, &err, limits), "a listener with one slot per address");
+        const std::uint16_t port = l.port();
+        Session out;
+        std::string opk, osas, oerr;
+        std::thread dialer([&] { out.connect("127.0.0.1", port, member, opk, osas, &oerr); });
+        Accepted in;
+        const bool got = l.wait(in, 3000);
+        Session s;
+        std::string pk, sas, why;
+        const bool adopted = got && s.adopt(std::move(in), server, pk, sas, &why);
+        dialer.join();
+        ok(adopted, adopted ? "the handshake completes" : why.c_str());
+
+        const std::uint64_t before = l.refused();
+        hz_test_socket second = dial_raw(port);  // same address, while the first is unproven
+        Accepted again;
+        l.wait(again, 500);
+        ok(!again.valid() && l.refused() > before,
+           "a handshaken but unproven session still holds its address's slot");
+        hz_test_close(second);
+
+        s.release_slot();  // the caller says: proven
+        hz_test_socket third = dial_raw(port);
+        Accepted later;
+        ok(l.wait(later, 1000) && later.valid(), "once released, the address may connect again");
+        hz_test_close(third);
+    }
+
+    // 3. a room proof dripped, and a room proof that announces a huge frame
+    auto evil_session = [&](std::uint16_t port, std::function<void(hz_test_socket,
+                                                                      crypto_secretstream_xchacha20poly1305_state&)> then) {
+        return std::thread([=] {
+            hz_test_socket s = dial_raw(port);
+            crypto_secretstream_xchacha20poly1305_state tx, rx;
+            std::string epk, ekem, esas;
+            detail::handshake_on((std::uintptr_t)s, evil, true, epk, ekem, esas, tx, rx);
+            then(s, tx);
+            hz_test_close(s);
+        });
+    };
+    for (int variant = 0; variant < 2; ++variant) {
+        Listener l;
+        std::string err;
+        l.open(0, &err);
+        const std::uint16_t port = l.port();
+        std::atomic<bool> stop{false};
+        std::thread t = evil_session(port, [&](hz_test_socket s, crypto_secretstream_xchacha20poly1305_state&) {
+            if (variant == 0) {
+                // a length of 200 bytes, then one byte every 300 ms
+                const unsigned char len[4] = {0, 0, 0, 200};
+                ::send(s, (const char*)len, 4, 0);
+                for (int i = 0; i < 200 && !stop; ++i) {
+                    ::send(s, "x", 1, 0);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                }
+            } else {
+                // a length of 1 MiB, then nothing: the receiver must not wait for it
+                const unsigned char len[4] = {0, 16, 0, 0};
+                ::send(s, (const char*)len, 4, 0);
+                while (!stop) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+        });
+        Accepted in;
+        Session s;
+        std::string pk, sas, why, got;
+        const bool adopted = l.wait(in, 3000) && s.adopt(std::move(in), server, pk, sas, &why);
+        s.set_timeout_ms(5000);
+        s.set_deadline_ms(1000);
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool received = adopted && s.receive(got, &why, 256);
+        const double took = ms_since(t0);
+        stop = true;
+        s.close();
+        t.join();
+        if (variant == 0)
+            ok(adopted && !received && took < 2500.0, "a dripped room proof fails at its deadline");
+        else
+            ok(adopted && !received && took < 500.0,
+               "a frame longer than the message allows is refused before any of it is read");
+    }
+
+    // 4. what a per-sender limit counts
+    ok(sender_group("192.0.2.7") == "192.0.2.7", "an IPv4 address is one sender");
+    ok(sender_group("2001:db8:1:2:aaaa:bbbb:cccc:dddd") == "2001:db8:1:2::/64" &&
+           sender_group("2001:db8:1:2::1") == sender_group("2001:db8:1:2:ffff::9"),
+       "an IPv6 /64 is one sender, whatever its last 64 bits");
+}
+
+/* ── 8e. handshake v3: what it must refuse (2026-12-08) ───────────────────
+ * The author's ruling: assume RSA and elliptic curves are not very secure any
+ * more, and keep them only as padding. Protocol 3 authenticates with X-Wing
+ * (ML-KEM-768 + X25519) and refuses protocol 1. Each case here is an attack
+ * the handshake exists to stop; none of them may come back as a session. */
+static bool read_n(hz_test_socket s, void* p, std::size_t n) {
+    std::size_t got = 0;
+    while (got < n) {
+        const int r = ::recv(s, (char*)p + got, (int)(n - got), 0);
+        if (r <= 0) return false;
+        got += (std::size_t)r;
+    }
+    return true;
+}
+
+/* A man in the middle on the wire: relays both ways, and may flip ONE byte at
+ * `flip_at` of the stream in direction `flip_dir` (0 = listener to dialler). */
+struct Relay {
+    hz_test_socket front;
+    std::uint16_t port = 0;
+    std::thread t;
+    void start(std::uint16_t back_port, int flip_dir, std::size_t flip_at) {
+        front = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+        socklen_t n = sizeof a;
+        bind(front, (sockaddr*)&a, sizeof a);
+        listen(front, 1);
+        getsockname(front, (sockaddr*)&a, &n);
+        port = ntohs(a.sin_port);
+        t = std::thread([this, back_port, flip_dir, flip_at] {
+            hz_test_socket a = accept(front, nullptr, nullptr);
+            hz_test_close(front);
+            hz_test_socket b = dial_raw(back_port);
+            auto pump = [&](hz_test_socket from, hz_test_socket to, int dir) {
+                std::size_t at = 0;
+                char buf[4096];
+                for (;;) {
+                    const int r = ::recv(from, buf, sizeof buf, 0);
+                    if (r <= 0) break;
+                    for (int i = 0; i < r; ++i, ++at)
+                        if (dir == flip_dir && at == flip_at) buf[i] ^= 0x01;
+                    if (::send(to, buf, r, 0) != r) break;
+                }
+                hz_test_close(to);  // wakes the other pump
+            };
+            std::thread up([&] { pump(a, b, 1); });
+            pump(b, a, 0);
+            up.join();
+        });
+    }
+};
+
+static void test_handshake_v3() {
+    std::printf("handshake v3: post-quantum, ECC as padding\n");
+    KeyPair server = generate_keypair(), client = generate_keypair(), mallory = generate_keypair();
+
+    auto serve_once = [&](Listener& l, const KeyPair& who, std::string& sas, std::string& why, std::string* kem = nullptr) {
+        Accepted in;
+        Session s;
+        std::string pk;
+        const bool r = l.wait(in, 3000) && s.adopt(std::move(in), who, pk, sas, &why, 3000);
+        if (r && kem) *kem = s.peer_kem_key();
+        return r;
+    };
+
+    // 1. protocol 1 is refused, and an old client is told in a form it understands
+    {
+        Listener l;
+        std::string err, why, sas;
+        l.open(0, &err);
+        std::thread srv([&] { serve_once(l, server, sas, why); });
+        hz_test_socket s = dial_raw(l.port());
+        const std::string hello = std::string("HRMG") + char(1) + client.public_key;
+        ::send(s, hello.data(), (int)hello.size(), 0);
+        unsigned char back[37] = {0};
+        const bool got = read_n(s, back, sizeof back);
+        hz_test_close(s);
+        srv.join();
+        ok(got && std::memcmp(back, "HRMG", 4) == 0 && back[4] == 3,
+           "a protocol-1 peer reads a whole greeting naming protocol 3 (and says: a different protocol)");
+        ok(why.find("older Hormiga") != std::string::npos, "and this side says the other runs an older Hormiga");
+    }
+
+    // 2. two honest runs between the same two devices: same keys, different codes
+    {
+        std::string a1, a2;
+        for (std::string* sas : {&a1, &a2}) {
+            Listener l;
+            std::string err, why, ssas;
+            l.open(0, &err);
+            std::thread srv([&] { serve_once(l, server, ssas, why); });
+            Session out;
+            std::string pk;
+            out.connect("127.0.0.1", l.port(), client, pk, *sas, &err);
+            srv.join();
+            if (*sas != ssas) sas->clear();
+        }
+        ok(!a1.empty() && !a2.empty() && a1 != a2,
+           "the code is fresh each time (nonces), so it cannot be ground offline");
+    }
+
+    // 3. a relay that is a full man in the middle: two handshakes, its own keys
+    {
+        Listener real, fake;
+        std::string err;
+        real.open(0, &err);
+        fake.open(0, &err);
+        std::string s_sas, s_why, m_sas_in, m_why, m_sas_out, c_sas, c_err, s_kem;
+        std::thread srv([&] { serve_once(real, server, s_sas, s_why, &s_kem); });
+        std::thread mitm([&] {
+            serve_once(fake, mallory, m_sas_in, m_why);  // to the client, mallory poses as the server
+            Session onward;
+            std::string pk;
+            onward.connect("127.0.0.1", real.port(), mallory, pk, m_sas_out, &m_why);
+        });
+        Session out;
+        std::string pk;
+        const bool c_ok = out.connect("127.0.0.1", fake.port(), client, pk, c_sas, &c_err);
+        const std::string c_kem = out.peer_kem_key();
+        mitm.join();
+        srv.join();
+        ok(c_ok && !s_sas.empty(), "a machine in the middle can run both halves");
+        ok(c_sas != s_sas, "but the two humans see DIFFERENT codes (one blind guess in 31^6 to match)");
+        ok(c_kem != server.kem_public && s_kem != client.kem_public,
+           "and each side proved the middle's post-quantum key, not its peer's: a pin catches it with no humans");
+    }
+
+    // 4. one byte flipped on the wire, anywhere in either direction, fails the handshake
+    const std::size_t kem_ct = 1120, id = 1216 + 32 + 16;
+    struct Case { int dir; std::size_t at; const char* what; };
+    const Case cases[] = {
+        {0, 5 + 7, "a flipped bit in the listener's encapsulation (M2)"},
+        {0, 5 + kem_ct + 40, "a flipped bit in the listener's sealed identity (M2)"},
+        {1, 5 + 1216 + 3, "a flipped bit in the dialler's encapsulation (M3)"},
+        {1, 5 + 1216 + kem_ct + id - 2, "a flipped bit in the dialler's identity and commitment (M3)"},
+        {0, 5 + kem_ct + id + kem_ct + 4, "a flipped bit in the listener's proof (M4)"},
+        {1, 5 + 1216 + kem_ct + id + 32 + 3, "a flipped bit in the dialler's proof (M5)"},
+    };
+    for (const Case& c : cases) {
+        Listener real;
+        std::string err, s_why, s_sas, c_sas, c_err;
+        real.open(0, &err);
+        Relay relay;
+        relay.start(real.port(), c.dir, c.at);
+        bool s_ok = false;
+        std::thread srv([&] { s_ok = serve_once(real, server, s_sas, s_why); });
+        Session out;
+        std::string pk;
+        const bool c_ok = out.connect("127.0.0.1", relay.port, client, pk, c_sas, &c_err);
+        out.close();
+        srv.join();
+        relay.t.join();
+        ok(!(c_ok && s_ok), c.what);
+    }
+
+    // 5. a device that NAMES someone else's post-quantum key cannot finish
+    {
+        KeyPair liar = mallory;
+        liar.kem_public = client.kem_public;  // claims the client's key; holds only its own seed
+        Listener l;
+        std::string err, why, sas;
+        l.open(0, &err);
+        bool s_ok = true;
+        std::thread srv([&] { s_ok = serve_once(l, server, sas, why); });
+        Session out;
+        std::string pk, csas, cerr;
+        const bool c_ok = out.connect("127.0.0.1", l.port(), liar, pk, csas, &cerr);
+        out.close();
+        srv.join();
+        ok(!c_ok && !s_ok, "claiming another's X-Wing key fails: the challenge to it cannot be opened");
+    }
+
+    // 6. a device with no post-quantum key does not start
+    {
+        KeyPair old{client.public_key, client.secret_key, {}, {}};
+        Session out;
+        std::string pk, sas, err;
+        ok(!out.connect("127.0.0.1", 1, old, pk, sas, &err) && err.find("post-quantum") != std::string::npos,
+           "a keypair without X-Wing is refused before dialling");
+    }
 }
 
 /* ── 9. two live beacons, every path at once (2026-10-14) ────────────────
@@ -503,6 +923,9 @@ int main() {
     test_beacon_payload();
     test_loopback_session();
     test_oversized_frame_refused();
+    test_listener_survives_silence();
+    test_stalling_stranger();
+    test_handshake_v3();
     test_live_beacons();
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

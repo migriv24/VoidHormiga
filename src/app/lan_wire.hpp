@@ -85,11 +85,11 @@ std::string room_id(const std::string& room_key);
 std::string database_room(const std::string& file_key, const std::string& database_id);
 
 /* What a member link proves before its first frame: that the device on the
- * other end holds THIS database's room. `session_code` is the handshake's
- * short authentication string, which both ends compute from the pair of device
- * keys, so a proof names the pair it was made for; it travels inside the
- * stream sealed to those keys, so nobody else can see it or speak it. 64 hex
- * characters. */
+ * other end holds THIS database's room. `session_code` is the hex of the
+ * session's channel binding (Session::channel_binding, since 2026-12-08: it
+ * was the SAS, a function of the two public keys, which made a recorded proof
+ * replayable), so a proof is good for one connection only; it travels inside
+ * the sealed stream, so nobody else can see it. 64 hex characters. */
 std::string room_proof(const std::string& room_key, const std::string& session_code,
                        const std::string& fingerprint);
 

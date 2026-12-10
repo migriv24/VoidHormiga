@@ -48,6 +48,9 @@
 #include "main/farm_cli.hpp"                 // `voidhormiga-cli farm …` (the Antfarm)
 #include "update/cli.hpp"                     // `voidhormiga-cli update`
 #include "report/report.hpp"                  // `voidhormiga-cli report`
+#include "main/server_verbs.hpp"             // `voidhormiga-cli server` (a station)
+#include "main/plaza_verbs.hpp"              // `voidhormiga-cli plaza` (the person's book)
+#include "platform/miga.hpp"                  // `server adopt`: a joined bundle, unpacked
 #include "voidmaiz/headless.hpp"
 
 #include <algorithm>
@@ -730,7 +733,9 @@ maiz::HostApp build_app() {
             return std::to_string(worst);
         }
         if (op == "profile" || op == "lan-offers" || op == "lan-share" || op == "lan-join" ||
-            op == "lan-stay" || op == "home" || op == "lan-remove-member" || op == "lan-leave") {
+            op == "lan-stay" || op == "home" || op == "lan-remove-member" || op == "lan-leave" ||
+            op == "lan-members" ||
+            op == "lan-station" || op == "station-run" || op == "rns-entry") {
             // LAN sharing: the windows' own runtime (app/lan_cli.cpp; lan-sharing.md)
             if (!g_core) return {};
             HormigaApp app;
@@ -739,7 +744,8 @@ maiz::HostApp build_app() {
             const int rc = LanRuntime::cli(app, op, effect_args(args), g_core->export_state(), v);
             // `lan-stay` hands back the merged document; `lan-share` hands back the
             // one carrying this database's new sync id, which must persist
-            if ((op == "lan-stay" || op == "lan-share") && rc == 0) g_pending_state = v, v = "ok";
+            if ((op == "lan-stay" || op == "lan-share" || op == "station-run") && rc == 0)
+                g_pending_state = v, v = "ok";
             return rc ? std::string() : json_str(v);
         }
         if (op == "check-host") {
@@ -1093,13 +1099,29 @@ maiz::HostApp build_app() {
          "reads, and with arguments rewrites, the profile file; sends nothing"},
         {"lan-offers", "List databases shared on this network. Args: [seconds].", true,
          "listens on the local network only; announces nothing, connects nowhere"},
-        {"lan-share", "Share this database until someone joins. Args: [seconds] [approve].",
-         false, "announces the database's name here; with `approve` SENDS the database, "
-         "its files and the Antfarm's keys, sealed, to whoever asks - check their code"},
+        {"lan-share", "Share this database until someone joins. Args: [seconds] [approve | approve-unverified].",
+         false, "announces the database's name here; with `approve` asks you to TYPE the code the "
+         "joiner's screen shows, then SENDS the database, its files and the Antfarm's keys, sealed; "
+         "`approve-unverified` sends them to whoever asks first (a test machine only)"},
         {"lan-stay", "Stay present and keep in sync with the members here. Args: [seconds].",
          false, "announces presence sealed to the room and exchanges this database with members "
          "who are present; writes their changes into it"},
+        {"rns-entry", "The Reticulum entry points this device dials to reach members anywhere (a public node, a "
+         "station, a friend's). Args: add <host:port> | list | remove <host:port>.",
+         false, "rewrites this device's entry point list (the profile's rns/entry_points.txt); the app and "
+         "lan-stay then dial them, and announce only a rotating room tag on them"},
+        {"lan-station", "This device's way to a station (a member that never sleeps and has an address). "
+         "Args: add <host[:port]> <key> [label] | list | remove <host|fingerprint>.",
+         false, "rewrites this database's station list on this device; dialling happens in lan-stay "
+         "and the app, sealed and room-proven like any member link"},
+        {"station-run", "Be this database's station until stopped (`voidhormiga-cli server run` starts it). "
+         "Args: <state-file> [room|registry] [host].",
+         false, "listens for members on the sync port and exchanges this database with them, writing "
+         "their changes into the state file; dials nobody"},
         {"home", "Where this database lives here: file, working copy, identity, network files, room.",
+         true, "reads; writes nothing and sends nothing"},
+        {"lan-members", "Who is in this database's member list here, and whose post-quantum key is pinned. "
+         "Args: [--json].",
          true, "reads; writes nothing and sends nothing"},
         {"lan-remove-member", "An admin marks a member left; their links end. Args: <fingerprint|username>.",
          false, "rewrites this database's member list on this device; sends nothing"},
@@ -1323,6 +1345,10 @@ int main(int argc, char** argv) {
         const bool synth = std::string_view(argv[2]) == "--synthetic" && argc >= 5;
         return HormigaApp().store_check(synth ? "" : argv[2], synth ? std::atoi(argv[3]) : 0, argv[synth ? 4 : 3]);
     }
+    /* ── `server`: A STATION (main/server_verbs.cpp) ── every verb but `run`
+     * ends here; `run` rewrites argv into the session it needs. */
+    if (const int rc = hormiga::server_verbs_main(argc, argv, g_ship_dir); rc >= 0) return rc;
+    if (const int rc = hormiga::plaza_verbs_main(argc, argv); rc >= 0) return rc;  // main/plaza_verbs.cpp
     std::vector<char*> args(argv, argv + argc);
     std::string given_state;
     for (int i = 1; i + 1 < argc; ++i)

@@ -313,6 +313,17 @@ bool LanRuntime::start_sharing(HormigaApp& app, std::string& error) {
         error = why;
         return false;
     }
+    /* PASSING A DATABASE ON NEEDS SHARE (2026-12-09). A device that joined with
+     * view or edit hosts no join: hosting is how a database is passed on, and
+     * the author's view only is "not permit the user to SEND the database".
+     * An honest client's refusal, not a lock (plaza.md §5). */
+    const std::string db_file = app.cur_miga.empty() ? std::string("this database")
+                                                     : u8(from_u8(app.cur_miga).filename());
+    const hormiga::plaza::Right held = hormiga::plaza::held(database_id(app, false));
+    if (const std::string why = hormiga::plaza::send_refusal(held, db_file); !why.empty()) {
+        error = why;
+        return false;
+    }
     /* THE SHARED HISTORY STARTS HERE. The database gets its sync id before it is
      * packed (so the joiner's copy carries it), and this device's replica observes
      * what is about to be sent (lan-sharing.md §3b). */
@@ -400,12 +411,19 @@ bool LanRuntime::start_sharing(HormigaApp& app, std::string& error) {
 
     HostJob job;
     job.rt = app.lan;
-    job.keys = {rt.me.public_key, rt.me.secret_key};
+    job.keys = {rt.me.public_key, rt.me.secret_key, rt.me.kem_public, rt.me.kem_secret};
     job.port = share.port;
     job.plan = rt.plan;
     job.members_file = mf;
     job.reg = app.on_register_glyphs;
     job.host_user = rt.me.username;
+    job.book = hormiga::plaza::load_book();
+    /* the name the book knows it by: its file here, or, opened from a state
+     * file, the bundle's name as the joiner receives it */
+    job.db_file = app.cur_miga.empty() && !rt.plan.items.empty()
+                      ? u8(from_u8(rt.plan.items.front().rel).filename())
+                      : db_file;
+    job.held = held;
     std::string name = config(app.core, "org.name");
     if (name.empty()) name = fs::path(rt.plan.items.front().rel).stem().string();
     job.welcome = {{"db", {{"name", name}, {"description", config(app.core, "org.description")}}},
@@ -460,6 +478,7 @@ void LanRuntime::leave_database(HormigaApp& app) {
         std::lock_guard<std::mutex> lk(rt.mu);
         rt.link_room.clear();
         rt.member_fps.clear();
+        rt.member_kems.clear();
         rt.incoming.clear();
         rt.progress.clear();
         rt.outgoing_doc.clear();
@@ -517,7 +536,7 @@ bool LanRuntime::start_join(HormigaApp& app, const Offer& o, const fs::path& des
     }
     JoinJob job;
     job.rt = app.lan;
-    job.keys = {rt.me.public_key, rt.me.secret_key};
+    job.keys = {rt.me.public_key, rt.me.secret_key, rt.me.kem_public, rt.me.kem_secret};
     job.offer = o;
     job.dest = dest;
     job.me = request_from(rt.me);
@@ -531,12 +550,15 @@ void LanRuntime::finish_join(HormigaApp& app) {
     LanRuntime& rt = of(app);
     fs::path miga;
     std::map<std::string, std::string> secrets;
+    std::string right;
     {
         std::lock_guard<std::mutex> lk(rt.mu);
         miga = rt.joined_miga;
         secrets = rt.joined_vault;
+        right = rt.joined_right;
         rt.joined_miga.clear();
         rt.joined_vault.clear();
+        rt.joined_right.clear();
     }
     rt.finishing = false;
     if (miga.empty()) return;
@@ -563,10 +585,38 @@ void LanRuntime::finish_join(HormigaApp& app) {
     // the room key and the registry arrived beside it: they are this database's, not that folder's
     LanRuntime::keep_arrived_files(app, miga.parent_path());
     rt.room_for.clear();
+    /* THE RIGHT IT ARRIVED WITH (2026-12-09), in its keyring, where every send
+     * path asks (plaza_device.hpp). A host older than Plaza sends none: share,
+     * as every member was then; written anyway, so a stale `view` from an
+     * earlier join of the same database does not outlive this one. */
+    {
+        namespace pz = hormiga::plaza;
+        const pz::Right r = right.empty() ? pz::Right::share : pz::parse_held(right, true);
+        std::string herr;
+        const std::string id = database_id(app, false);
+        if (!id.empty() && !pz::hold(id, r, herr)) app.log.push_back({"warn", "join", herr});
+        else if (r != pz::Right::share)
+            app.log.push_back({"info", "join", std::string("joined with ") + pz::right_name(r) +
+                                                   ": this device may open it but not pass it on"});
+    }
 
     if (!secrets.empty()) {
         if (app.vault.unlocked()) {
-            for (const auto& [k, v] : secrets) app.vault.set(k, v);
+            /* ARRIVED SECRETS NEVER REPLACE THIS DEVICE'S OWN (2026-12-08). The
+             * vault is the device's, shared by every database on it, and the
+             * sharer chose both the names and the values: an arrived deploy
+             * token could quietly replace the one another database publishes
+             * with (server-readiness swarm). A name already held with a
+             * different value is left alone and said. */
+            for (const auto& [k, v] : secrets) {
+                const std::string had = app.vault.get(k);
+                if (!had.empty() && had != v) {
+                    app.log.push_back({"warn", "join", "kept this device's own " + k +
+                                                           "; the joined database brought a different one"});
+                    continue;
+                }
+                app.vault.set(k, v);
+            }
             const bool ok = app.vault.save(app.vault_path().string());
             app.log.push_back({ok ? "info" : "error", "join",
                                ok ? "kept " + std::to_string(secrets.size()) + " secret(s) in this device's vault"

@@ -157,12 +157,27 @@ Result seal_file(const std::string& src, const std::string& dst,
     std::error_code ec;
     fs::rename(tmp, dst, ec);
     if (ec) {
-        fs::remove(dst, ec);
-        fs::rename(tmp, dst, ec);   // Windows will not rename onto an existing file
+        /* NEVER DELETE THE LAST GOOD BACKUP TO MAKE ROOM (2026-12-05, station
+         * review B6). This branch removed `dst` and then retried; on Linux a
+         * rename over a file is atomic, so it only ran on a REAL error (a full
+         * disk, another filesystem, no permission), and then it deleted the one
+         * backup that still worked. Now the old one is moved aside, and put back
+         * if the new one cannot take its place; the new one is kept beside it
+         * either way, so neither is lost. (Windows' rename will not replace an
+         * existing file, which is what the retry was for.) */
+        const std::string first = ec.message();
+        std::error_code e2;
+        if (!fs::exists(dst, e2))  // nothing to replace: the rename failed for its own reason
+            return fail("cannot write " + dst + " (" + first + "); the new backup is " + tmp.string());
+        const std::string aside = dst + ".previous";
+        fs::remove(aside, e2);
+        fs::rename(dst, aside, ec);
+        if (!ec) fs::rename(tmp, dst, ec);
         if (ec) {
-            fs::remove(tmp, ec);
-            return fail("cannot replace " + dst);
+            fs::rename(aside, dst, e2);  // the old backup goes back where it was
+            return fail("cannot replace " + dst + " (" + ec.message() + "); the new backup is " + tmp.string());
         }
+        fs::remove(aside, e2);
     }
     r.out += kHeaderBytes;
     r.ok = true;
@@ -186,6 +201,12 @@ Result open_file(const std::string& src, const std::string& dst,
     const std::uint64_t mem = get_u64(hdr + 16);
     const unsigned char* salt = hdr + 24;
     const unsigned char* sh = hdr + 24 + crypto_pwhash_SALTBYTES;
+    /* The header chooses the Argon2 cost, and whoever handed over the file
+     * chose the header: unbounded, a restore could be made to exhaust memory
+     * (2026-12-03 threat model; bounded 2026-12-08, as in vault.cpp). */
+    if (ops == 0 || mem == 0 || ops > 2ull * crypto_pwhash_OPSLIMIT_SENSITIVE ||
+        mem > (std::uint64_t)crypto_pwhash_MEMLIMIT_SENSITIVE)
+        return fail(src + " asks for more work than Hormiga allows (a damaged or crafted backup)");
 
     unsigned char key[crypto_secretstream_xchacha20poly1305_KEYBYTES];
     if (crypto_pwhash(key, sizeof key, passphrase.c_str(), passphrase.size(),
@@ -264,12 +285,20 @@ Result open_file(const std::string& src, const std::string& dst,
 
     fs::rename(tmp, dst, ec);
     if (ec) {
-        fs::remove(dst, ec);
-        fs::rename(tmp, dst, ec);
+        /* As seal_file does: the database there is moved aside, not deleted,
+         * and put back if the restored copy cannot take its place. Deleting it
+         * first lost both when the second rename failed too (review, 2026-12-08). */
+        std::error_code e2;
+        const std::string aside = dst + ".before-restore";
+        fs::remove(aside, e2);
+        fs::rename(dst, aside, ec);
+        if (!ec) fs::rename(tmp, dst, ec);
         if (ec) {
-            fs::remove(tmp, ec);
-            return fail("cannot replace " + dst);
+            fs::rename(aside, dst, e2);
+            fs::remove(tmp, e2);
+            return fail("cannot replace " + dst + "; it is unchanged");
         }
+        fs::remove(aside, e2);
     }
     r.ok = true;
     return r;

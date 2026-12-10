@@ -104,7 +104,10 @@ std::string HormigaApp::capture_doc_json(const std::string& name) {
     j["name"] = name;
     j["kind"] = has_pages ? "website" : "newsletter";
     j["desc"] = "Saved from a Hormiga document.";
-    SiteTheme th = read_site_theme(core);
+    // the DOCUMENT's theme (B2, 2026-12-05): its own <doc>:theme.* keys win, as
+    // they do in render_site; this read the organization's only, so Save as
+    // template quietly dropped a document's own look
+    SiteTheme th = read_site_theme(core, cur_doc);
     j["accent"] = th.accent; j["bg"] = th.bg; j["ink"] = th.ink;
     j["preset"] = th.preset; j["font"] = th.font; j["dark"] = th.dark ? 1 : 0;
     nlohmann::json cmds = nlohmann::json::array();

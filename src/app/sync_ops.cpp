@@ -184,14 +184,30 @@ hormiga::sync::KeyPair device_keys(const fs::path& base_dir, const std::string& 
                                    Log& log) {
     const fs::path kf = base_dir / (state_name + ".peerkey");
     std::error_code ec;
+    /* 32 X25519 public, 32 X25519 secret, then (2026-12-08) the 32-byte
+     * X-Wing seed. A 64-byte file from before keeps its X25519 pair and gains
+     * a seed; it is written owner-only, as profile.key is (review D). */
+    auto write = [&](const hormiga::sync::KeyPair& kp) {
+        { std::ofstream touch(kf, std::ios::binary | std::ios::app); }
+#ifndef _WIN32
+        fs::permissions(kf, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
+#endif
+        std::ofstream out(kf, std::ios::binary | std::ios::trunc);
+        out << kp.public_key << kp.secret_key << kp.kem_secret;
+    };
     if (fs::exists(kf, ec)) {
         const std::string raw = slurp(kf);
-        if (raw.size() == 64) return {raw.substr(0, 32), raw.substr(32)};
+        if (raw.size() == 96 || raw.size() == 64) {
+            hormiga::sync::KeyPair kp{raw.substr(0, 32), raw.substr(32, 32),
+                                      {}, raw.size() == 96 ? raw.substr(64) : hormiga::sync::new_kem_secret()};
+            kp.kem_public = hormiga::sync::kem_public_of(kp.kem_secret);
+            if (raw.size() == 64) write(kp);
+            return kp;
+        }
         log.push_back({"warn", "sync", "peer key file was unreadable; making a new one"});
     }
     hormiga::sync::KeyPair kp = hormiga::sync::generate_keypair();
-    std::ofstream out(kf, std::ios::binary | std::ios::trunc);
-    out << kp.public_key << kp.secret_key;
+    write(kp);
     return kp;
 }
 

@@ -4,6 +4,7 @@
 #include "sodium.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -200,9 +201,13 @@ bool Vault::save(const std::string& path) {
     { std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
       out << env.str();
       if (!out) { err_ = "write failed: " + tmp; return false; } }
-    std::remove(path.c_str());
-    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
-        err_ = "rename failed: " + path;
+    /* One step that replaces (MoveFileEx with REPLACE_EXISTING on Windows,
+     * rename(2) elsewhere). It was remove-then-rename: a crash between the
+     * two left no vault at all, only the .tmp (review, 2026-12-08). */
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        err_ = "rename failed: " + path + ": " + ec.message();
         return false;
     }
     return true;
@@ -225,6 +230,15 @@ bool Vault::unlock(const std::string& path, const std::string& passphrase) {
         nonce.size() != crypto_aead_xchacha20poly1305_ietf_NPUBBYTES || ops == 0 ||
         mem == 0) {
         err_ = "corrupt vault envelope";
+        return false;
+    }
+    /* The cost is read from the file, and whoever made the file chose it: an
+     * unbounded one made an unlock exhaust memory or run for hours (2026-12-03
+     * threat model; bounded 2026-12-08). Libsodium's own SENSITIVE level is the
+     * most any Hormiga writes, so twice its passes and its 1 GiB are the most
+     * one may ask for. */
+    if (ops > 2ull * crypto_pwhash_OPSLIMIT_SENSITIVE || mem > (unsigned long long)crypto_pwhash_MEMLIMIT_SENSITIVE) {
+        err_ = "this vault asks for more work than Hormiga allows (a damaged or crafted file)";
         return false;
     }
 

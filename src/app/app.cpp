@@ -525,6 +525,7 @@ AppPalette app_palette(maiz::Core& core, hormiga::phone::Flavor f) {
     p.on = true;
     const unsigned dflt = f == hormiga::phone::Flavor::Calendar ? 0x2f7fd8u
                           : f == hormiga::phone::Flavor::Maps   ? 0x2e9e5bu
+                          : f == hormiga::phone::Flavor::Plaza  ? 0xe0533du
                                                                 : 0x8a5cd1u;
     unsigned rgb = dflt;
     const std::string key = std::string("config get app.") + hormiga::phone::flavor_key(f);
@@ -1407,6 +1408,8 @@ void HormigaApp::init() {
         read_int("theme.scale", theme_scale, 0, 4);
         read_int("theme.radius", theme_radius, 0, 4);
         read_int("theme.texture", theme_texture, 0, 3);
+        read_int("theme.motion", theme_motion, 0, 2);
+        read_int("theme.cursor", theme_cursor, 0, 3);
         theme_dark = core.dispatch("config get theme.dark").data.find('0') ==
                      std::string::npos; // default ON; explicit "0" disables
         auto read_str = [&](const char* key, char* out, size_t n) {
@@ -1546,9 +1549,10 @@ void HormigaApp::init() {
      * passphrase to manage. A vault made earlier under a passphrase still asks
      * for it (File > Unlock credentials); everything else opens by itself. */
     hormiga::Vault::global_init();
-    const std::string auto_key = hormiga::profile::credentials_key(hormiga::profile::load_or_create());
+    const hormiga::profile::Profile me_now = hormiga::profile::load_or_create();
+    const std::string auto_key = hormiga::profile::credentials_key(me_now);
     if (hormiga::Vault::exists(vault_path().string())) {
-        if (!auto_key.empty() && vault.unlock(vault_path().string(), auto_key)) {
+        if (!auto_key.empty() && hormiga::profile::unlock_credentials(vault, vault_path().string(), me_now)) {
             load_secrets();
         } else {
             secrets_locked = true;

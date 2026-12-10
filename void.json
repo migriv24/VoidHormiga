@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -97,13 +97,23 @@
     },
     {
       "name": "libsodium",
-      "version": "1.0.20",
-      "version_source": "vendor/libsodium/include/sodium/version.h",
+      "version": "1.0.22",
+      "version_source": "vendor/libsodium/src/libsodium/include/sodium/version.h",
       "license": "ISC",
       "upstream": "https://libsodium.org",
       "path": "vendor/libsodium",
       "link": "static",
-      "note": "THE ONE CRYPTO DEPENDENCY, and the ground rule is that there is never a second and never a hand-rolled primitive: the vault, the encrypted backup, the LAN pairing, the AWS SigV4 signer and the update client's checksum all bottom out here."
+      "note": "THE CRYPTO DEPENDENCY (the one exception is mldsa-native, below), and never a hand-rolled primitive: the vault, the encrypted backup, the post-quantum sync handshake (X-Wing), the AWS SigV4 signer and the update client's checksum all bottom out here. Vendored as source since 2026-12-08, one build for every platform."
+    },
+    {
+      "name": "mldsa-native",
+      "version": "2.0.0",
+      "version_source": "vendor/mldsa-native/README.md",
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "upstream": "https://github.com/pq-code-package/mldsa-native",
+      "path": "vendor/mldsa-native",
+      "link": "static",
+      "note": "post-quantum signatures, ML-DSA-65 only, portable C with no assembly (Q191, the author 2026-12-09). Its randomness and its wipe are libsodium's (src/sync/mldsa_config.h). Reached only through src/sync/sign.hpp, always hybrid with Ed25519, both must verify. Checked against its own known answers in tests/sign_smoke.cpp."
     },
     {
       "name": "nlohmann/json",
@@ -260,27 +270,35 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.5.5",
-    "previous": "0.5.4",
-    "change": "compatible",
-    "date": "2026-12-08",
-    "summary": "Sharing over Wi-Fi: a phone that saves its battery, stays findable while it shares, and a Join that says why nothing was found",
+    "version": "0.6.0",
+    "previous": "0.5.5",
+    "change": "breaking",
+    "date": "2026-12-10",
+    "summary": "Hormiga Plaza: give people tags instead of friending them, and let a tag open databases; post-quantum sharing; a hardened Hormiga Server",
     "adds": [
-      "On a phone, Hormiga draws the screen only while something moves, instead of 60 to 120 times a second all the time: an open, untouched Hormiga uses far less battery",
-      "While a phone shares a database or joins one, its screen stays on: a phone that sleeps or switches app cannot be found. The sharing screen says so and shows the phone's address",
-      "On a phone, the Wi-Fi setting that lets it hear other devices is held only while Hormiga is open in front, so it no longer keeps the Wi-Fi awake in the background",
-      "Join a shared database: when nothing is found after a few seconds, it says what usually keeps devices apart, shows this device's address, and lets you type the address of the device that shares. It is the same join, with the code on both screens and the other person's Allow",
-      "Share this database on a computer shows the computer's address too"
+      "Hormiga Plaza, a fifth app (its own Android app, and a Start menu entry on Windows): your pin, the tags you give people, who holds each one and which databases it opens, with which right. The full Hormiga has the same Plaza screen",
+      "Rights: online view, view, edit and share. Someone who joined with view or edit can open the database, but Hormiga will not send it on for them (hosting it, a grant, Send a copy). The database's API keys stay with those who may share it",
+      "Sharing between devices now uses post-quantum cryptography (ML-KEM with X25519 as padding), and every profile gains a post-quantum signing key (ML-DSA-65 with Ed25519) for what comes next",
+      "Hormiga Server: `server doctor` checks the machine around the station (firewall, SSH passwords, security updates, unexpected open ports) and says plainly what the Reticulum transit keeps about other people's traffic: nothing but totals",
+      "voidhormiga-cli plaza: me, tag, give, take-back, grant, ungrant, access, databases"
     ],
     "behavior_changes": [
       {
-        "what": "WHILE A PHONE SHARES OR JOINS A DATABASE, ITS SCREEN STAYS ON, until sharing stops or the join ends.",
-        "who_is_affected": "Anyone who shares a database from a phone, or joins one on a phone."
+        "what": "EVERY DEVICE THAT SHARES A DATABASE MUST RUN 0.6.0. The new post-quantum handshake refuses the old one, so a 0.6.0 device and a 0.5.x device no longer sync with each other. The older one is told to update.",
+        "who_is_affected": "Everyone who shares a database between devices: update every computer and phone (Void Hormiga, Calendar, Maps, Notes) together. Databases and memberships are kept: once both sides are on 0.6.0 they sync as before, with no new join."
+      },
+      {
+        "what": "SOMEONE WHO JOINS A DATABASE YOU SHARE GETS THE RIGHT YOUR PLAZA TAGS GIVE THEM, or share when your tags say nothing about them, which is what every join gave before. Below share, the database's vault (its deploy tokens and API keys) is not sent to them.",
+        "who_is_affected": "Only people who make tags in Plaza and choose what they open. Without tags, a join is what it was."
+      },
+      {
+        "what": "A person whose only right is online view is turned away when they try to join, because a join hands over a copy, and reading live from a station is not built yet.",
+        "who_is_affected": "Anyone who grants online view in Plaza."
       }
     ],
     "read_more": [
-      "okf/concepts/platform/lan-sharing.md",
-      "okf/discussion/2026-12-07-the-phone-that-never-rested.md"
+      "okf/concepts/sections/plaza.md",
+      "okf/concepts/platform/security.md"
     ]
   },
   "update": {

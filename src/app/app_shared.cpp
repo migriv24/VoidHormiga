@@ -814,6 +814,12 @@ std::string ink_on(const std::string& bg) {
                : std::string("#111111");
 }
 
+std::string ink_on_pair(const std::string& a, const std::string& b) {
+    const double w = std::min(contrast_ratio("#ffffff", a), contrast_ratio("#ffffff", b));
+    const double k = std::min(contrast_ratio("#111111", a), contrast_ratio("#111111", b));
+    return w >= k ? std::string("#ffffff") : std::string("#111111");
+}
+
 std::string shade(const std::string& hex, double amount) {
     double r, g, b;
     hex_rgb(hex, r, g, b);
@@ -908,5 +914,7 @@ SiteTheme read_site_theme(maiz::Core& core, const std::string& doc) {
     t.grid_gap = std::clamp(num("theme.grid_gap", 2), 0, 4);
     t.grid_even = num("theme.grid_even", 1) != 0;
     t.icons = num("theme.icons", 1) != 0;
+    t.motion = std::clamp(num("theme.motion", 1), 0, 2);
+    t.cursor = std::clamp(num("theme.cursor", 0), 0, 3);
     return t;
 }

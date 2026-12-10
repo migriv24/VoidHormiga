@@ -235,13 +235,14 @@ inline void register_antfarm_glyphs(maiz::Core& core) {
      * a profile that joined this database. `avatar` is a small PNG, base64. */
     core.register_glyph(
         R"({"glyph":"member","label":"Member",)"
-        R"("fields":["username","color","fingerprint","public_key","role","joined",)"
+        R"("fields":["username","color","fingerprint","public_key","kem","role","joined",)"
         R"("invited_by","last_seen","left","avatar"],)"
         R"("hints":{"color":"#2e6b4f","face":{"w":230,"h":120},"category":"Antfarm",)"
         R"("editors":{"role":"combo:admin,editor,viewer","joined":"date",)"
         R"("last_seen":"date","left":"date"},)"
         R"__("labels":{"username":"Username","color":"Preferred colour",)__"
         R"__("fingerprint":"Key fingerprint","public_key":"Public key (base64; not a secret)",)__"
+        R"__("kem":"Post-quantum key fingerprint",)__"
         R"__("role":"Role","joined":"Joined","invited_by":"Let in by",)__"
         R"__("last_seen":"Last seen","left":"Left","avatar":"Picture (PNG, base64)"}}})");
 

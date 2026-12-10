@@ -404,7 +404,8 @@ inline void register_glyphs(maiz::Core& core,
         R"("fields":["title","filter","kind","mode","rules","color","bestows"],)"
         R"("hints":{"color":"#b3592e","face":{"w":200,"h":52},"category":"Territory",)"
         R"("editors":{"kind":"combo:all,events,incidents",)"
-        R"("mode":"combo:schedule,day,3day,week,month,year","rules":"hidden"},)"
+        R"("mode":"combo:schedule,day,3day,week,month,year","rules":"hidden",)"
+        R"("bestows":"bestow"},)" // the givers' chips editor, as a map shape's (2026-12-07)
         R"__("labels":{"title":"Name","filter":"Tag filter (query)",)__"
         R"__("kind":"Kinds shown","mode":"Default view","color":"Layer colour","bestows":"Tags it gives (what is on it carries them)",)__"
         R"__("rules":"Style rules (shared with the map for now)"}}})__");

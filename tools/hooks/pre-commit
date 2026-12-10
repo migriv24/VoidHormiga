@@ -3,8 +3,14 @@
 # another project or this machine. See okf/concepts/foundation/what-may-be-public.md.
 # Turn on once per clone:   git config core.hooksPath tools/hooks
 root=$(git rev-parse --show-toplevel) || exit 1
-py=$(command -v python3 || command -v python) || {
-    echo "pre-commit: no python found; tools/lint_public.py did not run" >&2
+# The first python that RUNS: on Windows `python3` can be the Microsoft Store's
+# stub, which exists and only prints "Python was not found" (2026-12-10).
+py=
+for c in python3 python; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1; then py=$c; break; fi
+done
+[ -n "$py" ] || {
+    echo "pre-commit: no working python found; tools/lint_public.py did not run" >&2
     exit 1
 }
 "$py" "$root/tools/lint_public.py" --staged --strict || {

@@ -362,7 +362,7 @@ not exist.)
 | `rollback-site <node> <deployment>` | `hol_static_host` | **changes the live website** |
 | `push-store <index\|backup> [<node>]` | `hol_object_store` | uploads the index, or the sealed backup |
 | `lan-offers [s]`, `lan-peers [s]` | none | listens, or announces on this subnet only |
-| `lan-share [s] [approve]` | `hol_lan_share` | with `approve`, sends the database and **the Antfarm's keys** |
+| `lan-share [s] [approve\|approve-unverified]` | `hol_lan_share` | with `approve`, asks you to type the code the joiner's screen shows, then sends the database and **the Antfarm's keys**; `approve-unverified` sends them to whoever asks first (a test machine only) |
 | `lan-stay [s]`, `lan-join <addr> <port> <folder>` | `hol_lan_share` | stay in sync, or join |
 | `save` | `hol_sqlite` | rewrites the SQLite mirror |
 

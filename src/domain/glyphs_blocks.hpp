@@ -73,11 +73,27 @@ inline void register_block_glyphs(maiz::Core& core) {
             R"("row":"hidden","col":"hidden","span":"hidden","page":"hidden",)"
             R"("link_to":"hidden","band_bg":"hidden","band_full":"hidden",)"
             R"("band_image":"hidden",)"
-            R"("band_filter":"combo:theme,none,mute,mono,warm,cool,soft")";
+            R"("band_filter":"combo:theme,none,mute,mono,warm,cool,soft",)"
+            /* MOTION, INTERACTION AND LAYERS (2026-12-05, okf/concepts/website/motion.md
+             * and layers.md). On EVERY block, like the band fields, because an entrance,
+             * a hover, a reaction or a place in a layered frame is not a property of one
+             * kind of block. Hidden from the generic inspector: the Builder draws them as
+             * its own "Motion & interaction" and "Layers" sections, with dropdowns read
+             * from render/web_motion.hpp, the vocabulary the renderer also reads. */
+            R"("motion":"hidden","motion_delay":"hidden","motion_stagger":"hidden",)"
+            R"("loop":"hidden","hover":"hidden","react_to":"hidden","react_on":"hidden",)"
+            R"("reaction":"hidden","parallax":"hidden","depth":"hidden","blend":"hidden",)"
+            R"("layer_x":"hidden","layer_y":"hidden","layer_w":"hidden","layer_z":"hidden",)"
+            R"("band_layout":"hidden","band_height":"hidden","band_speed":"hidden",)"
+            R"("band_video":"hidden","band_drift":"hidden")";
         std::string g = std::string(R"({"glyph":")") + glyph + R"(","label":")" +
                         label + R"(","fields":[)" + fields +
                         R"(,"row","col","span","page","link_to","band_bg",)"
-                        R"("band_full","band_image","band_filter"],)"
+                        R"("band_full","band_image","band_filter",)"
+                        R"("motion","motion_delay","motion_stagger","loop","hover",)"
+                        R"("react_to","react_on","reaction","parallax","depth","blend",)"
+                        R"("layer_x","layer_y","layer_w","layer_z","band_layout",)"
+                        R"("band_height","band_speed","band_video","band_drift"],)"
                         R"("hints":{"color":")" + color +
                         R"(","shape":{"kind":"block"},"face":{"w":260,"h":)" +
                         std::to_string(face_h) + R"(},"category":")" + category +
@@ -88,7 +104,32 @@ inline void register_block_glyphs(maiz::Core& core) {
                         R"__("band_bg":"Band background (none/tint/accent/card/dark/gradient)",)__"
                         R"__("band_full":"Full-bleed band (1 = edge to edge)",)__"
                         R"__("band_image":"Band background image (path)",)__"
-                        R"__("band_filter":"Treatment over the band image (theme = the site default)"},)__"
+                        R"__("band_filter":"Treatment over the band image (theme = the site default)",)__"
+                        R"__("motion":"Entrance as it scrolls into view: fade-up, fade, scale, clip, blur, )__"
+                        R"__(slide-left, slide-right, rise, flip, none; or a heading preset: words, letters, )__"
+                        R"__(lines, rotate-words, scramble, typewriter, highlight, underline-draw, )__"
+                        R"__(gradient-sweep, weight-wave (blank = theme.motion decides)",)__"
+                        R"__("motion_delay":"Entrance delay in ms",)__"
+                        R"__("motion_stagger":"ms between pieces: words, letters, cards, and the blocks of this row",)__"
+                        R"__("loop":"Keeps moving: float, bob, sway, spin, spin-fast, pulse, breathe, wiggle, drift, bounce",)__"
+                        R"__("hover":"Under the pointer: lift, grow, tilt, glow, spotlight, magnetic",)__"
+                        R"__("react_to":"Another block's name: this one reacts when that one is touched",)__"
+                        R"__("react_on":"When: hover (or keyboard focus), click, view",)__"
+                        R"__("reaction":"What it does: lift, jump, grow, shrink, spin, flip, tilt, shake, )__"
+                        R"__(pulse, glow, show, hide, fly, color",)__"
+                        R"__("parallax":"Scroll speed -2..2 (0 = with the page; a hero moves its photo)",)__"
+                        R"__("depth":"Follows the pointer 0..3 (layers at different depths make a diorama)",)__"
+                        R"__("blend":"How it mixes with what is beneath: multiply, screen, overlay, soft-light, )__"
+                        R"__(darken, lighten, difference, luminosity",)__"
+                        R"__("layer_x":"In a layered band: left edge, % of the frame",)__"
+                        R"__("layer_y":"In a layered band: top edge, % of the frame",)__"
+                        R"__("layer_w":"In a layered band: width, % of the frame (blank = the whole frame)",)__"
+                        R"__("layer_z":"In a layered band: stacking order (higher = in front)",)__"
+                        R"__("band_layout":"How the row's blocks sit: grid (blank), stack (layers), deck, pin",)__"
+                        R"__("band_height":"A layered or pinned band's height: 70vh, 520, 40rem",)__"
+                        R"__("band_speed":"The band photo's scroll speed -2..2",)__"
+                        R"__("band_video":"A silent looping video behind the band (an MP4 or WebM beside the database)",)__"
+                        R"__("band_drift":"The band photo drifts: zoom or pan"},)__"
                         R"__("ports":[)__" +
                         ports + "]}}";
         core.register_glyph(g);
@@ -131,14 +172,18 @@ inline void register_block_glyphs(maiz::Core& core) {
      * board page and a "meet the director" page want. */
     block("hero", "hero",
           R"("title_en","title_es","subtitle_en","subtitle_es","image","portrait",)"
-          R"("image_filter","image_dim")",
+          R"("image_filter","image_dim","video_bg","image_motion")",
           "#d4a017", 90, true, "Content",
           R"("image":"image","portrait":"image",)"
-          R"("image_filter":"combo:theme,none,mute,mono,warm,cool,soft")",
+          R"("image_filter":"combo:theme,none,mute,mono,warm,cool,soft",)"
+          R"("image_motion":"combo:none,zoom,pan")",
           R"__("title_en":"Title (English)","title_es":"Titulo (espanol)",)__"
           R"__("subtitle_en":"Subtitle (English; the line under the title)",)__"
           R"__("subtitle_es":"Subtitulo (espanol)",)__"
           R"__("image_filter":"Treatment over the photo (theme = the site default)",)__"
+          R"__("video_bg":"A silent looping video behind the title (MP4/WebM beside the database; )__"
+          R"__(the banner image is its poster, and what reduced-motion visitors see)",)__"
+          R"__("image_motion":"The banner drifts: zoom or pan (Ken Burns)",)__"
           R"__("image_dim":"Scrim strength 0-100 (blank = the site default)",)__"
           R"__("portrait":"Portrait shown as a round inset in front of the )__"
           R"__(banner (a person, a logo); blank = none",)__"
@@ -193,9 +238,10 @@ inline void register_block_glyphs(maiz::Core& core) {
           R"__("text_es":"Texto (espanol) - empiece lineas con - o 1. para una lista",)__"
           R"__("alt_en":"What the image shows, for a screen reader (English)",)__"
           R"__("alt_es":"Que muestra la imagen (espanol)")__");
-    block("section_header", "section header", R"("title_en","title_es")", "#8a6d3b",
-          44, false, "Content", R"()",
-          R"__("title_en":"Heading (English)","title_es":"Encabezado (espanol)")__");
+    block("section_header", "section header", R"("title_en","title_es","icon")", "#8a6d3b",
+          44, false, "Content", R"("icon":"icon")",
+          R"__("title_en":"Heading (English)","title_es":"Encabezado (espanol)",)__"
+          R"__("icon":"Icon before the heading (optional)")__");
     block("event_grid", "event grid",
           R"("query","kind","detail","columns","limit","sort","search","facets","page_size",)"
           R"("caption_en","caption_es")",
@@ -519,7 +565,8 @@ inline void register_block_glyphs(maiz::Core& core) {
           R"__("download_style":"Button, or a wider card with the file details",)__"
           R"__("platform":"Which computer this file is for. Two or more on one )__"
           R"__(row become a platform set: the visitor's own is moved first and )__"
-          R"__(marked. None is ever hidden. Blank or `any` = every computer")__");
+          R"__(marked. None is ever hidden. Blank or `any` = every computer",)__"
+          R"__("icon":"Icon on the button, before the label (optional)")__");
     block("footer", "footer", R"("text_en","text_es")", "#5cb1d6", 72, false,
           "Content", R"("text_en":"multiline:70","text_es":"multiline:70")",
           R"__("text_en":"Text (English)","text_es":"Texto (espanol)")__");
@@ -534,9 +581,9 @@ inline void register_block_glyphs(maiz::Core& core) {
      * another origin. A platform field that reached only `download` could not
      * have served the page that asked for it. */
     block("link", "link / button",
-          R"("label_en","label_es","target","link_style","platform")",
+          R"("label_en","label_es","target","link_style","platform","icon")",
           "#2e6b4f", 44, false, "Content",
-          R"("link_style":"combo:button,text",)"
+          R"("link_style":"combo:button,text","icon":"icon",)"
           R"("platform":"combo:any,windows-x64,macos,linux-x64")",
           R"__("label_en":"Label (English)","label_es":"Etiqueta (espanol)",)__"
           R"__("target":"Target (page slug or URL)","link_style":"Style",)__"
@@ -550,10 +597,59 @@ inline void register_block_glyphs(maiz::Core& core) {
           false, "Content", R"("text_en":"multiline:70","text_es":"multiline:70")",
           R"__("text_en":"Quote (English)","text_es":"Cita (espanol)",)__"
           R"__("author":"Attribution (who said it)")__");
-    block("stat", "stat / metric", R"("number","label_en","label_es")", "#4c97ff",
-          56, false, "Content", R"()",
+    /* `count` and `icon` (2026-12-05): a stat counts up to its number when it
+     * scrolls into view (the number is in the HTML; the script only counts), and
+     * may carry a symbol above it. */
+    block("stat", "stat / metric", R"("number","label_en","label_es","count","icon")", "#4c97ff",
+          56, false, "Content", R"("count":"combo:auto,on,off","icon":"icon")",
           R"__("number":"Number (e.g. 500+)","label_en":"Label (English)",)__"
-          R"__("label_es":"Etiqueta (espanol)")__");
+          R"__("label_es":"Etiqueta (espanol)",)__"
+          R"__("count":"Count up to the number as it scrolls into view (auto = when theme.motion is 2)",)__"
+          R"__("icon":"Icon above the number (optional)")__");
+    /* ── picture: ONE image, as a thing on the page (2026-12-05) ──────────────
+     *
+     * The author, for a store that wants a very professional site: *"we should try
+     * to assume that a website will have assets for it. like background images and
+     * such. We should also support the layering of these images (assuming
+     * transparent backgrounds), animations, reactions to each other."*
+     *
+     * Every image slot Hormiga had belonged to something else: a hero's banner, a
+     * band's background, a grid of a query's photos, the picture of image_text.
+     * None could be ONE asset placed where the author wants it, which is what a
+     * product shot, a cut-out, a sticker or a decorative shape is. In a row whose
+     * `band_layout` is `stack` it is a layer: placed by `layer_*`, given a
+     * `depth`, a `loop`, a `blend`, and a `reaction` to another block. Outside a
+     * stack it is simply a picture in the grid. Markup in render/web_extra.cpp. */
+    block("picture", "picture",
+          R"("image","alt_en","alt_es","fit","shape","shadow","caption_en","caption_es")",
+          "#4c97ff", 96, false, "Media",
+          R"("image":"image","fit":"combo:contain,cover","shape":"combo:none,rounded,circle,blob,arch",)"
+          R"("shadow":"combo:none,soft,drop,float")",
+          R"__("image":"The image (a transparent PNG or WebP layers cleanly over others)",)__"
+          R"__("alt_en":"What it shows, for a screen reader (English; blank = decorative)",)__"
+          R"__("alt_es":"Que muestra (espanol)",)__"
+          R"__("fit":"contain = the whole image (default); cover = fill the frame and crop",)__"
+          R"__("shape":"Crop shape: rounded, circle, blob, arch (blank = as it is)",)__"
+          R"__("shadow":"soft = a card shadow; drop = follows a transparent image's outline; float = a lifted drop",)__"
+          R"__("caption_en":"Caption under it (English; optional)",)__"
+          R"__("caption_es":"Pie de foto (espanol)")__");
+    /* ── icon: a SYMBOL, as a block (2026-12-05) ─────────────────────────────
+     * The author: *"capabilities to include symbols and icons throughout
+     * websites."* Icons sat beside facts and headings; this lets one BE the
+     * thing: a row of value icons, a decorative shape in a layered band, a big
+     * symbol over a section. Any of the vendored Lucide set (vendor/icons).
+     * Email gets its emoji where the curated list has one, else its label. */
+    block("icon", "icon / symbol",
+          R"("icon","label_en","label_es","icon_size","icon_style","icon_color")",
+          "#4c97ff", 56, false, "Content",
+          R"("icon":"icon","icon_size":"combo:s,m,l,xl,xxl","icon_style":"combo:plain,circle,square,outline,soft",)"
+          R"("icon_color":"combo:accent,accent2,ink,muted,white")",
+          R"__("icon":"The symbol",)__"
+          R"__("label_en":"Words under it (English; optional, and what a screen reader hears)",)__"
+          R"__("label_es":"Texto (espanol)",)__"
+          R"__("icon_size":"s, m, l, xl, xxl (default l)",)__"
+          R"__("icon_style":"plain, or drawn on a circle, square, outline or soft tint",)__"
+          R"__("icon_color":"accent (default), accent2, ink, muted, white, or a #hex")__");
     /* `bar` joins line/dots/space on 2026-09-02 (field report A6): "both album
      * covers carry the same five-colour swatch bar; it is the brand's strongest
      * repeating device and there is no way to put a coloured bar on a page." A

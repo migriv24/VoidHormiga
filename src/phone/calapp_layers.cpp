@@ -49,7 +49,7 @@ std::vector<std::string> tags_of_layer(const maiz::SceneNode& layer) {
     std::vector<std::string> t;
     const std::string filter = hormiga::temper::field_value(layer, "filter");
     if (hormiga::phone::cal::simple_tag(filter)) t.push_back(filter);
-    for (const auto& g : bw::bestowed_tags(layer))
+    for (const auto& g : bw::written_tags(layer)) // a `color:` it gives is live, never written
         if (std::find(t.begin(), t.end(), g) == t.end()) t.push_back(g);
     return t;
 }
@@ -237,21 +237,23 @@ void CalUi::layer_page(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, const s
     maiz::dim_wrapped("Everything put on this layer carries these tags, as a place on the map gives its tags to "
                       "what is inside it.");
     {
-        // what is on it already and lacks one of them (counted when something changes)
+        // what is on it already and lacks one of them (counted when something changes),
+        // from the ONE list of what a giver covers (bestow::receivers, kept per change),
+        // and only the tags a giver writes: its colour is given live
         static std::string for_layer;
         static unsigned for_gen = ~0u;
         static std::vector<std::string> lacking;
-        const auto gives = bw::bestowed_tags(*n);
+        const auto gives = bw::written_tags(*n);
         if (for_layer != name || for_gen != app.model_gen) {
             for_layer = name;
             for_gen = app.model_gen;
             lacking.clear();
             if (!gives.empty())
-                for (const auto& r : app.scene.nodes)
-                    if (bw::on_layer(*n, r))
+                for (const std::string& rn : bw::receivers_memo(app.scene, *n, app.model_gen))
+                    if (const maiz::SceneNode* r = app.scene.find(rn))
                         for (const auto& t : gives)
-                            if (!tk::tagged(r, t.c_str())) {
-                                lacking.push_back(r.name);
+                            if (!tk::tagged(*r, t.c_str())) {
+                                lacking.push_back(r->name);
                                 break;
                             }
         }

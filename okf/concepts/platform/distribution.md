@@ -124,6 +124,13 @@ writable, it says so and leaves the verified archive where it was downloaded.
 `update/update.hpp` `unpack_beside`, tested in `update_smoke` §11 on the Linux
 and macOS runners.
 
+**The Linux archive is built against the oldest glibc we support (issue #4).**
+The release runner for `linux-x64` is pinned to Ubuntu 22.04, so the binary is
+linked against glibc 2.35 and runs on any later glibc — including Ubuntu 24.04
+and Linux Mint 22 (glibc 2.39), where the 0.4.0 archive built on `ubuntu-latest`
+(glibc 2.43) refused to start. The minimum is stated in the archive's
+`READ-ME-FIRST.txt` so nobody has to run the binary to discover it.
+
 # 5. What is NOT proven yet
 
 Stated plainly, because a distribution story that overstates itself is worse

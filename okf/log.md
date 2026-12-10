@@ -8138,6 +8138,57 @@ The `mentions` edges are in the saved state, in the data mantle. Not yet: the
 desktop Notes tab looked at by a person, and any phone.
 
 
+# Hormiga Server reviewed against a real ask; a station on Ubuntu Server (2026-12-03)
+
+A client is about to host its website **and its `.miga`** on one Ubuntu Server
+machine, with members in different states collaborating through it. The
+2026-11-30 server plan said: the ciphertext-only relay first, the headless host
+(Q43) later and only on request. This session reviewed that plan against the
+code and the request, and flips the order: **the relay needs Palabra to
+exchange sealed batches with an offline member, which it cannot do today; a
+joined member that never sleeps and has an address (the OKF's reserved
+`device: station`) needs reachability and a daemon, not a protocol.** Custody is
+the author's call: [Q148](/developer_questions.md), with the lean that the
+member-facing surface stays identical so relay mode can replace it later.
+Joining from another state needs invites: [Q149](/developer_questions.md).
+
+**Found in the code, quote-verified, nothing changed:**
+
+- **The member-sync listener can hang for good.** `sync/peer.cpp`
+  `accept_one` runs the greeting on the listener thread with no receive
+  deadline; a connection that sends nothing blocks it until a restart. It also
+  listens with a backlog of one and rebinds per connection. Harmless on a LAN,
+  certain on a public address.
+- **Members find each other only by LAN multicast**, and the lower fingerprint
+  dials, so over the internet nobody is present and a station could be the
+  side that waits. Links end after ten minutes and are rebuilt only for present
+  members, with no keepalive through NAT.
+- **`voidhormiga-cli` links `voidmaiz_view`, hence `libGL.so.1`**, so it
+  probably does not start on a minimal Ubuntu Server. Not verified (no Linux
+  machine this session); `ldd` in a clean container settles it.
+- **`platform/backup.cpp` deletes the destination when a rename fails**, which
+  on Linux happens only on a real error, so it can delete the last good
+  backup. Already noted 2026-11-30; still there.
+- Members in several states make Q68 (floating `.ics` times) real.
+
+**Designed, not built** (`plans/hormiga-server-station-review-2026-12-03.md`):
+`voidhormiga-cli server plan|install|run|invite|doctor|backup|update|guide`.
+The setup is a transcript of verbs that a person types and an agent runs. Every
+step prints what it will do, has `--json`, and every doctor failure carries its
+fix. Secrets come from a TTY or a file, never argv. A person reads the short
+code and sets DNS. One systemd unit per database (`ReadWritePaths` per profile
+folder), state in `/var/lib/voidhormiga` through the existing
+`HORMIGA_PROFILE_DIR`. Caddy serves the website from
+`releases/<n>` behind a `current` symlink, and members publish by
+content-addressed upload over the sealed link, rendered on their own machine so
+the render seam stays where it is tested. The first time, a reverse share runs
+from the admin's desktop to the station's invite.
+
+**Not done:** any code; the `ldd` check; an upstream message to Void Palabra
+for asynchronous sealed batches (relay mode), to be drafted when Q148 is
+answered.
+
+
 # The Calendar doubles as a tasks app; icons, palettes and permissions for the sibling apps (2026-12-03)
 
 The author, after the split: *"make sure these are available somewhere on github
@@ -8211,6 +8262,8 @@ Someday and "Show done 1"; a task's detail showed the switches, and "Make it a
 public event" rebuilt it as an event under the same name with its title, date
 and task box carried. The palette took the Calendar's blue.
 
+
+
 ## 0.5.0 shipped (2026-12-03)
 
 - **Commits `9105002` (the work and the version), `9869509` and `06d44a9` (two
@@ -8247,6 +8300,93 @@ and task box carried. The palette took the Calendar's blue.
 
 **Not done:** 0.5.0 and the sibling apps on a phone; a macOS archive; issue #4's
 Linux pin.
+
+# The internet, seeding, a light station, hostile neighbours; two exploitable bugs fixed (2026-12-03)
+
+The author, after the station review: Hormiga is not ready for a client to use
+a server, and five things come first. A message to Void Palabra, because *"the
+internet hadn't really been considered before, but now it will have to be"*. An
+OKF that stops treating local-only as a law, while still holding that *"the
+best network would be a mesh network of peers over reticulum"*. Seeding like a
+torrent swarm, but invented from our architecture. A background process that
+stays light for a small organization. Railguards for users who are not friends,
+and post-quantum cryptography. The author asked for Void Fruta to be used; the
+whole design is `plans/internet-and-trust-2026-12-03.md`.
+
+**Fixed, with tests that fail without the fix** (both in 0.5.0):
+
+- **A heap overflow any handshaken peer could cause** (`sync/peer.cpp`,
+  `Session::receive`, 9869509). Frames up to 1 MiB were decrypted into a
+  one-chunk buffer once they authenticated. The handshake proves no identity,
+  so a stranger asking to join qualified. A frame over one chunk is now refused.
+  The test is a hand-written peer speaking the real protocol.
+- **A crafted `.miga` could write outside the working copy**
+  (`platform/miga.cpp`, `dest_for`, 06d44a9). `assets/` was stripped after the
+  path checks, so `assets//etc/x` or `assets/C:/x` became absolute. It now
+  gives the same verdict as `store/bundle.cpp`'s `place`.
+
+**The posture**, a new foundation concept:
+[network posture](/concepts/foundation/network-posture.md). Three tiers: this
+device; a Reticulum mesh, the network Hormiga is designed for; and the internet
+as a first-class interface of it. What loosens, what never moves (end-to-end
+encryption, private runes, the seams, plaintext-free third-party clouds,
+libsodium only, admin approval), three tests for any networking feature, and
+other users assumed hostile. Commitment 2 and the one-sentence summary in the
+index now say so. Nine platform pages were revised from a swarm audit that
+quoted 40 statements and kept 20 of them as real privacy rules. `security.md`
+gains a station mode. The 2026-09-19 "LAN only" decision gets a dated note and
+is *not* extended. `AGENT-GUIDE.md` waits until the station is built.
+
+**Designed:**
+
+- **Seeding**: one sealed object per utterance, sealed once by its author with
+  a random salt and relayed unchanged, addressed by the hash of its bytes, so
+  nothing links across rooms. Reconciliation runs over sealed addresses.
+  Members stripe address ranges across seeders instead of picking pieces.
+  Epoch tags and private interest overlap stop a swarm from mapping who holds
+  what. Blind seeders hold a seed capability, not the key. The swarm's
+  manifest-signing authority key was dropped, because it is a centre.
+- **A light station**: an event loop in Void Hammer instead of today's 200 ms
+  tick and 15 ms pumps. One systemd unit and user per organization (not per
+  station). Databases mounted on demand. Socket activation. Tiny, small and
+  large profiles. Disk soft and hard limits. A measurement plan with simulated
+  members in a memory-limited container.
+- **A threat model** with the verified findings placed in it. Any member can
+  claim to be any other (the room proof is a MAC under a shared key). The join's
+  6-character code has no commitment, so a man in the middle can match it in
+  about 2^15 tries each. A removed member keeps a room key that never changes.
+  The minimum before a station faces the internet is listed.
+- **Post-quantum, inside the libsodium-only rule**: libsodium 1.0.22 has X-Wing
+  (ML-KEM-768 + X25519). The order: vendor 1.0.22 from source (Q67); seal the
+  room key to the joiner with X-Wing (the cheapest and biggest win, since a
+  recorded join reveals the room key once X25519 falls); rotate room keys
+  (Q80); then handshake v2 with ephemeral classical and post-quantum keys, a
+  transcript hash and a committed code, after outside review.
+
+**Delivered as files (2026-12-04):** messages to Void Palabra (reconciliation, several
+peers at once, a sealed unit for blind seeders, algorithm ids and room for
+ML-DSA, private interest overlap, an inner post-quantum seal in Reticulum
+links, one libsodium) and to Void Hammer (a reach that is not a LAN, Reticulum
+transport nodes over TCP, carrier-grade NAT, the station guide in its format).
+The author chose a file in each recipient's root (gitignored there, as here)
+over a `family-message` issue.
+
+**Decisions opened or refined:** Q148 (refined: host mode only on a station an
+organization runs alone; shared stations seed blind), Q150 (a post-quantum join
+breaks old joiners; lean yes), Q151 (how a blind seeder forgets), Q152 (who
+reviews handshake v2), Q153 (an organization's own station before signed
+deltas; lean yes).
+
+**The swarm:** 30 fruit, six DeepSeek flies, 33 calls, ~716k tokens, 12.7
+minutes, 30 eaten, 3 answers refused by the quote check and redone. The quote
+check proves a line exists, not that the claim is right. Of five criticals
+checked by hand, two were exploitable (fixed), one was a false alarm, and two
+restated design gaps. `plans/fruta-internet-trust/harvest.md` holds the
+rest.
+
+**Not done:** any of the designed work; the radio decompression bound and the
+Argon2 parameter bounds (found, medium, after the code freeze); filing the
+messages.
 
 # Hormiga Calendar gets its own layout; periods of time; task phases (2026-12-04)
 
@@ -8415,6 +8555,105 @@ wider than its row by the item spacing, so the body scrolled sideways and the
 touch gate gave a row's swipe to that scroll. Both are fixed, Calendar's
 copies and the same width in the full app's `phone_tasks.cpp`.
 
+# Palabra answered; the station is built, and doubles as a host for websites (2026-12-05)
+
+The author: *"void palabara has updated, make sure we update accordingly, then
+continue with creating hormiga server. it should be able to double as a hosting
+service as well"*.
+
+**Void Palabra's answer (2026-12-04), folded in and the message deleted.**
+Reconciliation is built (`reconcile.hpp`, frames `range`/`need`/`delta`,
+on by default when both `hello`s offer it): one field edited in a 1.22 MB state
+crosses as 3,225 bytes instead of 1,224,375. **Nothing here had to change**:
+Hormiga rebuilt against it, and every sync test passed (`reduce_conformance`,
+Void Maiz's reducer cases read from another repo, fails on rules unrelated to
+Palabra). Its corrections to our seeding design are in
+`plans/internet-and-trust-2026-12-03.md` §3:
+
+- the unit a blind seeder carries is Palabra's **authored delta** (the atoms one
+  replica added and retired in a burst, signed by its author), not an
+  utterance; removes travel only inside one;
+- the **signature goes inside the seal**, so a seeder never learns who wrote
+  what; it gates uploads on a room-scoped seed capability instead;
+- a checkpoint **lists** the addresses it supersedes (hashed addresses are
+  scattered, so no "range" exists): Q151's lean revised;
+- private interest overlap comes after capabilities; until then a station
+  serves a room only to peers that are already members;
+- an ML-DSA-44 signature (2,420 bytes) costs more than a whole reconciled edit,
+  so a delta covers a burst, not a keystroke;
+- the frame's `auth` slot now holds 8,192 bytes, and every signature carries an
+  algorithm id and a length; the inner post-quantum seal is Palabra's, in
+  `voidpalabra_reticulum`, after outside review.
+
+The two messages of 2026-12-03 were delivered as files in the recipients' roots
+on 2026-12-04, the author's choice over a `family-message` issue.
+
+**The station, built** ([station](/concepts/platform/station.md)). A member
+that never sleeps and has an address, with two jobs of different trust:
+custody of one organization's database (one process, OS user, folder and port
+per organization), and **hosting websites, which are public, so one station
+hosts many organizations' sites**. Caddy serves them; Hormiga owns the
+releases and the swap, and never runs an internet-facing HTTP server.
+
+- `voidhormiga-cli server guide | plan | install | status | doctor | profiles |
+  tenant | site | set | caddy | unit | run` (`server/station.cpp`). Every verb
+  has `--json`; `plan` is `install` with nothing done; every doctor failure
+  carries its fix; custody needs a person at a terminal or `--accept-custody`;
+  `--root` puts the whole layout under one folder.
+- Profiles tiny / small / large become systemd limits per organization
+  (`MemoryHigh`/`MemoryMax`, `CPUWeight`, `Nice`, I/O priority, `TasksMax`), plus
+  the handshake cap and a per-site quota.
+- Sites: `site publish` copies a rendered folder into a new release and swaps
+  `current` atomically (a symlink renamed over the old one; a copy and two
+  renames where a symlink cannot be made); `rollback`; releases pruned to
+  `keep`. Symbolic links are skipped, never followed (a link to a secret must not
+  become a public file), and `.git` is never published. Names and domains are
+  validated wherever they reach a shell, a path or Caddy, including on load of a
+  hand-edited `station.json`.
+- **The listener, rebuilt for the internet** (station review B1, B2):
+  `sync::Listener` binds once (dual-stack), only accepts, and caps handshakes in
+  total and per address; `Session::adopt` runs each handshake on its own thread
+  with a five-second deadline. `Session::connect` takes a name, IPv4 or IPv6,
+  with connect and greeting deadlines. Member links ask for TCP keepalive.
+  The join port's `accept_one` got the same greeting deadline.
+- **Members reach a station by a line**, kept per device and per database
+  (`stations.txt` in its keyring; `effect lan-station add host:port key`),
+  because across states there is no beacon to hear. The line pins the station's
+  whole public key; a 64-bit fingerprint alone works and warns. Whoever has no
+  address dials; a station never dials; failures back off to five minutes.
+- `server run` is `effect station-run`: `lan-stay` without an end, writing the
+  document two seconds after a merge settles, `READY`/`WATCHDOG`/`STOPPING` to
+  systemd's notify socket, a last write on SIGTERM.
+- **Found while building it**: the members registry is per device and never
+  travels, so a station admitting only its own copy would refuse everyone who
+  joined through another member. **Q158**: the built default admits any device
+  that proves the room and is not marked left, which is no wider than today's
+  real boundary. And a release marker named `CURRENT` beside the folder
+  `current` is one name on Windows and macOS; it is `current.txt`.
+- **B6 fixed** (`platform/backup.cpp`): when the rename over an old backup
+  failed, the code deleted the old backup and retried. On Linux that branch
+  only runs on a real error (a full disk, no permission), so it destroyed the
+  one backup that still worked. Now the old one is moved aside and put back if
+  the new one cannot take its place, and the new one is kept either way.
+
+**Verified**: `station_smoke` (configuration, validation, publish, the swap,
+rollback, pruning, the plan, the unit, Caddy, the doctor) and `sync_smoke`'s
+new listener test (a silent connection does not delay a member dialling by
+name; over-cap connections refused; slots come back when a greeting times out).
+`backup_smoke` and `lan_smoke` still pass with the B6 change. **And the whole
+path on one machine, over loopback** (a script, not yet a test in the suite): an
+admin shares, a second profile joins as the station, `server tenant add`,
+`server adopt` the `.miga`, `server run`; the admin adds the printed line with
+`lan-station add` (key pinned), makes an edit after the join, and syncs. The
+station logs "a member connected", and the edit is in the station's own state
+file. Two things the script needed are worth saying: a database made by CLI
+verbs has no Antfarm, so it cannot be shared until the `default_nodes` commands
+are run (`collab.hpp`); and `profile username` is an effect
+(`--allow-effects=profile`). **Not verified**: install on a real Ubuntu machine,
+and two members syncing through a station across the internet. Both need machines this session does not
+have. Not built: the reverse share and invites (Q149), publishing over the
+sealed link, Hammer's event loop, bandwidth caps, blind seeding, handshake v2.
+
 ## 0.5.2 shipped (2026-12-05)
 
 - **Commit `1193893` (the work and the version), tag `v0.5.2`.** The author,
@@ -8459,6 +8698,139 @@ copies and the same width in the full app's `phone_tasks.cpp`.
 
 **Not done:** the shared folder and all-files access on a real phone (the
 author is testing these APKs now); issue #4's Linux pin; an Apple Silicon build.
+
+# The website moves, stacks and answers itself; the header that never stuck (2026-12-05)
+
+**The ask.** The cat colony's flagship test site came back with seven bugs and a
+wishlist for studio-grade sites (motion, moving type, scroll, pointer), and a
+store client wants "a very professional" site with "a lot of images, and
+visuals". The author: assume a website has assets; support layering images
+with transparent backgrounds, animation, "reactions to each other (like live
+reactions between them somehow)", symbols and icons throughout, and all of it
+"properly implemented in the GUI as well for the document builder, as well as
+generally being registered in our void based infrastructure". In passing: the
+contacts carousel's arrows do not work.
+
+**One vocabulary, decided by the renderer.** `src/render/web_motion.hpp` holds
+every word: eleven entrances, ten text presets, loops, hovers, reactions and
+their triggers, blends, row layouts, drifts, picture shapes and shadows. The
+renderer writes words into the markup (`data-motion`, `data-reaction` ...), and
+`app.js` only reacts. A word outside the lists is dropped with a log line,
+numbers are clamped, and a length must match a short list of units. Splitting a
+heading into words or letters happens at render, in whole UTF-8 characters,
+with the sentence in `aria-label`. A block with nothing that moves is not
+wrapped, so an existing site's pages are unchanged. Details:
+[motion](/concepts/website/motion.md).
+
+- **The site's level is `theme.motion`** (0 still, 1 gentle, 2 expressive),
+  with page cross-fades by `@view-transition`. `theme.cursor` adds a pointer
+  companion. Both are on the Style tab.
+- **Every block has motion fields**: `motion`, `motion_delay`,
+  `motion_stagger`, `loop`, `hover`, `react_to`/`react_on`/`reaction`,
+  `parallax`, `depth`, `blend`. They are declared once in the `block()` lambda
+  of `glyphs_blocks.hpp`, so `--describe` lists them for every block.
+- **Reactions**: a block names another, and does its reaction when that one is
+  hovered, clicked or scrolled into view. A `react_to` naming no block on the
+  page is logged and dropped.
+- **Count-up** on stats, a hero's background video and slow zoom or pan, a
+  band's video, drift and own scroll speed, a reading bar.
+
+**Layers.** `band_layout stack` makes a row one frame; each block is placed by
+`layer_x/y/w` in percent and stacked by `layer_z`. `deck` is a sticky pile,
+`pin` a row that slides sideways while the page holds. Two blocks were added:
+`picture` (an image as an object: a transparent cut-out, `alt` blank =
+decorative, shape, shadow) and `icon` (one symbol, sized, framed, coloured by a
+theme token). **All of Lucide** is vendored (2,184 icons), with the table moved
+out of the header into `vendor/icons/lucide_icons.cpp` and searched by halves.
+`:name:` in any text draws a symbol on the web and the curated emoji in an
+email. Details: [layers](/concepts/website/layers.md).
+
+**The Builder.**
+- A *Motion & interaction* section on every block (`src/ui/builder_motion.cpp`).
+  It has the vocabulary's own lists with their descriptions, a reaction picker
+  of the page's blocks, a list of who reacts to this block, and depth sliders
+  that write one command on release.
+- In a layered row, a small picture of the frame on which the selected layer
+  is dragged.
+- The Band section gained layout, height, video, drift and photo speed.
+- The icon picker searches the whole symbol set by name.
+- The canvas paints the document's own accent.
+
+**The Storefront template** uses all of it on purpose:
+- a layered front window;
+- promises as symbols, arriving one by one;
+- a pinned shelf of departments;
+- numbers that count up;
+- a sticky deck;
+- a band whose cat symbol jumps when its button is hovered.
+
+Every picture field is empty, because a template carries no assets.
+`cat-store` fills them with original transparent SVGs drawn for Hormiga
+(`demo-assets/shapes/`).
+
+**Email.** A moving heading prints as its sentence (`plain()`): marks dropped,
+a rotating slot's first option. `picture` and `icon` render. The motion fields
+are web-only and listed in the field linter's EXEMPT with reasons.
+
+**The seven bugs:**
+- B1: map tiles on a `file://` page were OpenStreetMap's "blocked" picture, which
+  loads, so no `onerror` ever fired. Such a page asks for no tiles and says why.
+- B2: Save as template and the newsletter preview read the organization's theme,
+  not the document's.
+- B3: stats, quotes and icons on a coloured band ignored the band's ink.
+- B4: gradient text contrast was judged against one end only; now against both.
+- B5: `calendar_embed mode agenda` was ignored. It reaches the widget, which
+  opens as a list.
+- B6: nothing ever removed an asset from `site/assets`. A render now prunes what
+  no page of any language asked for.
+- B7: a photo narrower than 70% of its slot is warned about.
+
+**The carousel arrows were not reproduced.** `tools/web_probe.py` (new: drives a
+page in headless Chrome over the DevTools protocol) pressed them on every cat
+site at two widths and they moved every time. What changed anyway: the live
+preview keeps scroll and carousel positions across its reload, and an arrow
+that cannot move is disabled, both hidden when the row fits.
+[Discussion](/discussion/2026-12-05-the-arrows-we-fixed-by-reading.md).
+
+**Seen by scrolling, not by a screenshot.** `tools/web_probe.py --shots` takes one
+screen at a time while scrolling. A full-page capture never scrolls, and its
+`vh` is as tall as the page. Going through the Storefront that way found:
+
+- **No sticky element has ever stuck.** `html,body{overflow-x:hidden}`, there
+  since 0.1, made the body a scroll container, so the header, the section bar,
+  the facet bar, a deck and a pinned row all scrolled away. The fix is
+  `overflow-x:clip` under `@supports`.
+  [Discussion](/discussion/2026-12-05-the-header-that-never-stuck.md);
+  [chrome](/concepts/website/chrome.md) now says so.
+- **The wipe hid what it wiped.** Chrome counts an element's own `clip-path`
+  when it decides whether the element is on screen, so a block clipped to
+  nothing never arrived. The wipe now runs on the inner wrapper. Its window
+  reaches 140px past the block, and a block that has arrived is no longer
+  clipped (it had kept `inset(0)`, which cut every drop shadow off square).
+- **A lazy picture with no size never loaded** under a clip. The renderer now
+  writes every staged picture's own `width`/`height` (`site_image_size`: stb
+  for photos, attributes or `viewBox` for SVG).
+- **A pinned row was a fixed height.** Its height is now its sideways travel
+  plus one screen, measured on the page.
+- **On a phone, layered words covered their picture.** A frame with art opens
+  an art band at its top, where the pictures keep their places, and the words
+  follow below it. A layer's heading is set at display size.
+
+Checked in the browser: the hover reaction (the cat jumps, the pin appears),
+count-up, rotating words, the pinned shelf, sticky header and section bar, at
+1280 and 412 pixels wide. `golden.sha256` was recaptured after checking that
+each page's change was the `<noscript>` line alone (the stylesheet and script
+change by design). The length budgets of `site.cpp`, `email.cpp` and `app.hpp`
+were raised, with reasons, in `tools/find_long.py`.
+
+**Split for the length ratchet.** The motion wrapper, bands and row layouts moved
+out of `site.cpp` into `web_layers.cpp` (`fx_open`, `band_of`, `layout_row`).
+
+Open: Q159 (Lottie), Q160 (variable fonts), Q161 (smooth scrolling). Not built
+from the wishlist: tabs, a timeline, a vertical span, a type specimen, nav
+dropdowns, a dark/light switch, a live motion preview in the canvas
+([roadmap](/concepts/website/roadmap.md)). The colony's message is folded here
+and deleted (rule 4).
 
 # Calendar, round three: moving, tags, the views' edges; Save on the first press (2026-12-06)
 
@@ -8535,15 +8907,196 @@ without knowing which ones one person reads together.
 **Not done:** the round-three features on a real phone (the author has the
 APKs now); a macOS archive for 0.5.3.
 
+# Reticulum everywhere: the ruling, the plan, and Reticulum over TCP (2026-12-07)
+
+**The author's ruling** (in a conversation about reaching a home server from a
+phone on mobile data, with no router login at hand): Reticulum is the network
+for members and servers alike; a server that has an open port should help the
+whole Reticulum network, with its bandwidth under the owner's control; a
+server is *"a device that's always nearby"*, *"a reliable node, not like, the
+CENTER or the BRAIN of everything"*; nearby device-to-device sharing stays the
+priority and must work with no Wi-Fi and no data plan; the tested LAN sharing
+must keep working. Also asked, for the plan: post-quantum tools, DDoS buffers
+on top of Reticulum's own, a GUI for the server, website hosting considered,
+storage limits per application, media as blobs any device may hold, and
+Hormiga Media (a NAS with tags and links) kept in mind, not built.
+
+- **Q114 answered (yes)**, into [network posture](/concepts/foundation/network-posture.md)
+  as the ruling of 2026-12-07. **Q163–Q166 opened**: which public entry points
+  and who runs ours; how much a station carries for others; a storage budget
+  per application; a server's destination in the database.
+- **The plan:** `plans/reticulum-everywhere-2026-12-07.md`, phases R1–R8, with
+  what already exists checked first. Most of the stack is built: Palabra's node
+  has links, Resources, transport and pipes; Hormiga's radios already run
+  members over it with a room proof. Missing: a TCP interface, announces safe
+  for a public network (the radio path's announce carries the person's name),
+  a Reticulum identity per database, the station on Reticulum.
+- **Measured before building:** Palabra's HDLC pipe carried over TCP speaks to
+  the reference's `TCPServerInterface` unchanged, and two of our nodes that
+  both dial out to a reference transport node link through it.
+- **R1 built: `sync/rns_tcp`**, Reticulum over TCP as host code for Palabra's
+  node (Palabra's contract: the host carries pipes). Clients keep a connection
+  to an entry point and dial again with backoff (2 s after a drop, then 5 s
+  doubling to 5 minutes), each dial on its own short thread so a slow name
+  lookup never stalls the node. The server accepts many connections, each its
+  own interface so the node routes per connection as the reference does, with
+  caps in total and per address, an outbound buffer cap (a peer that stops
+  reading is dropped), and a frame cap. **`hormiga_rns_tcp`** (label
+  `network`): our client to the reference's server, the reference's client to
+  ours, two of our nodes through a reference transport node and through our
+  own, a 60 KB Resource through ours, and a client that starts dialing before
+  its entry point exists. All six pass. The test skips the reference's three,
+  and says so, where `rns` is not installed.
+- **The LAN path is untouched**: no source the app builds changed; R1 adds a
+  test target only. R2 wires it in.
+- **A test station outlived its test** (found when the author changed Wi-Fi
+  networks): the loopback script of 2026-12-05 killed the shell wrapper, not
+  the Windows program inside it, so a `server run` kept listening for a day. It
+  held a throwaway database behind a room proof. The script now stops every CLI
+  it started on any exit. Scratch tooling, not shipped.
+- **Offered to Void Hammer**, which owns sockets: a message beside its root.
+
+**Later the same day: R2, and a swarm (Void Fruta) for the parts that could be
+checked exactly.**
+
+- **R2 built: members over Reticulum on any interface** (`app/lan_radio.cpp`).
+  A device with entry points (`profile/rns/entry_points.txt`, edited by the
+  new `effect rns-entry add|list|remove <host:port>`, or `HORMIGA_RNS_CONNECT`
+  for tests) dials them, re-read every ten seconds; `HORMIGA_RNS_LISTEN` makes
+  it an entry point too, with transport on. With the network on, the public
+  announce is only **a room tag**: a keyed hash of the room key and the hour,
+  so it rotates and a stranger can tell neither who nor which database. A
+  link opened on a tag starts with a **challenge** (`HZC1`, a MAC over the
+  link id with the room key); only after checking it does the other side send
+  its member proof (`HZP1`), so a device without the room key learns no name
+  and no fingerprint. Of two members who hear each other's tag, the lower
+  destination opens the link. The radio's older announce and flow still work,
+  for devices on an older version. At most 16 unproven links at once.
+  **`hormiga_rns_members`** (`tests/rns_members_e2e.sh`, label `network`):
+  two members with the LAN beacon off sync both ways through an entry point
+  alone, and a reference Reticulum observer on the same entry point hears two
+  announces that name no one. It passes; so do the LAN, sync, station and
+  interop tests after it. The log says "over the internet" for such a link.
+- **The swarm**: eight fruits to DeepSeek flies, each answer judged by an exact
+  check (compile and run against a harness written first; every quote found at
+  its line). What it brought: `sync/meter` (the transit meter for R3),
+  `server/device_probe` (the wizard's first page; `voidhormiga-cli server
+  probe` prints it, never a host or user name), an adversarial review of
+  `rns_tcp` whose eight findings were all real and are fixed (POSIX `poll()`
+  instead of `select()`, a frame budget per pump, a checked non-blocking
+  switch, the outbound cap per frame, backoff that climbs on accept-and-drop,
+  a final `close()`, a thread start that may fail, and silent connections that
+  give their slot to a newcomer when the entry point is full; no plain idle
+  timeout, which would cut off other applications' quiet clients), the
+  reference's own ingress defences for R3 to mirror, and four surveys
+  (torrent-client screens, setup wizards, packaging, router mapping) for R4–R6.
+  Summary and trust levels: `plans/reticulum-everywhere-swarm-2026-12-07.md`.
+  The reference's source excerpts stayed in scratch space.
+- **Two slips the new tests caught:** the Reticulum test peer and three smokes
+  linked the GCC runtime dynamically, so they ran only with a compiler on PATH
+  (`0xc0000139` under ctest); they now take the static runtime like the CLI.
+
+**Then R3, with a second swarm.**
+
+- **R3 built: the station on Reticulum.** station.json gains a `reticulum`
+  block (`port`, `open`, `entry_points`, `transit_bytes_per_second`,
+  `transit_bytes_per_month`; `server set reticulum.*`). Palabra's node is one per
+  process and every organization is its own process, so a station runs **one
+  transit**: `voidhormiga-cli server transit` (unit `voidhormiga-transit`,
+  `DynamicUser`, its own state folder), a Reticulum transport node that listens
+  on the port (every interface when `open`, loopback otherwise) and dials the
+  upstream entry points; each organization's `server run` dials it on loopback.
+  `install` writes and starts the unit, and opens the port in ufw only when
+  `open`. [Station](/concepts/platform/station.md) has the section.
+- **The defences an entry point needs, in `rns_tcp`**: every connection from
+  the internet (loopback is exempt) passes a new **ingress gate**
+  (`sync/ingress`): announces and path requests per connection at the
+  reference's own thresholds, with its 15 s penalty and its 128-hop limit, and
+  IFAC-flagged packets dropped. The path-request destination was derived and
+  checked against the reference. And the **meter** caps what is taken in, rate
+  and month, by leaving connections unread so TCP slows the senders.
+  `Tcp::totals()` counts it all for the log and, later, the screen.
+- **`hormiga_station_rns`** (`tests/station_rns_e2e.sh`, label `network`): an
+  organization on a station and a member sync with LAN presence off on both
+  sides and no station line, through the transit alone. It passes; so do the
+  members test, the interop, LAN, sync and station tests after it. It stops
+  its Windows programs by their own process id, since `kill` on the shell's
+  wrapper did not (2026-12-05).
+- **The second swarm** (four coders, one adversary; 10 calls, about 370k
+  tokens, 8 minutes, 5 bruises before 5 passed). The adversary reviewed R2's
+  privacy and found four holes, all real: the older announce, replayable over
+  the internet to make a device name itself; links we opened on a copied tag
+  escaping the cap; two maps that grew without end; and one stable destination
+  per device, so announces can be linked across hours. The first three are
+  fixed (the older announce is ignored while the internet is on; unproven links
+  capped both ways; the maps trimmed). The fourth needs Palabra (a destination
+  that rotates), and is recorded as a limit:
+  [discussion](/discussion/2026-12-07-the-privacy-we-tested-from-one-side.md).
+  The coders wrote `sync/ingress` and, for R6, `reach/natpmp` (NAT-PMP and PCP
+  MAP, byte for byte, and the UDP exchange), `reach/igd` (UPnP IGD as text:
+  SSDP, the device description, SOAP) and `reach/address` (address kinds,
+  CGNAT, and the ladder of ways a server can be reached), each against a
+  harness written first, now its test (`hormiga_ingress_smoke`,
+  `hormiga_natpmp_smoke`, `hormiga_igd_smoke`, `hormiga_reach_address_smoke`).
+- **What reading the flies' code found** before it went in, each now in a test
+  where a test can hold it: the gate passed IFAC-flagged packets unlimited (the
+  spec said so; the spec was wrong: one bit would skip every limit); the
+  NAT-PMP exchange accepted a reply from any address (now a connected socket,
+  as RFC 6886 requires) and used `select()` (now `poll()`); the SOAP reader let a
+  forged chunk size wrap past its bound, and refused HTTP/1.0 routers.
+- **R6 is not wired yet**: the reach modules are built and tested, and nothing
+  calls them; the server's network page and a `server reach` verb come next.
+
+# Hormiga Pagina: the brief, the research, the bestow fixes (2026-12-07)
+
+**The author's brief:** Hormiga Pagina, an authoring front-end that replaces
+Notes: *"a normal Google Docs-style editor, except every reference is a live
+node in the graph, and the document itself is a rune"*, desktop first, with
+meeting notes as the flagship template. The brief asked for a research pass
+before any design, every claim checked against the code. Written up as
+[Pagina](/concepts/sections/pagina.md), **proposed, not built**, with ten
+decisions as Q167–Q176.
+
+- **What the research found**, against the brief: a launch mode is a
+  *flavour*, and every flavour but Full is a phone, on the desktop too (Pagina
+  is the first with a desktop layout); glyph `presentations` exist in Void Core,
+  are read only by Void Maiz (`canvas`) and fit chips without a second
+  mechanism; a Builder document is a mantle, and a link lives inside one
+  mantle, so a chip cannot be an edge from a website to a contact (hence Q167:
+  documents in the data mantle, like notes and canvases); there is no hidden
+  tag, and the 2026-09-13 ruling went the other way (Q170); the user graph is
+  used nowhere, and tag suggestions are rightly about the data, not the
+  person (Q174); tasks have no assignee (Q172); Palabra merges per field, so
+  two people in one paragraph conflict, and its Fugue sequence cannot yet be
+  reached through the dispatcher (Q171); there is no PDF path (Q175); and the
+  editor itself, unaddressed by the brief, is the largest piece (Q173).
+- **Audited by a Void Fruta swarm** before designing on it: 42 claims, each
+  answer admitted only if its quotes stood at their lines in the committed
+  files; 27 confirmed, 15 true with a qualification, none contradicted.
+  Committed text only was sent. The qualifications changed the design (see
+  `plans/pagina-research-swarm-2026-12-07.md`); one of them found the glyph
+  name `page` already taken by the website's pages, so the document glyph is
+  `pagina`.
+- **The five calendar-layer inconsistencies the brief listed were real, and are
+  fixed** (the brief asked for them first, and they wait on no Pagina decision):
+  a `color:` is now given live by every giver and written by none
+  (`bestow::live_only`, `written_tags`, layers in `given_values`); the layer
+  page reads `receivers_memo`; the phone no longer offers a giver's colour; the
+  `calview` registry declares the `bestow` editor; the words name the giver
+  (`giver_noun`, `receivers_phrase`). And a sixth the brief did not list: the
+  calendar's own copy of `on_layer`, now `on_layer` itself, which asks a new
+  `on_calendar` (a database's own dated kinds included). `trash_smoke` and
+  `spine_smoke` test it.
+
 # Hormiga Calendar on a desktop (2026-12-07)
 
 The author asked for the phone's Calendar as a desktop application (Windows and
 Linux), with its philosophy and its UI/UX, everything on the phone synced and
 present, *"mostly tasks, as tasks are unique and not really on the current
 hormiga desktop thing"*; the full Hormiga stays the overview of everything
-([calendar-desktop](/concepts/sections/calendar-desktop.md)). Built beside
-other sessions' uncommitted work and kept out of its way: new files under
-`src/desk/`, and a few lines in the shared ones.
+([calendar-desktop](/concepts/sections/calendar-desktop.md)). Built in the
+same session as the Pagina research, by another agent, and kept out of its way:
+new files under `src/desk/`, and a few lines in the shared ones.
 
 - **`voidhormiga-calendar` (and `--app calendar`) opens a desktop window**
   (1320×840, titled Hormiga Calendar) instead of the phone-shaped one;
@@ -8658,3 +9211,508 @@ yet run); its letter keys driven by a script; an Apple Silicon build.
 - **Not verified on a phone.** The frame rate at rest, the battery use, the
   screen staying on while sharing, and a laptop finding a phone that shares:
   for the author to try. Released as 0.5.5.
+
+# Hormiga Pagina: chips per modality, through one gate (2026-12-08)
+
+The author: continue Pagina, alongside other agents working on it. Another
+session had the model (`domain/pagina.hpp`, `domain/page_templates.hpp`,
+`tests/pagina_smoke.cpp`, the first milestone's item 1) in progress and
+uncommitted, so this one took item 3, the chip renderer, in new files only,
+and touched none of theirs.
+
+- **`src/render/chips.hpp`**: a chip read in `interactive`, `web`, `email`,
+  `print` or `plain`, with `resolve` the one place its target is read and the
+  renderers seeing only what it returns (a label, a line, a date: the shape is
+  the enforcement, as in `published.hpp`). Outside the device a target is named
+  only if it is not `kinds::withheld`, not a Pagina document or paragraph, not
+  hidden by `web-hide`, and is an event or carries `clearance:public`. What is
+  held back reads as a neutral word in the page's language (*someone*, *a task*;
+  *alguien*, *una tarea*) or as nothing, with no title, rune name or class that
+  spells one. Inside, a trashed target resolves to its receipt through an index
+  built once per render. A paragraph's marks and external links render too
+  (links only to `http(s)`); `plain` is gated, being a copy that leaves.
+- **`tests/chips_smoke.cpp`** renders a paragraph naming every withheld kind in
+  every outgoing modality under every hint and finds none of their titles or
+  names. **The test was checked by breaking the gate**, six ways in a scratch
+  copy; one break survived the first version (dropping the
+  `kinds::withheld` check), because no target was both always-withheld and
+  consented, so a task, a note and a document tagged `clearance:public` were
+  added and it fails now. The same pass found an event's `card` printing its
+  date twice (an event's directory line is its date); said once now.
+- **Built and run standalone** against the built Void Maiz, while two other
+  sessions' builds were running; registered as `hormiga_chips_smoke` beside
+  the notes test. Layering, public, i18n, NFC and host-seam lints pass.
+- **Q179 opened**: a printed document's audience. As built, `print` is public,
+  so minutes printed for the board that met read *someone* for every attendee
+  without consent. Lean: a *members* print chosen at export, never inferred.
+- **Q179 answered the same day, and folded into the concept.** The author:
+  *"prints aren't necessarily public, they could be private as well, like on a
+  personal printer. however, either way, maybe chips themselves can have tag
+  filters or something so we only select what we want?"* So the gate has two
+  axes beside the modality: the **audience** (`public` or `private`, chosen at
+  export; `web` and `email` always public; a private export names everything,
+  tasks and notes too, and links nothing) and a **tag filter** over chip
+  targets that alone decides for a private audience and only narrows for a
+  public one. The tests try six filters against every outgoing modality asked
+  to be private, and none widens what the public reads.
+- **A false claim caught by breaking it.** The filter was first written to
+  *fail closed* on a malformed expression, with a test. Breaking the catch
+  changed nothing: Void Core never rejects an expression (`vc_tag_match`
+  returns -1 only for a malformed tag bag; `(board` reads as `board`, a lone
+  `!` matches everything), though Void Maiz's `embed.hpp` says `tag_match`
+  throws on malformed input. The claim and its test were replaced by what is
+  true: the filter only narrows, so a half-typed one can at worst name more of
+  what a private export already shows. A gap to raise upstream: the filter
+  grammar has no way to say an expression is not one.
+- **A document as one file** (`render/pagina_html.hpp`, the milestone's item 5,
+  on Q175's lean): HTML with a print stylesheet, or plain text, every chip
+  resolved once through the gate. The template's roles are header lines made
+  from the document's edges, and pass the same gate, which a test proves by
+  breaking: printing the roles' titles directly fails it 13 ways.
+  `chips::Options::held` counts what was held back, for the export screen to
+  say before anything is sent. `tests/pagina_html_smoke.cpp` exports meeting
+  notes every way: public (web and email asked to be private, too) leaks no
+  private name or task, private names all and ticks the task's to-do, a filter
+  narrows it, and the plain text is checked whole. The export screen is not
+  built: it waits on the desktop Pagina.
+- **A document gives, by role, along its own edges** (the milestone's item 2,
+  `domain/bestow.hpp`, additive): `bestows` to what it references,
+  `bestows_attendee` to everyone at the meeting, `bestows_task` to the tasks
+  assigned in it. `covering` reads the receiver's edges and `receivers` the
+  document's, O(degree), so the third giver adds no scan; `written_tags_for`
+  is what a "give them" path writes, per receiver. `tests/doc_giver_smoke.cpp`;
+  breaking the roles fails it 15 ways and reading edges in either direction 2.
+  `spine_smoke` (built from the build's own flags into scratch space, the
+  shared builds being busy) and `trash_smoke` pass over the change, and the
+  app's files that use the givers compile. The registry's `bestow` editors for
+  a document wait for the `pagina` glyph's registration.
+- **The editor component is in Void Maiz** (the milestone's item 4, its first
+  half; the author: *"sounds good, continue"*, to building it there first, as
+  the piece that collides least). `voidmaiz/prose.hpp` (recorded in Void
+  Maiz's own log): a page of paragraphs with marks and styles, chips as atoms
+  drawn live by a registry, `[[` completion. Its commit is a list of changes
+  that maps onto Pagina's commands one for one: set a `para`'s `runs`, make a
+  `para` keyed between two kept ones, trash one. A handshake names the
+  paragraphs Hormiga made, so an undo across a commit cannot make one twice.
+  The risk was found by reading the seam, and a test now pins it. The desktop
+  Pagina that hosts it waits on item 1.
+
+# Hormiga Server, checked as if it were already attacked; the sync handshake goes post-quantum (2026-12-08)
+
+The author: check Hormiga Server's readiness, *"because once something is
+available to the internet, then it'll likely instantly come under attack"*,
+and make sure it is *"not just about getting on the internet, but providing
+protection AFTER one is on the internet"*. Then the ruling: **assume RSA and
+elliptic-curve cryptography are not very secure any more; keep them as an
+extra padding layer.** Also: make sure everything builds, that everything can
+be driven from the CLI, check Void Palabra for what post-quantum work exists,
+and use Void Fruta swarms (other agents working beside this one). The author
+allowed code in Void Palabra the same day.
+
+- **The review**: `plans/hormiga-server-security-review-2026-12-08.md`, by hand
+  first. Four exploitable faults in the station's listener were fixed that
+  morning:
+  - (A1) The handshake slot was freed when the handshake ended, though the
+    handshake proves nothing. The slot is now held until the room proof
+    passes (`Session::release_slot`). The room proof could be dripped a byte
+    at a time; it now has a deadline for the whole proof. 1 MiB was allocated
+    before a length was checked; the check comes first now. A thread the
+    system would not start threw and ended the process; that is now caught.
+  - (A2) A link was reserved under a member's key before its holder had proven
+    anything, so a stranger who had seen the key could hold that member out.
+    Nothing is reserved before the proof now; the link is capped by
+    `HORMIGA_LINKS` from the station profile.
+  - (A3) IPv6 was counted per address. It is counted per /64 now
+    (`sender_group`).
+  - (A4) One sender could spend the transit's whole meter. Each sender now
+    has a share: a quarter of the rate, a sixteenth of the month.
+  - Smaller fixes: Argon2 costs read from a vault or backup are bounded. A
+    radio frame's decompression is bounded. An avatar cache name must be
+    16 hex.
+- **The swarm**: `plans/fruta-server-readiness-2026-12-08/` (checks, planter,
+  harvest). 34 files were read as an adversary, 12 as a quantum attacker, plus
+  a CLI audit and three plans. 50 fruit eaten, 2 rotten and replanted. Each
+  finding must quote the file exactly. Severities ran high, so every finding
+  was checked by hand.
+- **Real, and fixed:**
+  - A database's `key_file` could name any absolute path to overwrite
+    (`database_file` refuses `/ \ :`, `.` and `..`).
+  - Vault secrets arriving at a join overwrote different local ones; now
+    they warn.
+  - The room proof was replayable for ever (below).
+  - `lan-share approve` admitted whoever came. It asks for the code to be
+    typed now; `approve-unverified` is for test scripts, and says so.
+  - A spent monthly meter never saw the month end (`Meter::roll`).
+  - Opening a bundle deleted the live store before the new one had opened;
+    it opens into `.opening` and renames over now.
+  - A bundle path with an embedded NUL was judged as one name and written as
+    another; control characters are refused now, and a rune's extra files go
+    through the same gate.
+  - A restore that could not rename deleted the old database; it is moved
+    aside now.
+  - The vault wrote by remove-then-rename; it is one replacing rename now.
+  - `.peerkey` was not owner-only.
+  - The preview server read `//etc/passwd` in host mode and answered any
+    Host header. A DNS-rebinding page could have read it; it answers only
+    127.0.0.1 and localhost now.
+  - A UPnP reply cut off inside its headers made `substr` throw, and a URL
+    with a line break split our request.
+- **Checked and not defects:**
+  - a curl argument (`url_ok` gates it);
+  - nlohmann `get` on numbers (a cast, never a throw);
+  - `referenced_files` (confined to the database's folder);
+  - `generichash` output lengths;
+  - Palabra's reconcile answering an empty list with everything (that is a
+    first sync, behind the room proof).
+- **Handshake v3, post-quantum, X25519 as padding** (`src/sync/peer.cpp`,
+  [security](/concepts/platform/security.md) §4a):
+  - KEMTLS-style mutual authentication with X-Wing, since libsodium has no
+    post-quantum signature.
+  - An ephemeral X-Wing key for forward secrecy.
+  - A static X25519 DH mixed in as padding.
+  - An HKDF-SHA256 chain over a BLAKE2b transcript, five messages, and
+    identities sealed.
+  - The short code is MANA-IV (one nonce committed before the other is seen).
+  - A channel binding, which the room proof is bound to now.
+  - Protocol 1 is refused, with a message an older Hormiga prints.
+  - Each device has an X-Wing key drawn on its own: `profile.kem`, and the
+    third 32 bytes of `.peerkey`.
+  - Member rows gain `kem` (the key proved at the join), and station lines
+    gain `pq=`. A link proving another key is refused.
+  - `sync/peer_detail.hpp` exposes the handshake on a bare socket for tests,
+    so hostile-peer tests stop carrying a copy of the protocol.
+  - Tested: a full man in the middle (the codes differ, and each side proves
+    the middle's key), a bit flipped in each message, a claimed key, protocol
+    1, and fresh codes.
+  - The design the swarm proposed had a flaw: its code could be ground. It
+    was not used.
+- **libsodium 1.0.22 vendored as source** (Q67 closed): signature checked, a
+  CMake translated from its `build.zig`, one build for every platform.
+  libsodium's own tests pass.
+- **Void Palabra** (its own log): it has no post-quantum code yet. The X-Wing
+  inner seal is designed there and not built; that is still the case. Today's
+  changes: the node caps inbound links (`Options::max_inbound_links`, 256),
+  cancels a resource over `max_resource_bytes` (512 MiB), and `SyncLinks`
+  caps sessions. Palabra's `sync/session.cpp` findings (an unbounded `want`;
+  a `delta` accepted outside range mode) are left for whoever has that file
+  open; the swarm's text is in the harvest.
+- **The CLI**:
+  - `lan-members [--json]` lists the registry with each member's
+    post-quantum pin;
+  - `profile` prints the post-quantum fingerprint;
+  - `lan-station add` takes `pq=`;
+  - `station-run` prints the full line.
+  - `server transit status [--json]`: the transit's settings, and the
+    counters it now writes to `status.json` in its folder each minute.
+  - Still missing, by the audit: `server logs`,
+    `update --rollback`, a sync status, room key rotation (Q80), a pending-join
+    list.
+- **Questions**:
+  - Q150 answered and built;
+  - Q67 closed;
+  - Q152 updated (protocol 3, still unreviewed);
+  - Q180 opened: members who joined before protocol 3 have no pin (lean: pin
+    on first proof).
+- **The machine around Hormiga** (review D):
+  - `server doctor` now checks the host. Is ufw on? Is SSH password login
+    off? Are automatic security updates on? Is anything listening on a port
+    the station did not open? Each check reads and changes nothing; one that
+    needs root says so.
+  - Caddy sends `Strict-Transport-Security` (a year, no subdomains, no
+    preload) and a CSP that restricts only what no Hormiga page uses.
+  - Both units filter system calls (`@system-service`, not `@privileged`),
+    forbid writable code, and hide other processes.
+  - **None of this has run on a real Ubuntu machine yet.**
+- **Discussion**: [proofs bound to what never changes](/discussion/2026-12-08-proofs-bound-to-what-never-changes.md).
+- **`credentials_key`** was derived from the X25519 secret alone, so whoever
+  could compute that secret from the public key could open the saved logins.
+  It now comes from both secrets. A vault sealed the old way opens with the
+  old key once and is resealed (`profile::unlock_credentials`, used by the
+  app, the farm effects and the farm CLI). No test covers the migration yet:
+  the profile code does not link into a small test.
+- **Still classical**:
+  - the Reticulum path;
+  - the room key (never rotated, Q80).
+
+# Hormiga Plaza begins: tags given person to person, and the tags share (2026-12-09)
+
+The author: keep going on Hormiga Server, and start **Hormiga Plaza**,
+*"an application for JUST sharing things"*. It is the device's manager of
+databases, and nearby people on an open, local plaza give each other tags
+instead of friending. A separate page maps tags to whole databases with a
+right. A station is now the main path, the LAN the backup and Bluetooth the
+worse one. The brief and the design are in
+[plaza](/concepts/sections/plaza.md); the questions are Q181 to Q190.
+
+- **Built: the book** (`domain/plaza.hpp`). It is a small Void Core document
+  beside the profile, never in a database, and every change to it is a
+  dispatcher command. It has four kinds: a tag I can give, a gift, a grant
+  (tag → databases, `*` minus `except`, view < edit < share), and a tag given
+  to me. People are named by their post-quantum pin, never by a name anyone can
+  copy. Tags add and never subtract; the strongest right wins and names the
+  tags that gave it. `tests/plaza_smoke.cpp` resolves the author's own example
+  policy (made generic) and checks taking back, giving again, replacing and
+  removing a grant, the book surviving export and import, and refusing a label
+  or database name that could break a command or name a path.
+- **Built: tokens** (`sync/plaza_token.cpp`). A tag's key is derived one way
+  from the X-Wing seed: BLAKE2b keyed by the seed gives a master, and BLAKE2b
+  keyed by the master gives one tag's key. A token is `crypto_auth` over the
+  tag, the receiver's pin and an epoch. It is symmetric, so it holds under the
+  2026-12-08 ruling. It is checked against the tag, the person, the epoch and
+  the giver; moving the epoch on revokes every token of the tag at once.
+- **Built: `voidhormiga-cli plaza`** (`main/plaza_verbs.cpp`): `me`, `tag new |
+  retire`, `give`, `take-back`, `grant`, `ungrant`, `access <pin>`, `who <db>`,
+  `book`, `tags`, and `databases`. That last one is the transfer page's first
+  line on a terminal: for each database here, does it reach a station? Every
+  verb takes `--json`. Driven end to end on a scratch profile; it found that
+  two databases with one file name are one name to the book (Q188).
+- **Designed, not built**: the open plaza on Bluetooth, which advertises
+  nothing stable, fetches cards over GATT, is visible only while open (Q182),
+  never relays, and has no iOS radio yet. The giving moment is one
+  protocol-3 session in which **both screens show the code** and the giver
+  compares it with the person in front of them, which defeats a relay as well
+  as a man in the middle; after that, never again. Access by policy is the
+  existing join with the approval given in advance. Edit and share need a
+  write key and an admit key (Q184), built with room key rotation (Q80); until
+  then *view* is a promise the app keeps, and the pages say so. Then the
+  ladder's rank, and Hormiga Server's backends (tunnel, cloud, storage) reusing
+  the SigV4 and Cloudflare clients publishing already has.
+- **Fruta**: a research orchard of six designs on the deep model (Bluetooth
+  mesh, bestowal, access, the ladder, server backends, the pages) and a
+  red-team review of the concept (`plans/fruta-plaza-2026-12-09/`). Their
+  designs were read and folded in by hand. Where one contradicted the code
+  (a fly gave `crypto_auth` 16 bytes; it is 32) the code won.
+- **What the red team changed** (16 threats on the first draft of
+  plaza.md):
+  - Its strongest point: a card carrying the long-term key makes a person
+    followable for life. Cards now carry a throwaway key, and people who
+    already know each other recognise each other by pairwise secrets.
+  - Both people confirm the code. So a look-alike is caught (the real
+    person's phone shows no code), and each moment gets one attempt.
+  - A station holds hashes of tokens, never a tag key, so it can check a gift
+    but not mint one.
+  - A database is *offered*, not pushed: one tap the first time.
+  - A station line is a proposal, never a silent redirect.
+  - `*` covers only the databases that existed when the grant was made
+    (Q190).
+  - Children: guarded profiles (Q189).
+  - *View* gets a first step buildable now: editors and stations drop changes
+    arriving on a link from a viewer's pin (Q184).
+  - Two fixes were built at once: `plaza give` says what the gift opens (and
+    `--dry-run` says it without giving), and `plaza take-back` says every time
+    that it is not yet revocation.
+  - One threat was already answered: grinding the code is what the
+    handshake's commitment (MANA-IV) prevents.
+  - Not answered yet: a stolen seed is the person, and there is no way to
+    retire a pin.
+- **Server, the same day**:
+  - `hormiga_file_length` failed after yesterday's work. peer.cpp split
+    into peer.cpp and `handshake.cpp` (the keys and handshake v3) with
+    `peer_internal.hpp` between them. station.cpp split into station.cpp,
+    `doctor.cpp` and `station_cli.cpp`. The `server` verbs left headless.cpp for
+    `main/server_verbs.cpp`; headless.cpp's budget rose by 26 lines for four
+    catalogue rows and the `plaza` hand-off.
+  - The prebuilt libsodium (`lib/`, `include/`, the Android recipe) is
+    deleted. It is built from source since yesterday, and nothing referred to
+    it.
+  - `hormiga_rns_members` and `hormiga_station_rns` fail under `ctest -j 6`
+    and pass alone: they compete for the network, not a regression.
+    `reduce_conformance` is Void Core's test (17-box-splice), not ours.
+
+# Plaza, second round: the author's answers, view as a refusal, and what view cannot be (2026-12-09)
+
+The author answered six of round one's questions the same day and pointed at
+liboqs. Answers are in `developer_questions.md` under *By the author,
+2026-12-09*; the new questions are Q191 to Q195.
+
+- **Answers folded in.**
+  - Plaza is a Hormiga app that replaces every sharing screen; the phone's
+    Migos becomes it (Q181).
+  - A phone is on the plaza while Plaza is open; a station whenever it runs,
+    drawn as a box figure, never a person (Q182).
+  - *View* gets the database and its keys, and Hormiga will not pass it on
+    (Q184).
+  - The Cloudflare tunnel comes first, and stations come in tiers: reference
+    point, holder, large (Q187).
+  - No guarded profiles, because the audience is adults (Q189).
+  - `*` excludes later databases, with an option, and the policy belongs in
+    Allomone under the buttons (Q190).
+- **Built: view, as the author defined it.**
+  - The sharer's book decides a joiner's right, by the joiner's proven X-Wing
+    pin and the database's file name (`plaza::join_right`). It is share when
+    the book says nothing, and never more than the sharer holds.
+  - The welcome carries the right. The database's vault (its API keys), which
+    went to every joiner, now goes only with share.
+  - The joined device records the right in the database's keyring
+    (`app/plaza_device.cpp`). No file means share; a garbled one means view.
+  - Hosting a share, `plaza grant` (`*` leaves such databases out) and the
+    phone's *Send a copy* each refuse below share. `plaza databases` shows
+    what is held.
+  - `tests/plaza_join_e2e.sh` runs it for real between three profiles.
+- **Found while testing.**
+  - A database opened from a state file is sent as `<stem>.miga`, so the
+    book must name it that way (added to Q188).
+  - The sharing thread's messages reach the CLI only with
+    `HORMIGA_SYNC_TRACE`.
+  - The three tests that join on port 47733 failed each other under
+    `ctest -j`. They now share a `RESOURCE_LOCK`, and the full suite passes
+    in parallel (88 of 88, Void Core's `reduce_conformance` excluded).
+    `hormiga_sync_smoke` failed once under load and passed on rerun.
+- **liboqs, checked.**
+  - Its README says *"WE DO NOT CURRENTLY RECOMMEND RELYING ON THIS LIBRARY
+    IN A PRODUCTION ENVIRONMENT"*.
+  - Its ML-DSA comes from **mldsa-native**, which AWS-LC uses and which is
+    formally checked.
+  - Lean (Q191): vendor mldsa-native alone, ML-DSA-65 hybrid with Ed25519,
+    when the author agrees. Nothing is vendored yet.
+- **Fruta, round two** (`plans/fruta-plaza-r2-2026-12-09/`).
+  - Six designs, all eaten on the first try: online-only view, leak tracing,
+    the policy as Allomone, the tunnel and tiers, post-quantum signatures,
+    and Plaza replacing every sharing screen.
+  - Then a red team on the view designs, with 13 findings. The swarm was
+    given checked facts (liboqs, mldsa-native, Cloudflare, Allomone's
+    grammar), since a fly cannot browse.
+  - What changed because of the red team:
+    - **An online viewer never holds the room key** (Q192). Holding it, even
+      in memory, lets one viewer keep someone removed current.
+    - **A report is a tip, never a sanction** (Q195). Without a signature,
+      any member can forge one.
+    - **Per-copy fingerprints are a tripwire, not a control.**
+- **Not built**:
+  - edit enforcement (first hop, then signatures);
+  - online-only view (needs Q80);
+  - the tunnel's WebSocket wire (Q193);
+  - the policy as Allomone;
+  - stations on the plaza;
+  - the move from Migos.
+
+# Plaza, third round: post-quantum signatures vendored, online view as a right, Apple planned for (2026-12-09)
+
+The author answered Q191 to Q195 the same evening and left Q193 to me.
+Answers are in `developer_questions.md` under *By the author, 2026-12-09
+(Hormiga Plaza, the second answers)*.
+
+- **Built: post-quantum signatures (Q191, "yeah that should be fine").**
+  - **mldsa-native v2.0.0** vendored in `vendor/mldsa-native/` (the `mldsa/`
+    directory and its licence, Apache-2.0 or ISC or MIT). The tarball's
+    SHA-256 was
+    `97a7305c32b62cbcae97891823176e18ca96d9eaafc3728587d75bb113862a40`.
+    v2.0.0 rather than v2.1.0, which was 13 days old.
+  - Built as `hormiga_mldsa`: ML-DSA-65 only, portable C, no assembly.
+    libsodium supplies its randomness and its wipe
+    (`src/sync/mldsa_config.h`), and its symbols carry `hz_mldsa65_`, so
+    nothing collides with libsodium's own `randombytes`.
+  - `src/sync/sign.hpp`, the only door: Ed25519 and ML-DSA-65 over the same
+    labelled message, both must verify. One 32-byte seed gives both keys.
+    Public key 1985 bytes, signature 3374.
+  - Every profile gets a signing seed (`profile.sign`, owner-only) on first
+    load; `plaza me` shows its pin.
+  - `tests/sign_smoke.cpp`: mldsa-native as built here against its own
+    ML-DSA-65 known answers, then the hybrid's refusals (another label,
+    message or key; either half broken; halves mixed from two keys).
+  - CLAUDE.md ground rule 6 now reads *libsodium, plus mldsa-native for
+    post-quantum signatures*. Nothing signs yet.
+- **Built: `online view` as a right (Q192, "sure, if you can make it
+  work").**
+  - `Right` is now none < online view < view < edit < share, stored by name
+    (`online-view`), so no stored book changes meaning.
+  - A host whose book gives a joiner only online view turns them away before
+    asking anyone, because a join hands over the room key and the files.
+    That is fail-closed until the live view is served.
+  - The design, settled by the third swarm (plaza §5c): admitted by pin and
+    a member row with role `online-view`, no room proof; a snapshot and then
+    changes, into memory only; the serving peer accepts only ping, resume and
+    close. Revoking needs no rotation, because nothing was handed over.
+  - The key fact behind it: the room key seals only presence, beacons and
+    proofs. The data rides each link's own protocol-3 stream.
+- **Decided: the tunnel's wire (Q193, left to me).** `wss://` on every public
+  line, from the operating system's own TLS where it has one; plain `ws://`
+  only on the station's loopback behind `cloudflared`; never a public plain
+  fallback. The TLS is padding; the pq pin decides. Plaza §9.
+- **Planned: Apple (Q194).** App Groups and keychain access groups let Plaza
+  be the hub on an iPhone too, if every Hormiga app ships under one
+  developer team. Plus the lock discipline iOS demands of a shared
+  container, Bonjour instead of the UDP beacon, and Bluetooth only on screen.
+  GitHub's macOS runners can build for the simulator. Plaza §13. Nothing is
+  built or tested on Apple.
+- **Decided: a station is not nosy (Q195).** What it relays for strangers it
+  does not record; what it holds as a member of a database that opted in, it
+  counts, never content. Odd behaviour is said in Void Chisme's way and
+  written in Void Verguenza's way: signed, attributable, a readout, never an
+  automatic sanction. Plaza §5d.
+- **Fruta, round three** (`plans/fruta-plaza-r3-2026-12-09/`): eight designs
+  from four Pro and two Flash flies, all eaten first try, 191k tokens. Apple
+  hub, the wire, room key rotation (twice), online view (twice), the
+  not-nosy station, signed changes. Then a red team on each.
+- **Feedback for Void Fruta** drafted as a local message: money limits, not
+  only tokens; a live ledger; follow-up fruit planted on eaten fruit; priced
+  search.
+- **The red team on round three** (five of eight eaten when this was
+  written; the Apple, wire and first online-view red teams were still being
+  retried). Folded into plaza §5b, §5c and §5d:
+  - **Signed member rows come before signed changes and before online
+    view.** A signature is checked against a member row, and today any
+    member can write one, so a station or modified peer could mint an editor
+    or an online viewer.
+  - **A change names the current head of the member chain**, so a removed
+    member cannot sign under an old grant with old parents.
+  - **Rotation by "smallest id wins" is grindable for free**; rotations form
+    a chain, and a fork is settled by the other share holders' co-signatures.
+  - **The online page says *not stored by Hormiga*, never *no copy*;** a
+    lagging station refuses online view past a staleness bound.
+  - **A station counts only what it measured itself**, and the privacy
+    notice must say the operator can read the counts.
+- **Checked: the transit is already not nosy.** Void Palabra builds
+  microReticulum with its disk stores off, Reticulum logs errors only, and
+  the transit writes whole-station totals. `server doctor` now says so
+  (`privacy.transit`), worded as it is today.
+- **A mistake the tests caught**: `platform/profile.cpp` first included
+  `sync/sign.hpp`, and `hormiga_layering` refused it (platform may not depend
+  on sync). The profile now keeps only the signing seed, drawn from
+  libsodium; whoever needs the public key derives it with
+  `sync::sign::public_of`.
+- **Checks**: `ctest -E reduce_conformance` 89 of 89, `lint_public` 0,
+  `find_long` within budget.
+
+# 0.6.0 prepared: Hormiga Plaza, the app; a sibling app is this computer's person (2026-12-10)
+
+The author: *"let's try to really finish up these features, and get
+something ready to commit on github, new releases for the various
+applications"* (Hormiga, Calendar, Maps, Pagina, Server, Plaza), checked with
+Void Mago before any final decision.
+
+- **Hormiga Plaza, the fifth app** (`phone/phone_plaza.cpp`, the `plaza`
+  flavour; plaza §12, [sibling apps](/concepts/sections/sibling-apps.md)).
+  - Its home is the **Plaza** screen, which the full app has too: my pin as
+    text in groups of four (for reading aloud) and as a pattern of sixteen
+    colours; the tags I give, each with who holds it (take back, confirmed),
+    what it opens (open a database or every one at a right; close), and give
+    it to a typed pin, saying first what the gift would open; a new tag; the
+    tags given to me; and how a tag reaches its person today.
+  - Every change goes through `plaza::change_book`, the same commands the CLI
+    runs; the CLI now uses it too, so the book has one write path.
+  - Screens: Plaza, Migos, Migas, Settings, Profile; bar Plaza, Migos, Migas.
+    Its icon is a coral diamond (a box on its corner); `voidhormiga-plaza` on
+    a desktop, `HormigaPlaza-<version>.apk` (`org.voidhormiga.plaza`).
+  - Pure helpers in `domain/plaza.hpp` (`pin_for_reading`,
+    `pin_from_typed`), tested in `plaza_smoke`.
+- **A bug found by it, fixed**: Maps and Notes from the Windows Start menu
+  played a simulated phone in the version's install folder, another person
+  from Void Hormiga on the same computer. The simulated phone is now set up
+  only when a phone is asked for. See
+  [the discussion](/discussion/2026-12-10-the-phone-inside-the-install-folder.md).
+- **Void Palabra 0.2.0 pushed** (the author's choice): its reconciliation
+  (prepared 2026-12-04, its tests 31 of 31) and the bounds for a node anyone
+  can reach (2026-12-08), so the release runners build the station with them.
+- **The release workflow**: the Apple Silicon leg moves to `macos-15` (GitHub
+  retired `macos-14`; 0.5.3 to 0.5.5 waited on it until cancelled), and Linux
+  is built on Ubuntu 22.04 (issue #4).
+- **0.6.0 is breaking**: the post-quantum handshake (2026-12-08) refuses the
+  old one, so every device that shares a database updates together. Existing
+  members keep working once both sides run 0.6.0: a member row without a pin
+  is accepted (Q180 is still open).
+- **`void.json`** now names libsodium 1.0.22 (it said 1.0.20) and
+  mldsa-native 2.0.0 (`vendor/mldsa-native/README.md` records its hash).
+- **Hormiga Pagina is not an app yet**: its chips, export and the document
+  giver ship inside the core, and Hormiga Notes remains the notes app. Its
+  editor is in Void Maiz, unpublished.

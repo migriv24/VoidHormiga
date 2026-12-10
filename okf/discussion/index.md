@@ -60,16 +60,43 @@ entry itself stays as it was written.
   around `+` inside `clamp`), so headings had rendered at the browser default
   since the first site. Found by screenshotting a template; every check before
   had read the output as text.
+- [2026-12-03 — the peer we trusted to be polite](/discussion/2026-12-03-the-peer-we-trusted-to-be-polite.md):
+  any handshaken peer could overflow a heap buffer, and a crafted `.miga` could
+  write outside the working copy. Found by a swarm reading the code as a hostile
+  tenant; every test before had spoken our own, polite protocol.
 - [2026-12-04 — the focus that ate the tap](/discussion/2026-12-04-the-focus-that-ate-the-tap.md):
   in Calendar 0.5.1 a drawer focused every frame swallowed taps behind it, and a
   field a few pixels too wide turned row swipes into a sideways scroll. Found by
   touching, not looking, while building on top of them.
+- [2026-12-05 — the arrows we fixed by reading](/discussion/2026-12-05-the-arrows-we-fixed-by-reading.md):
+  the directory carousel's arrows were declared fixed from reading the script,
+  and reported dead two weeks later. A browser that pressed them could not make
+  them fail; the live preview's reload and arrows with nowhere to go are the
+  suspects, both now handled.
+- [2026-12-05 — the header that never stuck](/discussion/2026-12-05-the-header-that-never-stuck.md):
+  since 0.1, one line meant to stop sideways scrolling made the body a scroll
+  container, and every sticky header, section bar and facet bar scrolled away.
+  Full-page screenshots cannot show it. Found by a pinned row that drew a blank
+  screen, with three smaller misses of the same kind beside it.
 - [2026-12-06 — what the harness could not feel](/discussion/2026-12-06-what-the-harness-could-not-feel.md):
   Save had to be pressed twice because the keyboard went down under the finger,
   and the harness had no keyboard; a sideways swipe came back after its fix and
   was not reproduced. The harness has a keyboard and a `probe` now.
+- [2026-12-07 — the privacy we tested from one side](/discussion/2026-12-07-the-privacy-we-tested-from-one-side.md):
+  members over Reticulum passed a test that listened for names, and a review
+  that sent things found four holes: a replayed older announce, uncapped links
+  on a copied tag, maps that grew, one stable destination. Three fixed.
 - [2026-12-07 — the phone that never rested](/discussion/2026-12-07-the-phone-that-never-rested.md):
   a laptop could not find a phone sharing a database, and sharing drained the
   phone. Its shell drew every vsync, held the multicast lock in the background,
   and let the phone sleep while it was the one being looked for; Discover had
   nothing to offer but *Looking...*.
+- [2026-12-08 — proofs bound to what never changes](/discussion/2026-12-08-proofs-bound-to-what-never-changes.md):
+  a review before Hormiga Server faces the internet found a room proof that
+  could be replayed for ever (a MAC over a code made from two public keys), a
+  database that could name any file to write, a CLI `approve` that compared no
+  code, and a monthly meter that could not see the month end. All fixed.
+- [2026-12-10 — the phone inside the install folder](/discussion/2026-12-10-the-phone-inside-the-install-folder.md):
+  Hormiga Maps and Notes from the Windows Start menu played a simulated phone
+  in the version's install folder, a different person from Void Hormiga on the
+  same computer. Found when Hormiga Plaza showed a stranger's pin. Fixed.

@@ -207,6 +207,10 @@ share filter below, which presence reads too), which fields name files, and the
 sealed LAN session that carries the frames. The author decided on 2026-09-19
 that Palabra frames may ride that session before Palabra's trust model lands,
 **on the LAN only**. That session is still Hormiga's, and still the default.
+(**2026-12-03:** the [network posture](/concepts/foundation/network-posture.md) makes the internet a supported path, through
+a station. Carrying these frames to a station over the internet before the
+trust model lands is part of Q148, and needs the session hardened first:
+ephemeral keys, deadlines, DNS. It is not yet permitted by this decision.)
 
 **A device announces where to reach it**, as `sync_port` in its presence
 (`share.port + 1`). It used to be one constant for everyone, which is right on
@@ -430,7 +434,8 @@ The same capabilities, answered by a different node, and the line
 **a cloud store holds ciphertext it cannot read.**
 
 - `hol_sync_relay` (planned) answers *share* and *keep the members*: an object
-  store or a small queue holding **sealed** utterance batches and a **sealed**
+  store or a small queue holding **sealed** authored deltas (Palabra's unit,
+  2026-12-04) and a **sealed**
   members registry, addressed by the room's public id. Members pull, open with
   the room key, merge with Palabra, push their own. The relay never holds a key.
 - Presence over a relay is a short-lived sealed object per member, not a beacon.

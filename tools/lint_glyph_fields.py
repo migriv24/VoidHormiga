@@ -56,6 +56,7 @@ DOMAINS = {
                                 'src/render/web_events.cpp',
                                 'src/render/web_gallery.cpp',
                                 'src/render/web_extra.cpp',
+                                'src/render/web_layers.cpp',
                                 'src/render/event_facts.hpp'],
 }
 
@@ -112,6 +113,15 @@ EXEMPT = {
     'direction': 'a marquee moves; an email does not',
     'open': 'a FAQ answer opened by default; an email prints every answer',
     'style': 'a layout variant chosen on the page; the email has one table layout',
+    # -- motion, layers and symbols (2026-12-05, website/motion.md, layers.md) --
+    'image_motion': "a banner's slow zoom or pan; an email does not move",
+    'video_bg': 'a mail client plays no background video; the email draws the banner image',
+    'count': 'a number counting up as it scrolls in; an email prints the number',
+    'icon_size': "styles a drawn symbol; an email draws the curated list's emoji, which has its own size",
+    'icon_style': "the symbol's frame (circle, square...); an emoji in an inbox has none",
+    'icon_color': "the symbol's stroke colour; an emoji has its own colours",
+    'fit': 'contain-or-cover inside a layer frame; an email draws the picture at its own shape',
+    'shadow': 'a drop shadow follows a transparent outline with a CSS filter; no mail client has one',
     # -- the calendar hub bookkeeping fields (X3, 2026-09-11) --------------
     'ext_uid': 'the UID the SOURCE calendar gave an imported entry. It is an '
                'identity key, and the only thing `effect import-ics` matches '

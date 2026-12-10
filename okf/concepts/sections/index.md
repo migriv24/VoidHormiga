@@ -48,6 +48,16 @@ rather than a rewrite ([application boundaries](/concepts/foundation/application
   three faces (one core, one dispatcher, one `.miga`), a flavour choosing the
   home screen, the screens and the bar. The desktop's are the full binary under
   three names; Android's are an APK each.
+- [Hormiga Plaza](/concepts/sections/plaza.md) — **opened 2026-12-09.** The
+  app for sharing: an open, local plaza of the people nearby (Bluetooth first,
+  never the internet), tags given person to person instead of friending, and
+  a page mapping tags to whole databases with a right (view, edit, share).
+  Sharing then happens by itself, over a station, the LAN or Bluetooth, in
+  that order. It is also the device's manager of databases. The book is built
+  (`domain/plaza.hpp`, `voidhormiga-cli plaza`), and so is *view* as the author
+  defined it: the sharer's book decides a joiner's right, and below share a
+  device will not pass a database on. The radio, the giving moment,
+  online-only view, the tunnel and post-quantum signatures are designed.
 - [Hormiga Calendar's own layout](/concepts/sections/calendar-app.md) — **built
   2026-12-04.** A calendar's layout, not Hormiga's: a top bar (≡, the month, a
   search that finds a month, today, Tasks), a drawer of views (Schedule, Day,
@@ -66,6 +76,11 @@ rather than a rewrite ([application boundaries](/concepts/foundation/application
 - [Notes](/concepts/sections/notes.md) — **built 2026-11-30.** Notes as a
   workspace: `[[links]]` that are real edges kept in step with the text, daily
   notes beside their day, templates, to-dos; never public.
+- [Hormiga Pagina](/concepts/sections/pagina.md) — **opened 2026-12-07,
+  proposed.** The authoring front-end that replaces Notes: a normal document
+  editor whose references are live nodes in the graph and whose document is a
+  rune. The research pass (what the code does, and where the brief disagrees
+  with it) and the proposed design; Q167–Q176 hold the decisions.
 - [Hormiga on a phone](/concepts/sections/mobile.md) — **opened
   2026-09-22.** Which rooms exist on a phone, and in what form. The phone is a
   *member doing field work*, never the host or the composer. The Builder is

@@ -126,7 +126,7 @@ answers "do we need to build this?" differently.
 allowed. The lean is **no, write ours, and use libical as the oracle.**
 Reasons: it is a CMake project with generated sources and an optional ICU
 dependency, which is a different kind of vendoring than SQLite's one
-amalgamation `.c`; [Q67](/developer_questions.md) is currently open *because* a
+amalgamation `.c`; [Q67](/developer_questions.md) was open until 2026-12-08 *because* a
 vendored artifact turned out to be less portable than it looked, and this repo
 now builds on three platforms it did not build on a week ago. Against that, the
 subset we need — unfold, parse properties and parameters, `VEVENT`, `RRULE`,

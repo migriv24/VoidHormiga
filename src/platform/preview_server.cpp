@@ -33,6 +33,7 @@ static constexpr SOCKET INVALID_SOCKET = -1;
 inline int closesocket(SOCKET s) { return ::close(s); }
 #endif
 
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -44,11 +45,24 @@ namespace {
 
 /* The reload poller injected into every served .html (NEVER on disk): polls
  * /__version; a change means the app re-rendered — reload. */
+/* A RELOAD KEEPS WHERE YOU WERE (2026-12-05). The app re-renders after every
+ * landed edit, and a reload put the page back at the top and every carousel
+ * back at its first card: an arrow pressed a moment before a re-render looked
+ * like it did nothing (the author: "the left and right buttons on the carousel
+ * view for contacts don't work"). The page's scroll and each carousel's are
+ * kept in sessionStorage across the reload, for this preview only. */
 const char* kReloadScript =
     "<script>/* hormiga live preview (not part of the deployed site) */"
-    "(function(){var v=null;setInterval(function(){"
+    "(function(){var K='hormiga-preview:'+location.pathname,v=null;"
+    "function tracks(){return document.querySelectorAll('.carousel,.gx-grid,.pin-row');}"
+    "try{var s=JSON.parse(sessionStorage.getItem(K)||'null');if(s){sessionStorage.removeItem(K);"
+    "addEventListener('load',function(){scrollTo(0,s.y);var t=tracks();"
+    "(s.x||[]).forEach(function(x,i){if(t[i])t[i].scrollLeft=x;});});}}catch(e){}"
+    "setInterval(function(){"
     "fetch('/__version').then(function(r){return r.text()}).then(function(t){"
-    "if(v===null)v=t;else if(t!==v)location.reload();}).catch(function(){});"
+    "if(v===null)v=t;else if(t!==v){try{sessionStorage.setItem(K,JSON.stringify({y:scrollY,"
+    "x:[].map.call(tracks(),function(e){return e.scrollLeft;})}));}catch(e){}location.reload();}"
+    "}).catch(function(){});"
     "},700);})()</script>";
 
 const char* content_type(const std::string& path) {
@@ -184,6 +198,28 @@ void PreviewServer::serve() {
         }
         if (size_t q = path.find('?'); q != std::string::npos)
             path = path.substr(0, q);
+        /* DNS REBINDING (2026-12-08): a web page can point a name it owns at
+         * 127.0.0.1 and read this server as same-origin. Its requests carry
+         * that name in Host; the app's own previews carry 127.0.0.1 or
+         * localhost. Anything else is refused. */
+        {
+            std::string host;
+            std::string lower = req;
+            for (char& ch : lower) ch = (char)std::tolower((unsigned char)ch);
+            if (size_t h = lower.find("\r\nhost:"); h != std::string::npos) {
+                size_t b = h + 7, e = lower.find("\r\n", b);
+                host = lower.substr(b, e == std::string::npos ? std::string::npos : e - b);
+                host.erase(0, host.find_first_not_of(" \t"));
+            }
+            const bool local = host.rfind("127.0.0.1", 0) == 0 || host.rfind("localhost", 0) == 0 ||
+                               host.rfind("[::1]", 0) == 0;
+            const char after = local ? host[host.rfind("127.0.0.1", 0) == 0 ? 9 : host[0] == '[' ? 5 : 9] : 0;
+            if (!local || (after != 0 && after != ':')) {
+                respond(c, "403 Forbidden", "text/plain", "this preview answers only to 127.0.0.1");
+                closesocket(c);
+                continue;
+            }
+        }
         // ── the WHITELIST: this server exists to show RENDER ARTIFACTS —
         // site/, the email previews, exported images. base_dir also holds the
         // org database and (dev-only) plaintext keys; those must never be one
@@ -211,7 +247,13 @@ void PreviewServer::serve() {
         std::string index = host_mode_ ? "/index-en.html" : "/site/index-en.html";
         if (path == "/__version") {
             respond(c, "200 OK", "text/plain", std::to_string(version_.load()));
-        } else if (path.empty() || path.find("..") != std::string::npos) {
+        } else if (path.empty() || path.find("..") != std::string::npos ||
+                   /* "//etc/passwd" made root_ / "/etc/passwd", which IS
+                    * "/etc/passwd"; a drive letter or a backslash does the same
+                    * on Windows (security review, 2026-12-08). The server is
+                    * on 127.0.0.1, but a web page can rebind a name to it. */
+                   path.find("//") != std::string::npos || path.find(':') != std::string::npos ||
+                   path.find('\\') != std::string::npos || path.find('\0') != std::string::npos) {
             respond(c, "400 Bad Request", "text/plain", "no");
         } else if (!host_mode_ && path != "/" && !allowed(path)) {
             respond(c, "404 Not Found", "text/plain",

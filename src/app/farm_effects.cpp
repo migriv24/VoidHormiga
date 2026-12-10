@@ -168,7 +168,7 @@ void HormigaApp::load_throwaway(const std::string& state_json) {
     scene = maiz::project_scene(core);
     refresh_allo_rules();
     if (hormiga::Vault::exists(vault_path().string()))
-        vault.unlock(vault_path().string(), hormiga::profile::credentials_key(hormiga::profile::load_or_create()));
+        hormiga::profile::unlock_credentials(vault, vault_path().string(), hormiga::profile::load_or_create());
     load_secrets();
 }
 

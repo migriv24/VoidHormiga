@@ -93,8 +93,16 @@ Read in this order the first time:
   none of them ever hidden. What is still a plan is the release the button needs.
 - [Collaboration](/concepts/platform/collaboration.md) — **opened 2026-08-27.**
   One database, several devices: the merge (Void Palabra's, and correct now),
-  the transport (LAN first, S3 as a rendezvous), and the honest statement of
+  the transport (LAN first, a station over the internet for members in
+  different states (2026-12-03), S3 as a rendezvous), and the honest statement of
   which half is built.
+- [The station](/concepts/platform/station.md) — **Hormiga Server, opened
+  2026-12-05.** A member that never sleeps and has an address: it keeps one
+  organization's database in sync for members in other states (one process,
+  user and port per organization), and hosts websites, which are public, for
+  many. `voidhormiga-cli server`, for a person and an agent alike: plan,
+  install, publish, rollback, doctor. What is built, what is tested only as
+  text, and what is not built.
 - [The networking stack](/concepts/platform/networking-stack.md) — **the map,
   dated 2026-10-18.** After Void Maiz moved its engine to Void Hammer: who owns
   reaching a device, the sync engine, what crosses, what networking looks like,

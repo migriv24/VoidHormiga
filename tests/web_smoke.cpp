@@ -7,6 +7,10 @@
  *   is_free        "is this free?" was a sentence nobody could filter on
  *   faq / marquee  one parser, so the website and the newsletter agree
  *   exif           every JPEG on a Hormiga site carried its GPS position
+ *   motion         a moving heading must still be ONE sentence to a screen
+ *                  reader, and a length typed by a person lands in a style
+ *                  attribute (2026-12-05, website/motion.md)
+ *   icon codes     `:heart:` in text, and never `10:30:00`
  *
  * Links no renderer and no view.
  */
@@ -19,6 +23,8 @@
 #include <vector>
 
 #include "../src/render/web_text.hpp"
+#include "../src/render/web_motion.hpp"
+#include "../src/render/icon_codes.hpp"
 
 static int fails = 0;
 static void check(bool ok, const std::string& what) {
@@ -114,6 +120,67 @@ int main() {
     check(!hormiga::exif::strip_gps(j), "stripping twice changes nothing");
     std::vector<unsigned char> png = {0x89, 'P', 'N', 'G'};
     check(!hormiga::exif::read(png).found && !hormiga::exif::strip_gps(png), "not a JPEG: left alone");
+
+    namespace mo = hormiga::motion;
+    std::cout << "motion: headings\n";
+    {
+        const auto hd = mo::heading("Hello big world", "words");
+        check(hd.attr == " aria-label=\"Hello big world\"", "a split heading is announced as one sentence");
+        check(hd.inner.find("aria-hidden=\"true\"") != std::string::npos, "...and its pieces are hidden");
+        check(hd.inner.find(">big<") != std::string::npos, "...each word in its own span");
+        const auto still = mo::heading("Five * stars", "");
+        check(still.attr.empty() && still.inner == "Five * stars",
+              "no preset: printed exactly as written (an existing site is unchanged)");
+        check(mo::plain("Gifts for [cats / kittens] and *their* people") == "Gifts for cats and their people",
+              "plain(): the marks go, a rotating slot keeps its first word");
+        const auto rw = mo::heading("For [cats / dogs]", "rotate-words");
+        check(rw.attr == " aria-label=\"For cats\"" && rw.inner.find("data-words=\"cats|dogs\"") != std::string::npos,
+              "rotate-words: the label has the first word, the slot all of them: " + rw.inner);
+        const auto lt = mo::heading("Caf\xc3\xa9", "letters");
+        check(lt.inner.find("\xc3\xa9") != std::string::npos && lt.inner.find("\xc3<") == std::string::npos,
+              "letters: a two-byte letter is one piece, never split in half");
+        const auto x = mo::heading("<b>&", "words");
+        check(x.inner.find("<b>") == std::string::npos && x.attr.find("&lt;b&gt;&amp;") != std::string::npos,
+              "markup in a heading is escaped, in the label and in the pieces");
+        check(!mo::is_text_preset("fade-up") && mo::is_text_preset("scramble"), "entrances and text presets are told apart");
+        check(mo::known(mo::kLoops, "float") == "float" && mo::known(mo::kLoops, "explode").empty(),
+              "an unknown loop is dropped, not passed into the page");
+    }
+    std::cout << "motion: numbers and lengths\n";
+    {
+        auto c = mo::parse_count("1,200+");
+        check(c.ok && c.value == 1200 && c.suf == "+" && c.grouped && c.decimals == 0, "1,200+ counts to 1200, grouped");
+        c = mo::parse_count("$4.5k");
+        check(c.ok && c.pre == "$" && c.value == 4.5 && c.decimals == 1 && c.suf == "k", "$4.5k keeps its $ and k");
+        check(!mo::parse_count("24/7").ok, "24/7 is not a number to count");
+        check(!mo::parse_count("many").ok, "words do not count");
+        check(mo::css_length("70vh") == "70vh" && mo::css_length("520") == "520px" &&
+                  mo::css_length("12", "%") == "12%",
+              "a length with a unit stays; a bare number gets the default unit");
+        check(mo::css_length("10px;color:red").empty() && mo::css_length("calc(1px)").empty() &&
+                  mo::css_length("4em}").empty(),
+              "anything else is dropped: it would land in a style attribute");
+        check(mo::clamp_num("90", -50, 50, 0) == 50 && mo::clamp_num("x", 0, 1, 0.5) == 0.5, "clamp_num clamps and defaults");
+        check(mo::default_for("hero", 2) == "words" && mo::default_for("hero", 1) != "words",
+              "expressive motion gives a hero its words; the default does not");
+    }
+    std::cout << "icon codes\n";
+    {
+        const std::string w = hormiga::icon_codes_web("Open :clock: daily");
+        check(w.find("<svg") != std::string::npos && w.find(":clock:") == std::string::npos, ":clock: becomes a symbol");
+        check(hormiga::icon_codes_web("at 10:30:00") == "at 10:30:00", "a time is left alone");
+        check(hormiga::icon_codes_web(":not-an-icon-name:") == ":not-an-icon-name:", "an unknown name is left as written");
+        check(hormiga::icon_codes_web("<a href=\"x:heart:y\">") == "<a href=\"x:heart:y\">", "never inside a tag");
+        check(hormiga::icon_codes_email("We :heart: you").find("<svg") == std::string::npos,
+              "email never gets an SVG (Gmail strips it)");
+        check(hormiga::icons::count() > 2000 && !hormiga::icons::body("shopping-bag").empty() &&
+                  !hormiga::icons::body("triangle-alert").empty(),
+              "the whole Lucide set is there, with the names the old subset used");
+        bool sorted = true;
+        for (int i = 1; i < hormiga::icons::count(); ++i)
+            if (std::string(hormiga::icons::name_at(i - 1)) >= hormiga::icons::name_at(i)) sorted = false;
+        check(sorted, "the table is sorted (body() searches it by halves)");
+    }
 
     std::cout << (fails ? "web_smoke: FAILED\n" : "web_smoke: all ok\n");
     return fails ? 1 : 0;

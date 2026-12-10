@@ -3,6 +3,7 @@
  * over a range of days, and the layers that decide it. See calapp.hpp. */
 #include "phone/calapp.hpp"
 
+#include "domain/bestow.hpp"     // on_layer: what is on a layer, one answer
 #include "domain/date_query.hpp" // today_days
 #include "domain/naming.hpp"
 #include "render/app_icon.hpp"  // the blue square, in the drawer's head
@@ -572,7 +573,11 @@ std::vector<Layer> CalUi::layers(HormigaApp& app, CalUi& c) {
 }
 
 namespace {
+/* What is on a layer is the giver's answer too (bestow::on_layer, 2026-12-07):
+ * this was a copy of it without its first test, so the drawer and what a layer
+ * gives could disagree about a database's own dated kinds. */
 bool layer_has(const Layer& L, const maiz::SceneNode& n) {
+    if (L.node) return hormiga::bestow::on_layer(*L.node, n);
     if (L.kind == "events" && n.glyph != "event") return false;
     if (L.kind == "incidents" && n.glyph != "incident") return false;
     return L.filter.empty() || maiz::node_matches(L.filter, n);

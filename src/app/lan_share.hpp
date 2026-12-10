@@ -71,6 +71,7 @@ struct Plan {
 /* Someone asking to join, as the host sees them. */
 struct Request {
     std::string user, color, fingerprint, public_key, avatar_png, app, sas, address;
+    std::string kem;  // 32 hex: the X-Wing key it PROVED in the handshake (2026-12-08)
 };
 
 }  // namespace hormiga::lan
@@ -128,6 +129,7 @@ struct LanRuntime {
     std::string host_status, join_status, join_sas, join_error;
     std::filesystem::path joined_miga;  // set by the join thread when files are written
     std::map<std::string, std::string> joined_vault;
+    std::string joined_right;  // the welcome's "right" (2026-12-09); "" from a host older than Plaza
     std::vector<std::pair<std::string, std::string>> thread_log;  // level, message
     std::string link_room;  // `room_key` as the link threads see it: what a member link proves
 
@@ -137,6 +139,39 @@ struct LanRuntime {
     std::map<std::string, std::string> member_avatar;       // fingerprint -> cached PNG path
     std::vector<std::map<std::string, std::string>> member_rows;  // the registry, re-read every few seconds
     double members_read_at = -100.0, checked_at = -100.0;
+
+    /* ── STATIONS (2026-12-05, okf/concepts/platform/station.md) ──────────────
+     * A station is a member that never sleeps and has an address. Members
+     * reach it by a LINE this device keeps for this database (the
+     * `stations.txt` in its keyring: `host[:port] fingerprint [label]`), not
+     * by a beacon: across states there is no network in common to hear one.
+     * Whoever has no address dials whoever has one, whatever the fingerprints
+     * say, because a station cannot dial a member behind a home router. */
+    struct StationLine {
+        std::string host;
+        int port = 0;
+        std::string fingerprint;   // the link id, as every member link has
+        /* The station's whole public key (32 bytes), when the line carries
+         * it. A fingerprint is 64 bits: enough to read aloud across a room,
+         * thin for an address that crosses DNS and the internet, where whoever
+         * answers could have searched for a key that matches it. With the key
+         * pinned, nothing short of the key itself is accepted. */
+        std::string public_key;
+        /* The station's post-quantum (X-Wing) key fingerprint, 32 hex, from a
+         * `pq=` word on the line (2026-12-08). The X25519 key above can be
+         * claimed by whoever can break X25519; this one only by its holder. */
+        std::string kem;
+        std::string label;
+    };
+    std::vector<StationLine> stations;            // GUI thread, re-read with the registry
+    std::filesystem::path stations_file;
+    std::atomic<bool> station_mode{false};        // this process IS a station: it never dials
+    /* Admit any device that proves the room and is not marked left (Q158),
+     * instead of only the registry's fingerprints: the registry is per device
+     * and does not travel, so a station would refuse everyone who joined
+     * through another member. The room key is what admits a device today. */
+    std::atomic<bool> admit_by_room{false};
+    std::uint64_t spliced = 0;                    // GUI thread: merges that changed the document
     std::string room_for;  // which database `room_key` was read for
     bool finishing = false;  // finish_join is queued
     std::filesystem::path arrived;  // the bundle a join is opening: the same database, never a copy
@@ -174,6 +209,9 @@ struct LanRuntime {
     // under `mu`:
     std::string outgoing_doc;                        // the latest document to hand a member
     std::set<std::string> member_fps;                // who may connect to sync
+    std::set<std::string> left_fps;                  // rows marked left: never admitted, even by room
+    std::map<std::string, std::string> member_kems;  // fingerprint -> pinned X-Wing fingerprint, rows that have one
+    std::map<std::string, std::pair<int, double>> reach_backoff;  // station fp -> (failures, next try)
     std::vector<std::pair<std::string, std::string>> incoming;  // (user, document)
     std::map<std::string, Progress> progress;        // fingerprint -> transfer
     /* ONE FRAME IN FLIGHT PER LINK, when it is big enough to watch (2026-09-25:
@@ -216,6 +254,7 @@ struct LanRuntime {
     static void radio_tick(HormigaApp& app, double now);  // every frame (Reticulum needs pumping)
     static std::vector<RadioNear> radio_near(HormigaApp& app);
     static std::string radio_status(HormigaApp& app);
+    static bool net_active(HormigaApp& app);  // Reticulum over TCP is up: pump it often (lan_radio.cpp)
 
     ~LanRuntime();
 
@@ -302,6 +341,10 @@ struct LanRuntime {
      * and this device's networks. Called by the sync section, so both shells. */
     static void draw_network_help(HormigaApp& app);
 
+    /* This device's station lines for the open database (lan-station add). */
+    static std::vector<StationLine> read_stations(const std::filesystem::path& file);
+    static bool parse_station(const std::string& line, StationLine& out, std::string& error);
+
     /* The members registry (lan-sharing.md §4), its own small database. */
     static bool add_member(HormigaApp& app, const std::filesystem::path& file,
                            const hormiga::lan::Request& who, const std::string& role,
@@ -333,7 +376,8 @@ struct LanRuntime {
     static void net_pump(std::shared_ptr<LanRuntime> rt, hormiga::sync::Session* session,
                          const std::string& link, double until);
     static void net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys,
-                         hormiga::lan::Activity peer, int port);
+                         hormiga::lan::Activity peer, int port, int tries = 6, std::string pin = {},
+                         std::string kem_pin = {});
     static void net_listen(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys, int port);
 #endif
 

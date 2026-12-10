@@ -18,6 +18,7 @@
  * .miga out to wherever the person chose, and "Open with Void Hormiga" on a
  * .miga in a chat or a file manager arrives the same way. Every answer comes
  * back through document_arrived, the one door. */
+#include "app/plaza_device.hpp"  // refuse_sending: a copy is a way to pass a database on
 #include "phone/phone_ui.hpp"
 
 #include "platform/device_paths.hpp"
@@ -164,7 +165,9 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
     if (ImGui::Button(ICON_FA_FILE_EXPORT "  Send a copy...")) {
         PhoneUi::keep_current(app);
         const std::string src = app.cur_miga;
-        if (!app.on_save_document || !app.on_save_document(kDocExportMiga, src, fs::path(src).filename().string()))
+        if (const std::string why = hormiga::plaza::refuse_sending(src); !why.empty())
+            maiz::show_snackbar(ph.snack, why);
+        else if (!app.on_save_document || !app.on_save_document(kDocExportMiga, src, fs::path(src).filename().string()))
             maiz::show_snackbar(ph.snack, "This device has no save dialog: the file is " + src);
     }
 
@@ -242,7 +245,9 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
             ImGui::SameLine();
         }
         if (ImGui::Button(ICON_FA_FILE_EXPORT "##copy")) {
-            if (!app.on_save_document || !app.on_save_document(kDocExportMiga, k.path, fs::path(k.path).filename().string()))
+            if (const std::string why = hormiga::plaza::refuse_sending(k.path); !why.empty())
+                maiz::show_snackbar(ph.snack, why);
+            else if (!app.on_save_document || !app.on_save_document(kDocExportMiga, k.path, fs::path(k.path).filename().string()))
                 maiz::show_snackbar(ph.snack, "This device has no save dialog: the file is " + k.path);
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("save a copy to...");

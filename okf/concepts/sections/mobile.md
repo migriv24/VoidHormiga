@@ -416,7 +416,7 @@ than carried.
 
 | blocker | why | fix |
 |---|---|---|
-| **libsodium is vendored as a Windows binary** ([Q67](/developer_questions.md)) | the LAN transport is sealed with it, and the room key and presence beacon need it. **A phone that cannot build libsodium cannot join.** | re-vendor the C sources (the question's own lean); they build with the NDK |
+| **libsodium is vendored as a Windows binary** ([Q67](/developer_questions.md)) | the LAN transport is sealed with it, and the room key and presence beacon need it. **A phone that cannot build libsodium cannot join.** | re-vendor the C sources (the question's own lean); they build with the NDK. **Done 2026-12-08** (1.0.22, one CMake for every platform) |
 | HTTP through `curl` | as above | move behind `voidmaiz/http.hpp`; keep `curl` as the desktop's implementation |
 | packaging | Void Mago's wizard emits NSIS only | Interaction Combinators' `build_apk.ps1` is the working pattern; the update feed already understands `.apk` |
 | the signing key | Android requires the same key for every update, and losing it means every phone uninstalls | minted once, kept out of the repository, and **backed up**, as IC's `updates.md` warns |

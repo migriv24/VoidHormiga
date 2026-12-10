@@ -10,16 +10,126 @@
 #include "render/exif.hpp" // a published photo carries no location
 #include <fstream>
 #include <iterator>
+#include <set>
 #include "json.hpp" // theme/menu/embed payloads are JSON on the wire
 #include "stb_image_write.h" // decls only - gallery thumbnails; the ONE
 #include "lucide_icons.hpp"  // vendored SVG icon paths (ISC; vendor/icons)
 #include "site_css_data.hpp"
 #include "site_js_data.hpp"
 
+/* ── site/ IS A MIRROR FOR ASSETS TOO (2026-12-05, B6) ───────────────────────
+ *
+ * Pages have been a mirror of the document since they were first written: a
+ * render rewrites every one. `site/assets/` was not. A file staged by an
+ * earlier render of ANOTHER document stayed there, and the next deploy
+ * published it: six animated pictures whose licences are still an open
+ * question (Q143) went out with sites that never used them.
+ *
+ * So each render notes what it staged, per language, in a small manifest, and
+ * at the end removes any top-level file under `assets/` that no language's
+ * latest render asked for. Per language because a flier can be language-
+ * specific: pruning after the English pass must not delete the Spanish flier
+ * the Spanish pass staged a moment ago. */
+namespace {
+std::set<std::string>& staged_now() {
+    static std::set<std::string> s;
+    return s;
+}
+} // namespace
+
+void site_assets_pass_begin() { staged_now().clear(); }
+
+int site_assets_pass_end(const fs::path& site_dir, const std::string& lang,
+                         std::vector<std::string>* removed) {
+    std::error_code ec;
+    const fs::path adir = site_dir / "assets";
+    if (!fs::exists(adir, ec)) return 0;
+    {
+        std::ofstream m(adir / (".staged-" + lang), std::ios::binary | std::ios::trunc);
+        for (const auto& f : staged_now()) m << f << "\n";
+    }
+    std::set<std::string> keep;
+    for (const auto& e : fs::directory_iterator(adir, ec)) {
+        const std::string fn = e.path().filename().string();
+        if (fn.rfind(".staged-", 0) != 0) continue;
+        std::ifstream in(e.path());
+        for (std::string line; std::getline(in, line);)
+            if (!line.empty()) keep.insert(line);
+    }
+    int n = 0;
+    for (const auto& e : fs::directory_iterator(adir, ec)) {
+        if (!e.is_regular_file(ec)) continue; // thumbnails and the like live in folders
+        const std::string fn = e.path().filename().string();
+        if (fn.rfind(".staged-", 0) == 0 || keep.count(fn)) continue;
+        std::error_code rm;
+        if (fs::remove(e.path(), rm)) {
+            ++n;
+            if (removed) removed->push_back(fn);
+        }
+    }
+    return n;
+}
+
+/* ── A PHOTO TOO SMALL FOR ITS SLOT, SAID BEFORE A SCREENSHOT SAYS IT (B7) ────
+ *
+ * A 400 px photo stretched across a 1,030 px hero looks soft, and nothing in
+ * the render said so. The header is read, not the image: `stbi_info` answers
+ * from the first bytes. 0 when it cannot tell (a video, an SVG). */
+int site_image_width(const fs::path& file) {
+    int w = 0, h = 0, ch = 0;
+    if (!stbi_info(file.string().c_str(), &w, &h, &ch)) return 0;
+    return w;
+}
+
+/* ── AN IMAGE'S SHAPE BEFORE IT LOADS (2026-12-05) ───────────────────────────
+ *
+ * A `picture` printed with no width and height is 0 pixels tall until its file
+ * arrives. With `loading="lazy"` under an entrance that clips it, the browser
+ * never sees it on screen, so it never arrives: the cat store's paw was simply
+ * missing. Given its intrinsic size, an image keeps its shape from the first
+ * paint, lazy loading works, and nothing below it jumps when it lands. A raster
+ * answers from its header; an SVG from its `width`/`height`, else its viewBox.
+ * false when neither can tell. */
+bool site_image_size(const fs::path& file, int* w, int* h) {
+    int ch = 0;
+    if (stbi_info(file.string().c_str(), w, h, &ch) && *w > 0 && *h > 0) return true;
+    std::string ext = file.extension().string();
+    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+    if (ext != ".svg") return false;
+    std::ifstream in(file, std::ios::binary);
+    std::string head(4096, '\0');
+    in.read(head.data(), (std::streamsize)head.size());
+    head.resize((size_t)in.gcount());
+    const size_t svg = head.find("<svg");
+    if (svg == std::string::npos) return false;
+    const std::string tag = head.substr(svg, head.find('>', svg) - svg);
+    auto attr = [&](const char* name) -> std::string {
+        const std::string k = std::string(" ") + name + "=\"";
+        const size_t p = tag.find(k);
+        if (p == std::string::npos) return {};
+        const size_t b = p + k.size();
+        return tag.substr(b, tag.find('"', b) - b);
+    };
+    const double aw = std::atof(attr("width").c_str()), ah = std::atof(attr("height").c_str());
+    if (aw > 0 && ah > 0 && attr("width").find('%') == std::string::npos) {
+        *w = (int)aw, *h = (int)ah;
+        return true;
+    }
+    double x = 0, y = 0, vw = 0, vh = 0;
+    std::string vb = attr("viewBox");
+    for (char& c : vb) if (c == ',') c = ' '; // the grammar allows commas
+    if (std::sscanf(vb.c_str(), "%lf %lf %lf %lf", &x, &y, &vw, &vh) == 4 && vw > 0 && vh > 0) {
+        *w = (int)(vw + 0.5), *h = (int)(vh + 0.5);
+        return true;
+    }
+    return false;
+}
+
 std::string HormigaApp::stage_site_asset(const std::string& rel) {
     if (rel.empty()) return {};
     fs::path src = resolve_file(rel); // the database folder, else beside the program
     if (!fs::exists(src)) return {};
+    staged_now().insert(src.filename().string()); // B6: what this render asked for
     fs::path dest_dir = data_dir("site") / "assets";
     std::error_code ec;
     fs::create_directories(dest_dir, ec);
@@ -270,6 +380,7 @@ std::string HormigaApp::site_thumb(const std::string& staged_rel, int max_w) {
     const std::string stem = src.stem().string();
     const fs::path dest = src.parent_path() / (stem + "-thumb.jpg");
     const std::string rel = "assets/" + dest.filename().string();
+    staged_now().insert(dest.filename().string()); // B6: a derivative is staged too
     if (fs::exists(dest, ec)) {
         std::error_code e1, e2;
         if (fs::last_write_time(dest, e1) >= fs::last_write_time(src, e2) && !e1 && !e2)

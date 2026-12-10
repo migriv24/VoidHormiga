@@ -151,5 +151,6 @@ To run it on one computer (the recipe the log's measurements used):
   is ignored, not listed.
 - **No frame before the proof.** And none to a fingerprint the members registry
   does not hold.
-- **One carrier per member.** LAN or radio, never both; `Network` sees one link.
+- **One carrier per member.** LAN, radio or (once built) a station over the
+  internet, never two at once; `Network` sees one link.
 - **Nothing is asked until a person switches a radio on.**

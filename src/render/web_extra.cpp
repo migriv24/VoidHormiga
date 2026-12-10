@@ -16,6 +16,8 @@
 #include "render/web_blocks.hpp"
 #include "domain/date_query.hpp"
 #include "lucide_icons.hpp" // vendored SVG icon paths (ISC; vendor/icons)
+#include "render/icon_codes.hpp" // :name: inside text (2026-12-05)
+#include "render/web_motion.hpp" // a heading preset splits the card's heading
 
 namespace hormiga::web {
 
@@ -70,8 +72,13 @@ void feature(std::ostream& h, const maiz::SceneNode& n, const Ctx& c) {
     if (lbl.empty() && !tgt.empty()) lbl = c.ui("Learn more", "Saber mas");
     h << "<article class=\"feature " << style << " reveal\">";
     if (!ico.empty()) h << "<span class=\"feature-ico\">" << ico << "</span>";
-    if (const std::string hd = c.text(n, "heading"); !hd.empty()) h << "<h3>" << html_escape(hd) << "</h3>";
-    if (const std::string tx = c.text(n, "text"); !tx.empty()) h << web_prose_block(tx, "prose pre-line");
+    if (const std::string hd = c.text(n, "heading"); !hd.empty()) {
+        // a heading preset splits it (render/web_motion.hpp); otherwise as written
+        const auto mh = hormiga::motion::heading(hd, c.preset ? *c.preset : std::string());
+        h << "<h3" << mh.attr << ">" << hormiga::icon_codes_web(mh.inner) << "</h3>";
+    }
+    if (const std::string tx = c.text(n, "text"); !tx.empty())
+        h << hormiga::icon_codes_web(web_prose_block(tx, "prose pre-line"));
     if (!tgt.empty())
         h << "<a class=\"feature-link\" href=\"" << html_escape(c.link(tgt)) << "\">" << html_escape(lbl)
           << " <span aria-hidden=\"true\">\xe2\x86\x92</span></a>"; // →

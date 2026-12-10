@@ -19,8 +19,8 @@ powershell -File android\build_apk.ps1 -Install   # and adb install to a connect
 It needs the Android SDK (NDK, a platform, build-tools, CMake) and Android
 Studio's bundled JBR. The root `CMakeLists.txt` is configured with the NDK
 toolchain, and on `ANDROID` it builds only `libvoidhormiga.so`
-(`hormiga_android.cmake`). arm64-v8a only: `vendor/libsodium/lib/android-arm64-v8a/`
-is the one Android libsodium built.
+(`hormiga_android.cmake`). libsodium is built from source with it
+(`vendor/libsodium`, since 2026-12-08), so any ABI the NDK targets has one.
 
 ## The release key: back it up
 

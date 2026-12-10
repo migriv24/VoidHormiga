@@ -427,8 +427,10 @@ data to publishing, and `okf/concepts/website/blocks.md` for every block. The
 newsletter sections below still hold for the shared grid (rows, columns,
 spans, bands), but a website has blocks and behaviour an email cannot carry:
 `gallery`, `feature`, `marquee`, `faq`, facet chips and Show more on
-`event_grid`, a sticky section bar per page, and a theme per document
-(`config set <doc>:theme.preset 6`).
+`event_grid`, a sticky section bar per page, a theme per document
+(`config set <doc>:theme.preset 6`), and since 2026-12-05 layered rows of
+transparent `picture`s and `icon`s, motion, and blocks that react to each other
+(`okf/concepts/website/motion.md`, `layers.md`).
 
 Four things to know before you start:
 
@@ -1694,6 +1696,82 @@ rules follow for an agent:
 
 `config get sync.database` shows a database's id. Design:
 `okf/concepts/platform/database-separation.md`.
+
+### Members in other places: a station (2026-12-05)
+
+A **station** is a member that never sleeps and has an address: a Linux machine
+running `voidhormiga-cli server run`. Members in other states sync through it,
+and it can host the organization's website (and other organizations' websites,
+which are public). Design: `okf/concepts/platform/station.md`.
+`voidhormiga-cli server guide` prints the whole setup.
+
+    voidhormiga-cli server tenant add ourorg --custody host   # --custody none: websites only
+    voidhormiga-cli server site add ourorg/www ourorg.example
+    voidhormiga-cli server plan                               # what install does; changes nothing
+    sudo voidhormiga-cli server install                       # users, folders, systemd, Caddy, ufw
+    voidhormiga-cli server site publish ourorg/www ./site     # a new release, swapped in at once
+    voidhormiga-cli server site rollback ourorg/www
+    voidhormiga-cli server doctor --json                      # every check, each failure with its fix
+
+Each member's device then adds the station once, with the line `server run`
+prints at start (the station's whole key, so nothing else can answer for it):
+
+    voidhormiga-cli --allow-effects=lan-station effect lan-station add ourorg.example:47734 <64-hex key> [label]
+    voidhormiga-cli --allow-effects=lan-station effect lan-station list
+
+`lan-stay` and the app then keep a link to the station whenever the database is
+open, and retry with a backoff when it is unreachable.
+
+**Stop and ask the person** before: `--custody host` or `--accept-custody`
+(that machine will hold the database, and whoever has root there can read it);
+anything at the domain's registrar; comparing the short code when the database
+is brought to the station; any passphrase (never an argument). `--root <dir>`
+runs every verb against a folder instead of the machine, which is the safe way
+to show a person what would happen.
+
+### People and tags: Hormiga Plaza's book (2026-12-09)
+
+Plaza replaces "friending" with **giving tags**. A person gives someone a tag
+they made up ("family"), and a separate **grant** says which whole databases a
+tag opens, and how far: `view` < `edit` < `share`. The **book** of tags, gifts
+and grants belongs to the person, beside the profile, and is never inside a
+database. A person is named by their **pin** (`plaza me` prints yours), never by
+a name, which anyone can copy. Design: `okf/concepts/sections/plaza.md`.
+
+    voidhormiga-cli plaza me --json
+    voidhormiga-cli plaza tag new family
+    voidhormiga-cli plaza grant family '*' --except personal.miga --right view
+    voidhormiga-cli plaza give family <pin> --dry-run      # what it would open, giving nothing
+    voidhormiga-cli plaza access <pin> --json              # what the book opens to them here, and why
+    voidhormiga-cli plaza databases --json                 # per database: does it reach a station?
+
+Today the book only records. Nothing is sent: delivering a gift and acting
+on a grant need the plaza's radio, which is not built. **`take-back` is not
+revocation yet**: what someone already joined stays with them until the room
+key rotates.
+
+**The book does decide a join** (since 2026-12-09). When this device shares a
+database and someone joins, they get the right the book gives their pin for
+that database's file name, or `share` if it names nothing. Below `share` the
+database's vault stays here. A device that joined with `view` or `edit`
+**will not pass the database on**: hosting it, `plaza grant` on it, and the
+phone's *Send a copy* each refuse, and `plaza databases` shows `held`. That is
+an honest client's refusal, not a lock, so never tell someone that view
+stops a copy: a `.miga` can still be copied outside Hormiga.
+
+**`--right online-view`** exists (the weakest right) for people who should
+read a database live from a station and never hold a copy. The live view is
+not served yet, so for now a person whose only right is online view is
+**turned away** when they try to join. Say so before granting it.
+
+**On a phone or in the app**, the same book is the **Plaza** screen (and the
+home of **Hormiga Plaza**, `voidhormiga-plaza` or `--app plaza`): it changes
+the book with the same commands, so what the CLI does and what the person
+taps are one record.
+
+**Stop and ask the person** before any `give` or `grant`, and show them the
+`--dry-run` first. Who gets which tag, and what a tag opens, is theirs to
+decide.
 
 ## 9c. Is there a newer Hormiga?
 

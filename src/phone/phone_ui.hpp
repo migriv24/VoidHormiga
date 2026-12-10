@@ -30,7 +30,7 @@
 namespace hormiga::phone {
 
 // appended, never reordered: a screen's number is an index, its key (kInfo) is what is saved
-enum Screen { kData, kCalendar, kMap, kNotes, kMigos, kMigas, kProfile, kSettings, kAntfarm, kTasks, kScreens };
+enum Screen { kData, kCalendar, kMap, kNotes, kMigos, kMigas, kProfile, kSettings, kAntfarm, kTasks, kPlaza, kScreens };
 inline constexpr int kHome = 100; // the Hormiga button's gallery: not a screen, not on the bar
 
 struct ScreenInfo {
@@ -200,6 +200,7 @@ struct HormigaApp::PhoneUi {
     static void profile(HormigaApp& app, PhoneUi& ph, Frame& f);
     static void migos(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_migos.cpp: the network
     static void migas(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_migas.cpp: the databases
+    static void plaza(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_plaza.cpp: me, my tags, given to me
     static void add_button(HormigaApp& app, PhoneUi& ph, Frame& f); // the screen's + (if it has one)
     /* Hormiga Calendar's whole frame: its own top bar, drawer and views in
      * place of the screens and the bar (phone/calapp.cpp). */

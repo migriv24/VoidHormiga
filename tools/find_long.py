@@ -175,13 +175,22 @@ BUDGET = {
     # new website block is written against render/web_blocks.hpp instead of
     # inside this lambda. What is left is the page shell and the older blocks;
     # moving those out one at a time is how this reaches ~700.
-    'src/render/site.cpp': 2102,
+    # 2102 -> 2233 (2026-12-05): motion, layers and symbols (website/motion.md).
+    # The wrapper, the bands and the row layouts were written in
+    # render/web_layers.cpp; what stayed is what every older block in this lambda
+    # had to learn: a heading split by its text preset, `:name:` symbols, the
+    # hero's video and drift, count-up on stats, and three of the field report's
+    # bugs (B5 agenda, B6 asset pruning, B7 soft photos). The hero is the next
+    # block to leave, with its media.
+    'src/render/site.cpp': 2233,
     'src/domain/allomone_legacy.hpp': 900,  # unshipped, frozen
     # NEW ENTRY 2026-09-15 (was on the 1000 default): the newsletter's own theme,
     # bands, the hero banner and the preview of images not uploaded yet. The
     # theme itself is render/email_theme.hpp; what stayed is the frame driver,
     # which is the one place that knows a band or a banner closes the frame's cell.
-    'src/render/email.cpp': 1080,
+    # 1080 -> 1134 (2026-12-05): the `picture` and `icon` blocks in a newsletter,
+    # and a moving heading printed as its sentence (website/motion.md).
+    'src/render/email.cpp': 1134,
     # RAISED 2026-08-20 for the publish preflight. The panel and the deploy
     # holiday are two jobs in one file; publish/panel.cpp vs publish/deploy.cpp
     # is the next move here.
@@ -302,9 +311,11 @@ BUDGET = {
     # 1374 -> 1392 (2026-12-04): one folder the Hormiga apps share -- two host
     # hooks (all-files access), resuming from a file another app changed, and
     # moving a database to a folder (app/folder_sync.cpp, documented there).
-    # 1392 -> 1395 (2026-12-07): Hormiga Calendar's desktop window: the DeskCal
+    # 1392 -> 1398 (2026-12-05): the site's motion level and pointer companion on
+    # the Style tab, and the Builder's motion and band sections (ui/builder_motion.cpp).
+    # 1398 -> 1401 (2026-12-07): Hormiga Calendar's desktop window: the DeskCal
     # member and its two entry points (desk/deskcal.hpp documents it, not here).
-    'src/app/app.hpp': 1395,
+    'src/app/app.hpp': 1401,
     'src/domain/hormiga_allomone.cpp': 900,
     # NEW ENTRY 2026-08-28 (was on the 1000 default): two effects the field
     # report asked for -- `query`, which is `ls --tag` plus the clock because
@@ -365,7 +376,14 @@ BUDGET = {
     # `lan-share`, `lan-join`) -- their catalogue rows and one dispatch branch.
     # Everything they DO is app/lan_cli.cpp; a verb's consequence string has to
     # be written where --allow-effects reads it, which is here.
-    'src/main/headless.cpp': 1493,  # +4: `store-check` (2026-11-03, app/store_check.cpp); +3: a database's own kinds, at load, in effects' fresh cores, and the render's (2026-10-07); +6: the catalogue rows of home, lan-remove-member and lan-leave (2026-10-18)
+    # 1493 -> 1517 (2026-12-09): the catalogue rows of rns-entry, lan-station,
+    # station-run and lan-members, and lan-share's `approve` now asking for the
+    # typed code -- consequence strings live where --allow-effects reads them.
+    # The `server` verbs themselves (adopt, transit, run's rewrite) went to
+    # main/server_verbs.cpp rather than raising this further.
+    # 1517 -> 1519 (2026-12-09): the include and the one line that hands
+    # `plaza` to main/plaza_verbs.cpp, Hormiga Plaza's book.
+    'src/main/headless.cpp': 1519,  # +4: `store-check` (2026-11-03, app/store_check.cpp); +3: a database's own kinds, at load, in effects' fresh cores, and the render's (2026-10-07); +6: the catalogue rows of home, lan-remove-member and lan-leave (2026-10-18)
     # NEW ENTRY 2026-09-02 (was on the 1000 default): the Data tab lost 168 lines
     # to `ui/widgets.cpp` the same afternoon -- the rune-rename control (shared
     # with the Notes tab, which is why a note could not be renamed at all), the

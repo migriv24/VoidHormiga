@@ -60,8 +60,10 @@ can be.
 | [blocks](/concepts/website/blocks.md) | every block a website can hold, its fields, and what it does on a page and in an email |
 | [events](/concepts/website/events.md) | the community calendar: cost, ages, registration, facet chips, Free-only, Show more, the month widget |
 | [gallery](/concepts/website/gallery.md) | the photo gallery: views, the viewer, palettes, EXIF, albums, shareable links |
+| [motion](/concepts/website/motion.md) | how a site moves: the motion level, entrances, moving headings, loops, hovers, reactions between blocks, depth, count-up, the pointer companion (2026-12-05) |
+| [layers](/concepts/website/layers.md) | rows as layered frames of transparent pictures and symbols, decks and pinned rows, the picture and icon blocks, the whole symbol set, `:name:` in text (2026-12-05) |
 | [themes](/concepts/website/themes.md) | presets (now including Studio and Hub), tokens, a document's own theme, fonts, `custom.css` |
-| [templates](/concepts/website/templates.md) | Community Hub, Studio, Spotlight; how a template is made; the cat colony's three test sites |
+| [templates](/concepts/website/templates.md) | Community Hub, Studio, Spotlight, Storefront; how a template is made; the cat colony's four test sites |
 | [privacy](/concepts/website/privacy.md) | what a website may publish, and the mechanisms that hold it |
 | [recipe](/concepts/website/recipe.md) | **for an agent building a website**: the commands, in order, and how to check the result |
 | [roadmap](/concepts/website/roadmap.md) | what is built, what is next, and what is honestly not done |
@@ -72,7 +74,11 @@ can be.
   row driver, footer, sitemap, 404) and the older blocks.
 - `src/render/web_blocks.hpp`: the context every newer block is written
   against. One file per family: `web_directory.cpp`, `web_events.cpp`,
-  `web_gallery.cpp`, `web_extra.cpp` (marquee, FAQ, feature card).
+  `web_gallery.cpp`, `web_extra.cpp` (marquee, FAQ, feature card),
+  `web_layers.cpp` (picture, icon, the motion wrapper, bands and row layouts).
+- `src/render/web_motion.hpp`: the motion vocabulary every renderer and the
+  Builder read. `src/render/icon_codes.hpp`: `:name:` symbols in text.
+- `src/ui/builder_motion.cpp`: the Builder's motion, reaction and layer controls.
 - `src/render/web/style.css` and `app.js`: the stylesheet and script, real
   files embedded at build time. `src/render/theme.cpp` computes the theme's
   tokens.
@@ -87,12 +93,16 @@ can be.
   the organization line, carousels, facets, Show more, a past event's
   Register button, albums, the section bar, a document's own theme, CSS math.
 - `tests/web_smoke.cpp` covers the pure pieces: short links, initials, "is it
-  free", EXIF reading and GPS stripping.
+  free", EXIF reading and GPS stripping, a moving heading's label and
+  escaping, counts, lengths, `:name:` codes and the symbol table.
 - `tools/golden_render.sh` hashes a fixture site. A change to the output is
   recaptured on purpose and recorded in the [log](/log.md).
 - `tools/lint_glyph_fields.py`: every declared field is mentioned by every
   output that renders its block. Since 2026-11-18 this includes the block
   glyphs, which it had not read since they moved out of `seed.hpp`.
+- `tools/web_probe.py` drives a page in headless Chrome (DevTools protocol)
+  and returns what a script measured: press a button, scroll, read a
+  scroll position. That is how the carousel arrows were checked.
 - To look at a page: render it, then screenshot it with a headless browser
   (`chrome --headless=new --screenshot=… --window-size=1280,3000 file:///…`).
   A grep cannot tell you that a card is white text on white.

@@ -52,6 +52,7 @@ const ScreenInfo kInfo[kScreens] = {
     {"settings", ICON_FA_GEAR, "Settings", "This app on this phone: the look, the bar"},
     {"antfarm", ICON_FA_DIAGRAM_PROJECT, "Antfarm", "The database's machinery: backends and devices"},
     {"tasks", ICON_FA_SQUARE_CHECK, "Tasks", "What to do: overdue, today, coming up and someday"},
+    {"plaza", ICON_FA_TAGS, "Plaza", "Your pin, the tags you give, and what each one opens"},
 };
 
 } // namespace
@@ -72,6 +73,7 @@ const char* flavor_key(Flavor f) {
     case Flavor::Calendar: return "calendar";
     case Flavor::Maps: return "maps";
     case Flavor::Notes: return "notes";
+    case Flavor::Plaza: return "plaza";
     default: return "full";
     }
 }
@@ -81,6 +83,7 @@ const char* flavor_name(Flavor f) {
     case Flavor::Calendar: return "Calendar";
     case Flavor::Maps: return "Maps";
     case Flavor::Notes: return "Notes";
+    case Flavor::Plaza: return "Plaza";
     default: return "Hormiga";
     }
 }
@@ -90,6 +93,7 @@ const char* flavor_full_name(Flavor f) {
     case Flavor::Calendar: return "Hormiga Calendar";
     case Flavor::Maps: return "Hormiga Maps";
     case Flavor::Notes: return "Hormiga Notes";
+    case Flavor::Plaza: return "Hormiga Plaza";
     default: return "Void Hormiga";
     }
 }
@@ -98,6 +102,7 @@ Flavor flavor_from_key(const std::string& key) {
     if (key == "calendar") return Flavor::Calendar;
     if (key == "maps" || key == "map") return Flavor::Maps;
     if (key == "notes" || key == "note") return Flavor::Notes;
+    if (key == "plaza") return Flavor::Plaza;
     return Flavor::Full;
 }
 
@@ -121,6 +126,7 @@ std::vector<int> flavor_screens(Flavor f) {
     case Flavor::Calendar: return {kCalendar, kTasks, kMigos, kMigas, kSettings, kProfile};
     case Flavor::Maps: return {kMap, kNotes, kMigos, kMigas, kSettings, kProfile};
     case Flavor::Notes: return {kNotes, kCalendar, kTasks, kMigos, kMigas, kSettings, kProfile};
+    case Flavor::Plaza: return {kPlaza, kMigos, kMigas, kSettings, kProfile};
     default: {
         std::vector<int> all;
         for (int i = 0; i < kScreens; ++i) all.push_back(i);
@@ -134,6 +140,7 @@ std::vector<int> flavor_default_bar(Flavor f) {
     case Flavor::Calendar: return {kCalendar, kTasks, kMigos};
     case Flavor::Maps: return {kMap, kMigas, kMigos};
     case Flavor::Notes: return {kNotes, kCalendar, kMigos};
+    case Flavor::Plaza: return {kPlaza, kMigos, kMigas};
     default: return default_bar();
     }
 }
@@ -434,6 +441,7 @@ void HormigaApp::phone_frame() {
         case kSettings: PhoneUi::settings(*this, ph, f); break;
         case kAntfarm: PhoneUi::antfarm(*this, ph, f); break;
         case kTasks: PhoneUi::tasks(*this, ph, f); break;
+        case kPlaza: PhoneUi::plaza(*this, ph, f); break;
         default: break;
         }
     }

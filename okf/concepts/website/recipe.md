@@ -23,7 +23,7 @@ site's construction is a transcript you can keep and replay.
 ## 1. Start from a template, or from nothing
 
 From a template: in the Builder, Templates… → Community Hub / Studio /
-Spotlight. Headless, a template's commands are in
+Spotlight / Storefront. Headless, a template's commands are in
 `src/domain/site_templates.hpp`; replay them into a new document:
 
     mantle new org-site
@@ -82,6 +82,36 @@ block, a full-bleed band (`band_bg tint`, `band_full 1`) with a call to
 action, footer. Three or more `section_header`s give the page its sticky
 section bar. See [blocks](/concepts/website/blocks.md) for every block.
 
+**Layers, motion and reactions** (since 2026-12-05). A row can be one frame of
+layers. Its first block sets `band_layout stack`, and each block is placed in
+percent of the frame:
+
+    set win band_layout stack
+    set win band_height 80vh
+    rune new picture shot
+    set shot row 1
+    set shot image assets/product.png    # a transparent cut-out
+    set shot layer_x 55
+    set shot layer_y 10
+    set shot layer_w 35
+    set shot loop float
+    set shot depth 1
+    rune new icon spark
+    set spark row 1
+    set spark icon sparkles
+    set spark react_to buy               # jumps when the `buy` link is hovered
+    set spark reaction jump
+
+Headings move with a text preset (`set h motion words`; `[a / b]` for
+`rotate-words`, `*x*` for `highlight`), stats count up (`count on`), and
+`theme.motion 2` gives every block its own entrance. Any `:name:` from the
+Lucide set in text draws a symbol. Words outside the lists are dropped and the
+log says so. See [motion](/concepts/website/motion.md) and
+[layers](/concepts/website/layers.md). **Check motion with a browser that
+moves**: `tools/web_probe.py` runs a script in the page and returns what it
+measured, and a screenshot needs `--virtual-time-budget` to let entrances
+finish.
+
 ## 4. The theme, for this document
 
     config set org-site:theme.preset 6        # hub
@@ -89,6 +119,7 @@ section bar. See [blocks](/concepts/website/blocks.md) for every block.
     config set org-site:theme.accent2 '#f2a900'
     config set org-site:theme.bg '#fbf8f3'
     config set org-site:theme.ink '#24212b'
+    config set org-site:theme.motion 2         # 0 still, 1 gentle, 2 expressive
 
 Without the `org-site:` prefix it is the organization's theme, shared by every
 document. See [themes](/concepts/website/themes.md).

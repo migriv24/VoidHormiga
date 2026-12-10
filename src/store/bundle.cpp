@@ -32,6 +32,11 @@ bool place(const std::string& path, const fs::path& base_dir, const fs::path& as
     // machine. POSIX reads "C:/x" as relative and "..\x" as one name, so a drive
     // or a backslash is refused outright (neither occurs in a portable name).
     if (path.find(':') != std::string::npos || path.find('\\') != std::string::npos) return false;
+    /* No control characters, NUL above all: the check below reads the whole
+     * string, the operating system stops at a NUL, so "a.db<NUL>.png" would be
+     * judged as one name and written as another (security review, 2026-12-08). */
+    for (unsigned char c : path)
+        if (c < 0x20 || c == 0x7f) return false;
     const bool asset = path.rfind("assets/", 0) == 0;
     const fs::path rel = fs::path(asset ? path.substr(7) : path).lexically_normal();
     if (rel.empty() || rel.is_absolute() || rel.has_root_name() || rel.has_root_directory()) return false;
@@ -89,9 +94,13 @@ BundleResult pack_v4(Store& store, const fs::path& base_dir, const fs::path& ass
                     if (it->is_regular_file(ec))
                         files.emplace_back("assets/" + fs::relative(it->path(), assets_dir, ec).generic_string(),
                                            it->path());
-            for (const auto& rel : extra) // files a rune names outside the assets folder
-                if (rel.rfind("assets/", 0) != 0 && fs::is_regular_file(base_dir / rel, ec))
-                    files.emplace_back(fs::path(rel).generic_string(), base_dir / rel);
+            for (const auto& rel : extra) { // files a rune names outside the assets folder
+                /* through the same gate as a bundle's own names: a name that
+                 * leaves the database's folder is not packed, whoever wrote it */
+                fs::path at;
+                if (rel.rfind("assets/", 0) != 0 && place(rel, base_dir, assets_dir, at) && fs::is_regular_file(at, ec))
+                    files.emplace_back(fs::path(rel).generic_string(), at);
+            }
             ok = copy.begin();
             for (std::size_t i = 0; ok && i < files.size(); ++i) {
                 const std::string bytes = read_file(files[i].second);
@@ -138,52 +147,73 @@ BundleResult open_bundle(const fs::path& in, const fs::path& store_path, const f
         r.error = kind == BundleKind::Missing ? "no such file: " + in.string() : "not a .miga bundle";
         return r;
     }
-    remove_store(store_path);
+    /* INTO A NEW FILE, THEN OVER THE OLD ONE (2026-12-08). The live store was
+     * removed first, so a bundle that failed to open (truncated, or crafted to
+     * fail) left the database with no store at all. Now the old one stays
+     * until the new one has opened. */
+    const fs::path tmp = store_path.string() + ".opening";
+    remove_store(tmp);
     std::error_code ec;
     if (kind == BundleKind::V3) { // one JSON document: streamed into a new store
-        Store st(store_path);
-        JsonStream js(in.string());
-        const auto stats = st.import(js, progress, [&](const std::string& path, const std::string& bytes) {
-            fs::path to;
-            if (place(path, base_dir, assets_dir, to)) mirror_file(to, bytes);
-            else ++r.refused;
-        });
-        r.ok = stats.ok;
-        r.error = stats.error;
-        r.assets = stats.assets;
-        r.runes = stats.runes;
-        r.name = stats.bundle_name;
-        return r;
-    }
-    // v4: the store itself, copied; then its pictures out into the folders
-    if (progress) progress(0.05, "Copying the database");
-    if (!fs::copy_file(in, store_path, fs::copy_options::overwrite_existing, ec)) {
-        r.error = "could not copy " + in.string() + ": " + ec.message();
-        return r;
-    }
-    Store st(store_path);
-    if (!st.ok()) {
-        r.error = "could not open the copied database: " + st.error();
-        return r;
-    }
-    const auto paths = st.blob_paths();
-    for (std::size_t i = 0; i < paths.size(); ++i) {
-        fs::path to;
-        if (!place(paths[i], base_dir, assets_dir, to)) {
-            ++r.refused;
-            continue;
+        {
+            Store st(tmp);
+            JsonStream js(in.string());
+            const auto stats = st.import(js, progress, [&](const std::string& path, const std::string& bytes) {
+                fs::path to;
+                if (place(path, base_dir, assets_dir, to)) mirror_file(to, bytes);
+                else ++r.refused;
+            });
+            r.ok = stats.ok;
+            r.error = stats.error;
+            r.assets = stats.assets;
+            r.runes = stats.runes;
+            r.name = stats.bundle_name;
         }
-        const auto bytes = st.blob(paths[i]);
-        if (!bytes) continue;
-        mirror_file(to, *bytes);
-        ++r.assets;
-        r.asset_bytes += (long long)bytes->size();
-        if (progress) progress(0.1 + 0.8 * (double)(i + 1) / (double)paths.size(), "Restoring pictures");
+    } else {
+        // v4: the store itself, copied; then its pictures out into the folders
+        if (progress) progress(0.05, "Copying the database");
+        if (!fs::copy_file(in, tmp, fs::copy_options::overwrite_existing, ec)) {
+            r.error = "could not copy " + in.string() + ": " + ec.message();
+            remove_store(tmp);
+            return r;
+        }
+        Store st(tmp);
+        if (!st.ok()) {
+            r.error = "could not open the copied database: " + st.error();
+        } else {
+            const auto paths = st.blob_paths();
+            for (std::size_t i = 0; i < paths.size(); ++i) {
+                fs::path to;
+                if (!place(paths[i], base_dir, assets_dir, to)) {
+                    ++r.refused;
+                    continue;
+                }
+                const auto bytes = st.blob(paths[i]);
+                if (!bytes) continue;
+                mirror_file(to, *bytes);
+                ++r.assets;
+                r.asset_bytes += (long long)bytes->size();
+                if (progress) progress(0.1 + 0.8 * (double)(i + 1) / (double)paths.size(), "Restoring pictures");
+            }
+            r.name = st.meta("bundle.name");
+            r.runes = st.rune_count();
+            r.ok = true;
+        }
     }
-    r.name = st.meta("bundle.name");
-    r.runes = st.rune_count();
+    if (!r.ok) {
+        remove_store(tmp);
+        return r;
+    }
+    for (const char* sfx : {"-wal", "-shm"}) fs::remove(tmp.string() + sfx, ec); // closed: one file
+    remove_store(store_path);
+    fs::rename(tmp, store_path, ec);
+    if (ec) {
+        r.ok = false;
+        r.error = "could not put the opened database in place: " + ec.message();
+        remove_store(tmp);
+        return r;
+    }
     if (progress) progress(1.0, "Opened");
-    r.ok = true;
     return r;
 }
 

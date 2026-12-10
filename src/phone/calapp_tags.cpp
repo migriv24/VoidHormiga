@@ -166,7 +166,9 @@ std::string CalUi::tag_field(HormigaApp& app, PhoneUi& ph, CalUi& c, Frame& f, c
     }
     // 2. what a layer over it gives and it lacks: offered, outlined
     for (const auto& g : givers) {
-        if (holds(g.tag) || !shown_tag(ls, g.tag)) continue;
+        // a colour a giver gives is given live, never written (bestow::live_only): not offered,
+        // as the desktop's tag editor never offered it
+        if (holds(g.tag) || !shown_tag(ls, g.tag) || hormiga::bestow::live_only(g.tag)) continue;
         const auto* L = g.glyph == "calview" ? layer_named(g.rune) : nullptr;
         ImGui::PushID(("offer" + g.tag).c_str());
         if (chip(std::string(ICON_FA_PLUS "  ") + g.tag, L ? L->col : IM_COL32(89, 84, 184, 255), true, first, dp))

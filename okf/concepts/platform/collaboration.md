@@ -128,6 +128,13 @@ have a local origin or destination. Two laptops on one Wi-Fi is the
 *primary* collaboration story; S3 is what you fall back to when the two people
 are not in the same room.
 
+**Revised 2026-12-03** ([network posture](/concepts/foundation/network-posture.md)): local-first stays the resting state
+and a mesh of peers stays the network Hormiga is designed for, but members in
+different states are a first-class case, not a fallback. They sync through a
+*station*, a peer that never sleeps and has an address, over the same sealed
+session. The encrypted S3 backup remains the path for people who are never
+online at the same time.
+
 Both get built. The ordering is the only thing that changes, and LAN is cheaper
 anyway — it needs no account, no credential, and no vendor.
 

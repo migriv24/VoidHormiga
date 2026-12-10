@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.5.5 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.6.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,9 +117,20 @@ target_include_directories(voidpalabra PUBLIC ${VOIDMAIZ_ROOT}/vendor)
 # Their tree, their warnings: we do not police a sibling's source, and turning
 # -Wall -Wextra on someone else's code produces noise we cannot act on without
 # breaking ground rule 4.
-add_library(hormiga_sync STATIC src/sync/merge.cpp src/sync/peer.cpp src/sync/replica.cpp)
+# mldsa-native v2.0.0 (vendor/mldsa-native, Apache-2.0 OR ISC OR MIT): the
+# post-quantum signature, ML-DSA-65, the author's Q191 (2026-12-09: "yeah that
+# should be fine"), never liboqs. Portable C, its randomness and wiping from
+# libsodium, its symbols prefixed hz_mldsa65_ (src/sync/mldsa_config.h).
+# sync/sign.cpp pairs it with Ed25519; both halves must verify.
+add_library(hormiga_mldsa STATIC vendor/mldsa-native/mldsa/mldsa_native.c)
+target_include_directories(hormiga_mldsa PUBLIC vendor/mldsa-native/mldsa src/sync)
+target_compile_definitions(hormiga_mldsa PUBLIC MLD_CONFIG_FILE="mldsa_config.h")
+target_link_libraries(hormiga_mldsa PUBLIC sodium)
+
+add_library(hormiga_sync STATIC src/sync/merge.cpp src/sync/peer.cpp src/sync/handshake.cpp src/sync/replica.cpp
+  src/sync/plaza_token.cpp src/sync/sign.cpp)
 target_include_directories(hormiga_sync PUBLIC src PRIVATE ${VOIDMAIZ_ROOT}/vendor)
-target_link_libraries(hormiga_sync PUBLIC voidpalabra sodium)
+target_link_libraries(hormiga_sync PUBLIC voidpalabra sodium hormiga_mldsa)
 # the beacon goes out on every LAN interface, and Void Maiz knows which they are
 target_link_libraries(hormiga_sync PRIVATE voidmaiz_lan)
 
@@ -156,59 +167,20 @@ else()
   )
 endif()
 
-# Vendored libsodium (ISC — vendor/libsodium/README.md): the one crypto
-# dependency, built from source with the ucrt64 toolchain (no hand-rolling).
+# Vendored libsodium (ISC, vendor/libsodium/README.md): the one crypto
+# dependency, BUILT FROM ITS SOURCE ON EVERY PLATFORM since 2026-12-08 (Q67).
 #
-# ── AND IT IS A WINDOWS BINARY, WHICH "VENDOR" HAD BEEN HIDING (2026-09-10) ──
-#
-# `vendor/libsodium/` holds headers and a PREBUILT `lib/libsodium.a` and no
-# sources at all. That artifact is a ucrt64 build: the first Linux link failed on
-# `__imp_EnterCriticalSection`, `__imp__errno` and `___chkstk_ms`, which are
-# Windows symbols sitting inside a file the tree calls "vendored".
-#
-# Which is worth naming precisely, because ground rule 5 says *vendor, don't
-# depend* and this looked like compliance. Every other vendored piece — SQLite,
-# BLAKE3, the single-file headers — is SOURCE, and source is portable by
-# construction. A vendored BINARY is a dependency on one toolchain wearing a
-# vendor's clothes, and it is single-platform whether or not anybody noticed.
-#
-# THE PROPER FIX IS TO VENDOR THE SOURCES, the way SQLite already is, and it is
-# not this commit's job: it is a re-vendor with a version to record, and doing it
-# inside a change whose purpose is "get a build onto two platforms" is the
-# refactor-riding-along that this project has already learned about once. So for
-# now, on the platforms where the vendored artifact CANNOT work, the system
-# library is used and the deviation is stated rather than silent. See
-# okf/developer_questions.md.
-if(ANDROID)
-  # built from the same signed 1.0.20-stable tarball with the NDK
-  # (vendor/libsodium/README.md, "Android"); one per ABI
-  add_library(sodium STATIC IMPORTED)
-  set_target_properties(sodium PROPERTIES
-    IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libsodium/lib/android-${ANDROID_ABI}/libsodium.a")
-  target_include_directories(sodium INTERFACE vendor/libsodium/include)
-  target_compile_definitions(sodium INTERFACE SODIUM_STATIC=1)
-elseif(WIN32)
-  add_library(sodium STATIC IMPORTED)
-  set_target_properties(sodium PROPERTIES
-    IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libsodium/lib/libsodium.a")
-  target_include_directories(sodium INTERFACE vendor/libsodium/include)
-  # static libsodium requires SODIUM_STATIC/SODIUM_EXPORT=empty so headers don't
-  # emit dllimport decorations
-  target_compile_definitions(sodium INTERFACE SODIUM_STATIC=1)
-else()
-  find_library(HORMIGA_SODIUM_LIB NAMES sodium libsodium)
-  find_path(HORMIGA_SODIUM_INC sodium.h)
-  if(NOT HORMIGA_SODIUM_LIB OR NOT HORMIGA_SODIUM_INC)
-    message(FATAL_ERROR
-      "libsodium was not found, and the copy in vendor/ is a Windows binary so "
-      "it cannot be used here. Install it:  apt install libsodium-dev  |  "
-      "brew install libsodium. Vendoring the sources instead is the real fix.")
-  endif()
-  add_library(sodium INTERFACE IMPORTED)
-  target_link_libraries(sodium INTERFACE "${HORMIGA_SODIUM_LIB}")
-  target_include_directories(sodium INTERFACE "${HORMIGA_SODIUM_INC}")
-  message(STATUS "libsodium: system copy at ${HORMIGA_SODIUM_LIB} "
-                 "(vendor/ holds a Windows-only binary)")
+# Until then vendor/ held a prebuilt Windows .a (and one per Android ABI), and
+# Linux used the system's libsodium: 1.0.18 on Ubuntu 22.04. A vendored binary
+# was "a dependency on one toolchain wearing a vendor's clothes" (the comment
+# that stood here since 2026-09-10 said so, and said the real fix was the
+# source). The fix came due with post-quantum: libsodium 1.0.22 is the first
+# with crypto_kem_* (X-Wing, ML-KEM-768), and the desktop, a station and a
+# phone must all have the same one. vendor/libsodium/CMakeLists.txt is
+# libsodium's own build.zig translated, and the signed tarball it came from is
+# recorded in the README.
+if(NOT TARGET sodium)
+  add_subdirectory(vendor/libsodium)
 endif()
 
 # Hormiga's DOMAIN Allomone (src/domain/hormiga_allomone.hpp): the small library the
@@ -293,26 +265,27 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/data.cpp src/ui/notes_tab.cpp src/ui/documents.cpp src/render/site.cpp
     src/render/index.cpp src/render/email.cpp
     src/render/web_common.cpp src/render/web_directory.cpp src/render/web_events.cpp
-    src/render/web_gallery.cpp src/render/web_extra.cpp
+    src/render/web_gallery.cpp src/render/web_extra.cpp src/render/web_layers.cpp vendor/icons/lucide_icons.cpp
   src/render/theme.cpp src/render/assets.cpp src/ui/allomone.cpp
   src/ui/builder.cpp src/ui/antfarm.cpp src/ui/map.cpp src/ui/map_panels.cpp src/ui/map_shapes.cpp src/app/shell_app.cpp src/app/working_copy.cpp src/ui/screens.cpp src/platform/device_link.cpp src/ui/inspector.cpp src/ui/calendar.cpp src/ui/calendar_panels.cpp
-  src/ui/calendar_export.cpp src/ui/calendar_toolbar.cpp src/ui/builder_ext.cpp
+  src/ui/calendar_export.cpp src/ui/calendar_toolbar.cpp src/ui/builder_ext.cpp src/ui/builder_motion.cpp
   src/ui/tags.cpp src/ui/store_strip.cpp src/ui/connections.cpp src/domain/connections.cpp src/ui/niche_tools.cpp vendor/qrcodegen/qrcodegen.cpp
   src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
   src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/app/folder_sync.cpp src/render/map_png.cpp
   src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
+  src/app/plaza_device.cpp src/server/station.cpp src/server/station_cli.cpp src/server/doctor.cpp src/server/device_probe.cpp src/server/transit.cpp
   src/publish/publish.cpp src/publish/cloudflare.cpp src/publish/aws.cpp src/publish/push.cpp src/publish/panel.cpp
   src/publish/github.cpp
   src/platform/storage.cpp src/platform/vault.cpp src/platform/backup.cpp
   src/platform/miga.cpp src/platform/preview_server.cpp
   src/platform/profile.cpp src/platform/device_paths.cpp src/platform/app_settings.cpp src/app/lan_wire.cpp src/app/lan_share.cpp
   src/app/lan_threads.cpp src/app/lan_presence.cpp src/app/lan_cli.cpp src/app/lan_sync.cpp
-  src/app/lan_net.cpp src/app/lan_radio.cpp
+  src/app/lan_net.cpp src/app/lan_radio.cpp src/sync/rns_tcp.cpp src/sync/meter.cpp src/sync/ingress.cpp
   src/ui/share.cpp src/ui/profile_window.cpp src/ui/console.cpp
   src/ui/databases.cpp
   src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
   src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/phone/calapp_add.cpp
-  src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
+  src/phone/phone_plaza.cpp src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
   src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp
   src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_folders.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
@@ -438,12 +411,12 @@ if(NOT MSVC)
   endif()
 endif()
 
-# ── THE SIBLING APPS (2026-11-30): Calendar, Maps and Notes ─────────────────
+# ── THE SIBLING APPS (2026-11-30): Calendar, Maps and Notes; Plaza (2026-12-10) ─
 #
 # Each is the SAME application as `voidhormiga` — the same binary, byte for
 # byte, under another name. The phone front-end reads which app it is from the
 # name it was started as (`voidhormiga-calendar` → Calendar; phone/flavor.hpp),
-# and `--app calendar|maps|notes|full` overrides that. They were first written
+# and `--app calendar|maps|notes|plaza|full` overrides that. They were first written
 # as three more executables compiled from HORMIGA_APP_SOURCES with a define,
 # which compiled the whole application four times for one string; a copy costs
 # nothing and cannot drift from the full app. (Android builds one APK at a time
@@ -455,8 +428,10 @@ add_custom_target(hormiga_sibling_apps ALL
           "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-maps${CMAKE_EXECUTABLE_SUFFIX}"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
           "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-notes${CMAKE_EXECUTABLE_SUFFIX}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
+          "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-plaza${CMAKE_EXECUTABLE_SUFFIX}"
   DEPENDS voidhormiga
-  COMMENT "Staging Hormiga Calendar, Maps and Notes (the same binary, three names)")
+  COMMENT "Staging Hormiga Calendar, Maps, Notes and Plaza (the same binary, four names)")
 
 # ── the HEADLESS front-end (Void Maiz's voidmaiz_headless, adopted 2026-08-18) ──
 #
@@ -470,7 +445,7 @@ add_custom_target(hormiga_sibling_apps ALL
 # is one struct. The Output domain itself is view-free (section_web.cpp has zero
 # ImGui references), so nothing here ever needs a context — the cost is binary
 # size, and the alternative was a second renderer.
-add_executable(voidhormiga-cli src/main/headless.cpp src/main/farm_cli.cpp src/platform/stb_impl.cpp ${HORMIGA_APP_SOURCES})
+add_executable(voidhormiga-cli src/main/headless.cpp src/main/farm_cli.cpp src/main/server_verbs.cpp src/main/plaza_verbs.cpp src/platform/stb_impl.cpp ${HORMIGA_APP_SOURCES})
 target_include_directories(voidhormiga-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../VoidCore/core/include)
 target_compile_definitions(voidhormiga-cli PRIVATE HORMIGA_VERSION="${PROJECT_VERSION}"
   HORMIGA_PLATFORM="${HORMIGA_PLATFORM_TAG}" HORMIGA_REPOSITORY="${HORMIGA_REPOSITORY}")
@@ -834,9 +809,95 @@ add_executable(hormiga_backup_smoke tests/backup_smoke.cpp src/platform/backup.c
 target_link_libraries(hormiga_backup_smoke PRIVATE sodium)
 target_include_directories(hormiga_backup_smoke PRIVATE src)
 add_test(NAME hormiga_backup_smoke COMMAND hormiga_backup_smoke)
-target_include_directories(hormiga_vault_smoke PRIVATE src vendor/libsodium/include)
+target_include_directories(hormiga_vault_smoke PRIVATE src)
 target_link_libraries(hormiga_vault_smoke PRIVATE sodium)
 add_test(NAME hormiga_vault_smoke COMMAND hormiga_vault_smoke)
+
+# The station (`voidhormiga-cli server`, okf/concepts/platform/station.md):
+# configuration, the install plan, site releases, the swap and rollback, the
+# doctor -- all under a temporary --root, so no root and no Linux needed.
+add_executable(hormiga_station_smoke tests/station_smoke.cpp src/server/station.cpp src/server/station_cli.cpp src/server/doctor.cpp src/server/device_probe.cpp)
+target_include_directories(hormiga_station_smoke PRIVATE src vendor/json)
+target_compile_definitions(hormiga_station_smoke PRIVATE HORMIGA_VERSION="${PROJECT_VERSION}")
+add_test(NAME hormiga_station_smoke COMMAND hormiga_station_smoke)
+
+# The wizard's device probe and the relay's meter (plans/reticulum-everywhere-2026-12-07.md R3, R4)
+add_executable(hormiga_device_probe_smoke tests/device_probe_smoke.cpp src/server/device_probe.cpp)
+target_include_directories(hormiga_device_probe_smoke PRIVATE src)
+add_test(NAME hormiga_device_probe_smoke COMMAND hormiga_device_probe_smoke)
+add_executable(hormiga_meter_smoke tests/meter_smoke.cpp src/sync/meter.cpp)
+target_include_directories(hormiga_meter_smoke PRIVATE src)
+add_test(NAME hormiga_meter_smoke COMMAND hormiga_meter_smoke)
+add_executable(hormiga_ingress_smoke tests/ingress_smoke.cpp src/sync/ingress.cpp)
+target_include_directories(hormiga_ingress_smoke PRIVATE src)
+add_test(NAME hormiga_ingress_smoke COMMAND hormiga_ingress_smoke)
+# Reachability (R6): router mapping and the ladder. Built as tests until the
+# server's network page uses them.
+add_executable(hormiga_natpmp_smoke tests/natpmp_smoke.cpp src/reach/natpmp.cpp)
+target_include_directories(hormiga_natpmp_smoke PRIVATE src)
+if(WIN32)
+  target_link_libraries(hormiga_natpmp_smoke PRIVATE ws2_32)
+endif()
+add_test(NAME hormiga_natpmp_smoke COMMAND hormiga_natpmp_smoke)
+add_executable(hormiga_igd_smoke tests/igd_smoke.cpp src/reach/igd.cpp)
+target_include_directories(hormiga_igd_smoke PRIVATE src)
+add_test(NAME hormiga_igd_smoke COMMAND hormiga_igd_smoke)
+add_executable(hormiga_reach_address_smoke tests/reach_address_smoke.cpp src/reach/address.cpp)
+target_include_directories(hormiga_reach_address_smoke PRIVATE src)
+add_test(NAME hormiga_reach_address_smoke COMMAND hormiga_reach_address_smoke)
+
+# Reticulum over TCP (plans/reticulum-everywhere-2026-12-07.md, R1): our interface
+# against the reference (when `pip install rns` is in the Python that runs it) and
+# through our own transport node. Every node is its own process.
+if(TARGET voidpalabra_reticulum)
+  add_executable(hormiga_rns_tcp_peer tests/rns_tcp_peer.cpp src/sync/rns_tcp.cpp src/sync/meter.cpp src/sync/ingress.cpp)
+  target_include_directories(hormiga_rns_tcp_peer PRIVATE src)
+  target_link_libraries(hormiga_rns_tcp_peer PRIVATE voidpalabra_reticulum hormiga_sync)  # sender_group
+  if(WIN32)
+    target_link_libraries(hormiga_rns_tcp_peer PRIVATE ws2_32)
+  endif()
+  # Run by scripts with no compiler on PATH: the runtime goes inside, like the CLI's.
+  if(MINGW)
+    target_link_options(hormiga_rns_tcp_peer PRIVATE -static)
+  elseif(NOT MSVC)
+    target_link_options(hormiga_rns_tcp_peer PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  endif()
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME hormiga_rns_tcp
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/rns_tcp_interop.py
+                     $<TARGET_FILE:hormiga_rns_tcp_peer>)
+    set_tests_properties(hormiga_rns_tcp PROPERTIES TIMEOUT 600 LABELS network)
+  endif()
+  # R2's exit: two members sync only through a Reticulum entry point, and (with
+  # Python's rns) an observer sees no name in any announce.
+  if(BASH_EXE)
+    set(_hormiga_py python3)
+    if(Python3_Interpreter_FOUND)
+      set(_hormiga_py ${Python3_EXECUTABLE})
+    endif()
+    add_test(NAME hormiga_rns_members
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/rns_members_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli> ${_hormiga_py})
+    set_tests_properties(hormiga_rns_members PROPERTIES TIMEOUT 300 LABELS network)
+    # R3's exit: a station's organization and a member sync only through the
+    # station's transit (server transit), LAN presence off on both sides.
+    add_test(NAME hormiga_station_rns
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/station_rns_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli>)
+    set_tests_properties(hormiga_station_rns PROPERTIES TIMEOUT 300 LABELS network)
+    # Plaza's book decides a join (2026-12-09): a tag that opens the database
+    # with view gives view on both sides, and the viewer's device refuses to
+    # host it again.
+    add_test(NAME hormiga_plaza_join
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/plaza_join_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli>)
+    set_tests_properties(hormiga_plaza_join PROPERTIES TIMEOUT 300 LABELS network)
+    # All three join on port 47733 and sync on 479xx: never at the same time
+    # (under ctest -j they failed each other, 2026-12-09).
+    set_tests_properties(hormiga_rns_members hormiga_station_rns hormiga_plaza_join
+                         PROPERTIES RESOURCE_LOCK hormiga_lan_join_port)
+  endif()
+endif()
 
 # The .miga v3 database bundle test: pack → unpack round-trips state + assets.
 add_executable(hormiga_miga_smoke tests/miga_smoke.cpp src/platform/miga.cpp)
@@ -892,7 +953,7 @@ add_test(NAME hormiga_calendar_smoke COMMAND hormiga_calendar_smoke)
 # `icons::svg` renders nothing for a name it does not carry -- deliberately, so a
 # missing icon costs a page decoration, not a broken box -- which is exactly what
 # would let a typo look fine in the app and vanish from a page. Links nothing.
-add_executable(hormiga_icon_smoke tests/icon_smoke.cpp)
+add_executable(hormiga_icon_smoke tests/icon_smoke.cpp vendor/icons/lucide_icons.cpp)
 target_include_directories(hormiga_icon_smoke PRIVATE src vendor/icons)
 add_test(NAME hormiga_icon_smoke COMMAND hormiga_icon_smoke)
 
@@ -948,6 +1009,19 @@ target_link_libraries(hormiga_notes_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_notes_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_notes_smoke COMMAND hormiga_notes_smoke)
 
+# A Pagina chip per modality, through one gate (2026-12-08, render/chips.hpp):
+# no withheld target's title or name reaches a public output, whatever the
+# filter; a private export names everything. And a whole document exported
+# (render/pagina_html.hpp): HTML to print, or plain text, chips as snapshots.
+add_executable(hormiga_chips_smoke tests/chips_smoke.cpp)
+target_link_libraries(hormiga_chips_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_chips_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_chips_smoke COMMAND hormiga_chips_smoke)
+add_executable(hormiga_pagina_html_smoke tests/pagina_html_smoke.cpp)
+target_link_libraries(hormiga_pagina_html_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_pagina_html_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_pagina_html_smoke COMMAND hormiga_pagina_html_smoke)
+
 # Tasks as facets (2026-12-03, domain/tasks.hpp): a task, done, on the calendar,
 # and the private kind; ticking a recurring task; converting without loss.
 add_executable(hormiga_tasks_smoke tests/tasks_smoke.cpp)
@@ -969,12 +1043,34 @@ target_link_libraries(hormiga_trash_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_trash_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_trash_smoke COMMAND hormiga_trash_smoke)
 
+# A Pagina document as a giver (2026-12-08, domain/bestow.hpp): by role, along
+# its own edges; a colour live; a layer's colour over a document's.
+# Hormiga Plaza's book and tokens (2026-12-09, okf/concepts/sections/plaza.md):
+# the author's example policy resolved, every change a dispatcher command, and
+# a bestowal token bound to its tag, its person, its epoch and its giver.
+# The post-quantum signature (Q191): mldsa-native's ML-DSA-65 known answers,
+# then the hybrid with Ed25519 (sync/sign.hpp).
+add_executable(hormiga_sign_smoke tests/sign_smoke.cpp)
+target_link_libraries(hormiga_sign_smoke PRIVATE hormiga_sync)
+target_include_directories(hormiga_sign_smoke PRIVATE src tests)
+add_test(NAME hormiga_sign_smoke COMMAND hormiga_sign_smoke)
+
+add_executable(hormiga_plaza_smoke tests/plaza_smoke.cpp)
+target_link_libraries(hormiga_plaza_smoke PRIVATE hormiga_sync voidmaiz)
+target_include_directories(hormiga_plaza_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_plaza_smoke COMMAND hormiga_plaza_smoke)
+
+add_executable(hormiga_doc_giver_smoke tests/doc_giver_smoke.cpp)
+target_link_libraries(hormiga_doc_giver_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_doc_giver_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_doc_giver_smoke COMMAND hormiga_doc_giver_smoke)
+
 # The website's pure pieces (2026-11-18): short links, monogram initials, "is it
 # free", and EXIF — read for the gallery, and the GPS position stripped from
 # every published JPEG. Pure headers only (render/web_text.hpp, exif.hpp).
-add_executable(hormiga_web_smoke tests/web_smoke.cpp)
+add_executable(hormiga_web_smoke tests/web_smoke.cpp vendor/icons/lucide_icons.cpp)
 target_link_libraries(hormiga_web_smoke PRIVATE voidmaiz)
-target_include_directories(hormiga_web_smoke PRIVATE src vendor/json)
+target_include_directories(hormiga_web_smoke PRIVATE src vendor/json vendor/icons)
 add_test(NAME hormiga_web_smoke COMMAND hormiga_web_smoke)
 
 # Antfarm v2's core, ALONE (okf/concepts/platform/antfarm/v2/): src/antfarm/ plus
@@ -1047,6 +1143,13 @@ if(NOT MSVC)
   target_link_options(hormiga_allomone_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
   target_link_options(hormiga_civic_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
   target_link_options(hormiga_reyna_import_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_station_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_device_probe_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_meter_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_ingress_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_natpmp_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_igd_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
+  target_link_options(hormiga_reach_address_smoke PRIVATE ${HORMIGA_STATIC_RUNTIME})
 endif()
 
 

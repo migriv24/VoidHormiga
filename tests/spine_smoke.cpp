@@ -548,6 +548,16 @@ int main() {
         }
         const maiz::SceneNode* sale = s.find("sale-0003");
         CHECK(sale && reg.date_of(*sale) == "2026-10-02");
+        /* A layer of everything holds what the calendar shows, a database's own
+         * dated kind included, and the giver agrees (2026-12-07: the calendar's
+         * drawer once had its own answer, which said yes where the giver said no). */
+        {
+            maiz::SceneNode every; // a calview with no filter and kind all
+            every.name = "every";
+            every.glyph = "calview";
+            CHECK(sale && hormiga::bestow::on_calendar(*sale) && hormiga::bestow::on_layer(every, *sale));
+            CHECK(milk && !hormiga::bestow::on_calendar(*milk) && !hormiga::bestow::on_layer(every, *milk));
+        }
         const auto cv = hormiga::canvas::find(s, "mart-floor");
         CHECK(cv.plan() && cv.w == 24 && cv.h == 16 && cv.unit == "m");
         // a directory may list a database's own LISTED kind (render/published.hpp

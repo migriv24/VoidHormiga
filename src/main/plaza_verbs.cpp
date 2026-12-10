@@ -1,0 +1,393 @@
+/* main/plaza_verbs.cpp — see plaza_verbs.hpp, and okf/concepts/sections/plaza.md.
+ *
+ *   plaza me [--json]                         the card I show, and my pin
+ *   plaza book [--json]                       everything in the book
+ *   plaza tag new <label> [--color #rrggbb]   a tag I can give
+ *   plaza tag retire <label>                  every token of it stops verifying
+ *   plaza give <label> <pin> [--name <note>] [--dry-run]   give it, saying first what it opens
+ *   plaza take-back <label> <pin>
+ *   plaza grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...]
+ *   plaza ungrant <label> --right online-view|view|edit|share
+ *   plaza access <pin> [--json]               what the book opens to that person here
+ *   plaza who <db> [--json]                   everyone the book opens a database to
+ *   plaza databases [--json]                  each database here: does it reach a station?
+ *
+ * Every change is a dispatcher command on the book (a Void Core document at
+ * <profile>/plaza.json), written atomically. Nothing here touches a network:
+ * delivering a gift's token and acting on a grant are the plaza's transport,
+ * which is not built (plaza.md §8). */
+#include "main/plaza_verbs.hpp"
+
+#include "app/plaza_device.hpp"  // the book file, and what this device holds
+#include "domain/plaza.hpp"
+#include "platform/device_paths.hpp"
+#include "platform/profile.hpp"
+#include "platform/app_settings.hpp"
+#include "sync/peer.hpp"
+#include "sync/plaza_token.hpp"
+#include "sync/sign.hpp"
+
+#include "json.hpp"
+
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace hormiga {
+namespace {
+
+namespace fs = std::filesystem;
+namespace pz = hormiga::plaza;
+using json = nlohmann::json;
+
+using pz::book_file;
+using pz::open_book;
+
+std::string slurp(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+std::string today() { return pz::iso_today(); }
+
+/* The databases on this device that it may pass on, by file name: what `*`
+ * means here. One held with view or edit is left out (plaza_device.hpp). */
+std::vector<std::string> on_device() { return pz::passable_databases(); }
+
+/* ── the databases on this device, as the transfer page sees them ─────────
+ * Each database shared from or joined to this device has a keyring in the
+ * profile (`databases/<id>/`): `home.txt` says where its bundle is,
+ * `lan-room.key` that it has a room, `members` who is in it, `stations.txt`
+ * which stations it dials (app/lan_sync.cpp). Read here, written nowhere. */
+struct DeviceDatabase {
+    std::string name, path, id;
+    bool shared = false;
+    int members = 0, stations = 0;
+    pz::Right held = pz::Right::share;  // what this device was given (plaza_device.hpp)
+};
+
+std::string trim_line(std::string s) {
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
+    while (!s.empty() && s.front() == ' ') s.erase(s.begin());
+    return s;
+}
+
+std::vector<DeviceDatabase> device_databases() {
+    std::map<std::string, fs::path> ring_of;  // a bundle's normalized path -> its keyring
+    std::error_code ec;
+    const fs::path rings = hormiga::profile::dir() / "databases";
+    if (fs::is_directory(rings, ec))
+        for (const auto& e : fs::directory_iterator(rings, ec)) {
+            if (!e.is_directory(ec)) continue;
+            const std::string home = trim_line(slurp(e.path() / "home.txt"));
+            if (!home.empty()) ring_of[fs::absolute(fs::path(home), ec).lexically_normal().string()] = e.path();
+        }
+    std::vector<DeviceDatabase> out;
+    for (const auto& k : hormiga::app_settings::known_databases({hormiga::device::get().databases.string()})) {
+        DeviceDatabase d;
+        d.path = k.path;
+        d.name = fs::path(k.path).filename().string();
+        auto it = ring_of.find(fs::absolute(fs::path(k.path), ec).lexically_normal().string());
+        if (it != ring_of.end()) {
+            const fs::path ring = it->second;
+            d.id = ring.filename().string();
+            d.held = pz::held(d.id);
+            d.shared = fs::exists(ring / "lan-room.key", ec);
+            std::istringstream st(slurp(ring / "stations.txt"));
+            for (std::string line; std::getline(st, line);) {
+                line = trim_line(line);
+                if (!line.empty() && line[0] != '#') ++d.stations;
+            }
+            const std::string reg = slurp(ring / "members");
+            if (!reg.empty()) {
+                maiz::Core c(reg);
+                maiz::ProjectOptions po;
+                po.mantle = "members";
+                for (const auto& n : maiz::project_scene(c, po).nodes) d.members += n.glyph == "member";
+            }
+        }
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
+struct Flags {
+    std::vector<std::string> pos;
+    bool json = false, dry_run = false;
+    std::string color, name, right, except;
+    std::string bad;
+};
+
+Flags parse(int argc, char** argv, int from) {
+    Flags f;
+    for (int i = from; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto val = [&](std::string& into) {
+            if (i + 1 < argc) into = argv[++i];
+            else f.bad = a + " needs a value";
+        };
+        if (a == "--json") f.json = true;
+        else if (a == "--dry-run") f.dry_run = true;
+        else if (a == "--color") val(f.color);
+        else if (a == "--name") val(f.name);
+        else if (a == "--right") val(f.right);
+        else if (a == "--except") val(f.except);
+        else if (a.rfind("--", 0) == 0) f.bad = "unknown flag " + a;
+        else f.pos.push_back(a);
+    }
+    return f;
+}
+
+int fail(const std::string& why, bool as_json) {
+    if (as_json) std::cout << json{{"ok", false}, {"error", why}}.dump() << '\n';
+    else std::cerr << "  [error] " << why << '\n';
+    return 1;
+}
+
+int change(maiz::Core& c, const pz::Commands& cmds, const std::string& said, bool as_json) {
+    std::string err;
+    if (!pz::change_book(c, cmds, err)) return fail(err, as_json);
+    if (as_json) std::cout << json{{"ok", true}, {"did", said}, {"commands", cmds.cmds}}.dump() << '\n';
+    else std::cerr << "  " << said << '\n';
+    return 0;
+}
+
+json book_json(const pz::Book& b) {
+    json tags = json::array(), gifts = json::array(), grants = json::array(), given = json::array();
+    for (const auto& t : b.tags) {
+        int holders = 0;
+        for (const auto& g : b.gifts) holders += g.tag_id == t.id && !g.revoked;
+        tags.push_back({{"label", t.label}, {"color", t.color}, {"epoch", t.epoch}, {"holders", holders}});
+    }
+    auto label_of = [&](const std::string& id) {
+        const pz::Tag* t = b.tag_by_id(id);
+        return t ? t->label : std::string("?");
+    };
+    for (const auto& g : b.gifts)
+        gifts.push_back({{"tag", label_of(g.tag_id)}, {"to", g.to}, {"to_name", g.to_name}, {"given", g.given},
+                         {"taken_back", g.revoked}});
+    for (const auto& g : b.grants)
+        grants.push_back({{"tag", label_of(g.tag_id)}, {"databases", g.databases}, {"except", g.except},
+                          {"right", pz::right_name(g.right)}});
+    for (const auto& g : b.given)  // never the token: it is theirs to check, not ours to print
+        given.push_back({{"from", g.from}, {"from_name", g.from_name}, {"label", g.label}, {"received", g.received}});
+    return {{"tags", tags}, {"gifts", gifts}, {"grants", grants}, {"given_to_me", given}};
+}
+
+int usage() {
+    std::cerr << "  usage: voidhormiga-cli plaza me | book | tags | tag new <label> [--color #rrggbb] |\n"
+                 "         tag retire <label> | give <label> <pin> [--name <note>] [--dry-run] | take-back <label> <pin> |\n"
+                 "         grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] |\n"
+                 "         ungrant <label> --right <right> | access <pin> | who <db> | databases   (each takes --json)\n";
+    return 2;
+}
+
+}  // namespace
+
+int plaza_verbs_main(int argc, char** argv) {
+    if (argc < 2 || std::string_view(argv[1]) != "plaza") return -1;
+    if (argc < 3) return usage();
+    const std::string verb = argv[2];
+    Flags f = parse(argc, argv, 3);
+    if (!f.bad.empty()) return fail(f.bad, f.json);
+
+    if (verb == "me") {
+        std::string err;
+        const auto p = hormiga::profile::load_or_create(&err);
+        if (p.kem_public.empty()) return fail(err.empty() ? "this device has no profile key yet" : err, f.json);
+        const std::string pin = hormiga::sync::kem_fingerprint_of(p.kem_public);
+        const std::string sign_pin = hormiga::sync::sign::pin_of(hormiga::sync::sign::public_of(p.sign_secret));  // Q191
+        if (f.json) {
+            std::cout << json{{"name", hormiga::profile::display_name(p)}, {"color", p.color}, {"pin", pin},
+                              {"sign_pin", sign_pin}}.dump(2)
+                      << '\n';
+        } else {
+            std::cerr << "  " << hormiga::profile::display_name(p) << " (" << p.color << ")\n"
+                      << "  pin: " << pin << "\n"
+                      << "  signing key: " << (sign_pin.empty() ? std::string("(none yet)") : sign_pin)
+                      << " (ML-DSA-65 + Ed25519)\n"
+                      << "  (the pin is what someone gives a tag to; a name anyone can copy)\n";
+        }
+        return 0;
+    }
+
+    maiz::Core c = open_book();
+    const pz::Book b = pz::book_of(c);
+
+    if (verb == "book" || verb == "tags") {
+        const json j = book_json(b);
+        if (f.json) {
+            std::cout << (verb == "tags" ? j["tags"] : j).dump(2) << '\n';
+            return 0;
+        }
+        if (b.tags.empty()) std::cerr << "  no tags yet: voidhormiga-cli plaza tag new <label>\n";
+        for (const auto& t : j["tags"])
+            std::cerr << "  tag \"" << t["label"].get<std::string>() << "\": given to " << t["holders"].get<int>()
+                      << ", epoch " << t["epoch"].get<int>() << '\n';
+        if (verb == "tags") return 0;
+        for (const auto& g : j["grants"]) {
+            std::cerr << "  \"" << g["tag"].get<std::string>() << "\" opens " << pz::join_list(g["databases"].get<std::vector<std::string>>())
+                      << (g["except"].empty() ? std::string() : " except " + pz::join_list(g["except"].get<std::vector<std::string>>())) << " to "
+                      << g["right"].get<std::string>() << '\n';
+        }
+        for (const auto& g : j["gifts"])
+            if (!g["taken_back"].get<bool>())
+                std::cerr << "  gave \"" << g["tag"].get<std::string>() << "\" to " << g["to"].get<std::string>()
+                          << (g["to_name"].get<std::string>().empty() ? "" : " (" + g["to_name"].get<std::string>() + ")")
+                          << '\n';
+        for (const auto& g : j["given_to_me"])
+            std::cerr << "  " << g["from"].get<std::string>() << " gave me \"" << g["label"].get<std::string>()
+                      << "\"\n";
+        return 0;
+    }
+
+    if (verb == "tag" && f.pos.size() == 2 && f.pos[0] == "new") {
+        const std::string id = hormiga::sync::plaza::new_tag_id();
+        if (id.empty()) return fail("no randomness (libsodium did not start)", f.json);
+        return change(c, pz::new_tag(b, id, f.pos[1], f.color, today()), "made the tag \"" + f.pos[1] + "\"",
+                      f.json);
+    }
+    if (verb == "tag" && f.pos.size() == 2 && f.pos[0] == "retire")
+        return change(c, pz::retire_tokens(b, f.pos[1]),
+                      "every token of \"" + f.pos[1] + "\" stops verifying; holders get new ones at next contact",
+                      f.json);
+    /* WHAT A GIFT OPENS, BEFORE IT IS GIVEN (the Plaza red team, 2026-12-09):
+     * `*` grants and tags that add mean one small tag can open most of a
+     * device. So `give` says what the person will be able to reach once it is
+     * given, and `--dry-run` says it without giving. */
+    if (verb == "give" && f.pos.size() == 2) {
+        const pz::Commands cmds = pz::give(b, f.pos[0], f.pos[1], f.name, today());
+        if (!cmds.ok()) return fail(cmds.error, f.json);
+        pz::Book after = b;
+        after.gifts.push_back({"", b.tag_by_label(f.pos[0])->id, f.pos[1], f.name, today(), false});
+        const auto opens = pz::resolve(after, f.pos[1], on_device());
+        int strong = 0;
+        for (const auto& [db, a] : opens) strong += a.right >= pz::Right::edit;
+        const std::string what = std::to_string(opens.size()) + " database(s) here, " + std::to_string(strong) +
+                                 " with edit or share";
+        if (f.dry_run) {
+            if (f.json) {
+                json o = json::object();
+                for (const auto& [db, a] : opens) o[db] = pz::right_name(a.right);
+                std::cout << json{{"ok", true}, {"dry_run", true}, {"opens", o}}.dump(2) << '\n';
+            } else {
+                std::cerr << "  with \"" << f.pos[0] << "\", their tags would open " << what << " (nothing given: --dry-run)\n";
+                for (const auto& [db, a] : opens) std::cerr << "    " << db << ": " << pz::right_name(a.right) << '\n';
+            }
+            return 0;
+        }
+        return change(c, cmds, "gave \"" + f.pos[0] + "\" to " + f.pos[1] + "; their tags now open " + what +
+                                   " (delivered at next contact)", f.json);
+    }
+    /* TAKING BACK IS NOT YET REVOKING (the Plaza red team, 2026-12-09): the
+     * book stops opening anything new to them, but what they already joined
+     * stays on their device with its room key until the room key rotates
+     * (Q80, plaza.md §5). Said every time, so nobody believes otherwise. */
+    if (verb == "take-back" && f.pos.size() == 2)
+        return change(c, pz::take_back(b, f.pos[0], f.pos[1], today()),
+                      "took \"" + f.pos[0] + "\" back from " + f.pos[1] +
+                          ": the book opens nothing new to them, but databases they already joined stay on their "
+                          "device, room key and all, until that room's key rotates (not built: Q80)",
+                      f.json);
+    if (verb == "grant" && f.pos.size() == 2) {
+        if (f.right.empty()) return fail("say --right online-view, view, edit or share", f.json);
+        /* A database this device holds below share cannot be granted: granting
+         * is passing it on. `*` leaves such databases out (on_device). */
+        for (const auto& name : pz::split_list(f.pos[1]))
+            for (const auto& d : device_databases())
+                if (d.name == name)
+                    if (const std::string why = pz::send_refusal(d.held, d.name); !why.empty()) return fail(why, f.json);
+        return change(c, pz::grant(b, f.pos[0], pz::split_list(f.pos[1]), pz::split_list(f.except),
+                                   pz::parse_right(f.right)),
+                      "\"" + f.pos[0] + "\" opens " + f.pos[1] +
+                          (f.except.empty() ? std::string() : " except " + f.except) + " to " + f.right,
+                      f.json);
+    }
+    if (verb == "ungrant" && f.pos.size() == 1) {
+        if (f.right.empty()) return fail("say which --right to remove", f.json);
+        return change(c, pz::ungrant(b, f.pos[0], pz::parse_right(f.right)),
+                      "\"" + f.pos[0] + "\" no longer opens anything to " + f.right, f.json);
+    }
+    if (verb == "access" && f.pos.size() == 1) {
+        if (!pz::valid_pin(f.pos[0])) return fail("a person is named by their pin: 32 hex characters", f.json);
+        const auto r = pz::resolve(b, f.pos[0], on_device());
+        if (f.json) {
+            json out = json::object();
+            for (const auto& [db, a] : r) out[db] = {{"right", pz::right_name(a.right)}, {"because", a.because}};
+            std::cout << out.dump(2) << '\n';
+        } else if (r.empty()) {
+            std::cerr << "  nothing on this device is open to them\n";
+        } else {
+            for (const auto& [db, a] : r)
+                std::cerr << "  " << db << ": " << pz::right_name(a.right) << " (" << pz::join_list(a.because) << ")\n";
+        }
+        return 0;
+    }
+    /* The transfer page's first line, per database (plaza.md §7, §8): does it
+     * reach a station? Then: is it shared at all, how many members, and whom
+     * the book opens it to. Which path carries it NOW is the running app's to
+     * know; this reads only what is on disk. */
+    if (verb == "databases" && f.pos.empty()) {
+        json out = json::array();
+        for (const auto& d : device_databases()) {
+            json open = json::object();
+            for (const auto& [pin, r] : pz::who_may(b, d.name)) open[pin] = pz::right_name(r);
+            out.push_back({{"name", d.name},
+                           {"path", d.path},
+                           {"id", d.id},
+                           {"shared", d.shared},
+                           {"members", d.members},
+                           {"stations", d.stations},
+                           {"reaches_station", d.stations > 0},
+                           {"held", pz::right_name(d.held)},
+                           {"book_opens_to", open}});
+        }
+        if (f.json) {
+            std::cout << out.dump(2) << '\n';
+            return 0;
+        }
+        if (out.empty()) std::cerr << "  no databases on this device yet\n";
+        for (const auto& d : out) {
+            const int st = d["stations"].get<int>();
+            std::cerr << "  " << d["name"].get<std::string>() << ": "
+                      << (st > 0 ? "reaches a station (" + std::to_string(st) + ")"
+                                 : std::string(d["shared"].get<bool>() ? "NO STATION: members only meet on the LAN or "
+                                                                         "Bluetooth"
+                                                                       : "on this device only"))
+                      << (d["shared"].get<bool>() ? "; " + std::to_string(d["members"].get<int>()) + " member(s)" : "")
+                      << (d["held"] == "share" ? std::string()
+                                               : "; you hold it with " + d["held"].get<std::string>() +
+                                                     " (you may not pass it on)")
+                      << (d["book_opens_to"].empty() ? ""
+                                                     : "; the book opens it to " +
+                                                           std::to_string(d["book_opens_to"].size()) + " person(s)")
+                      << '\n';
+        }
+        return 0;
+    }
+    if (verb == "who" && f.pos.size() == 1) {
+        const auto w = pz::who_may(b, f.pos[0]);
+        if (f.json) {
+            json out = json::object();
+            for (const auto& [pin, r] : w) out[pin] = pz::right_name(r);
+            std::cout << out.dump(2) << '\n';
+        } else if (w.empty()) {
+            std::cerr << "  the book opens " << f.pos[0] << " to nobody\n";
+        } else {
+            for (const auto& [pin, r] : w) std::cerr << "  " << pin << ": " << pz::right_name(r) << '\n';
+        }
+        return 0;
+    }
+    return usage();
+}
+
+}  // namespace hormiga

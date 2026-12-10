@@ -9,7 +9,8 @@
  * need the tag 'apple'."*
  *
  * A GIVER is a rune that hands a tag to others by a rule rather than by hand.
- * Two kinds give. A `mapshape` with `bestows` set, whose rule is "everything
+ * Three kinds give (the third, a Pagina document, since 2026-12-08: by role,
+ * along its own edges; see "A DOCUMENT GIVES" below). A `mapshape` with `bestows` set, whose rule is "everything
  * whose location is inside me, and every shape I overlap" (shapes since
  * 2026-10-15). And since 2026-12-04 a calendar LAYER (`calview`) with `bestows`
  * set, whose rule is "everything on me" — what its filter matches, of the kinds
@@ -38,6 +39,7 @@
 #pragma once
 
 #include "domain/canvas.hpp"      // which canvas a shape is on, and its positions
+#include "domain/kinds.hpp"       // a database's own dated kinds are on a calendar too
 #include "domain/scene_value.hpp" // temper::field_value
 #include "domain/shape_geom.hpp"  // kinds, rings, polygons (2026-11-14)
 #include "domain/temper.hpp"      // temper::field_value (included here, not relied on)
@@ -132,10 +134,10 @@ inline bool shape_contains(const maiz::SceneNode& shape, double lat, double lon)
  * string unclear, "it doesn't really make it clear how to do multiple tag
  * granting"). Stored as one field, the tags separated by commas or spaces; a
  * leading `+`, `@` or `#` someone typed is not part of the tag. Order kept,
- * duplicates dropped. */
-inline std::vector<std::string> bestowed_tags(const maiz::SceneNode& shape) {
+ * duplicates dropped. A document keeps one such list per role (`field`). */
+inline std::vector<std::string> bestowed_tags(const maiz::SceneNode& shape, const char* field = "bestows") {
     std::vector<std::string> out;
-    const std::string v = temper::field_value(shape, "bestows");
+    const std::string v = temper::field_value(shape, field);
     std::string cur;
     auto flush = [&] {
         while (!cur.empty() && (cur[0] == '+' || cur[0] == '@' || cur[0] == '#')) cur.erase(0, 1);
@@ -148,6 +150,36 @@ inline std::vector<std::string> bestowed_tags(const maiz::SceneNode& shape) {
     }
     flush();
     return out;
+}
+
+/* A COLOUR IS GIVEN LIVE, BY EVERY GIVER (2026-12-07). A `color:` in a gives
+ * list colours what the giver covers without being written (see `given_values`),
+ * so every path that WRITES given tags (a shape's "Give them now", putting a
+ * thing on a layer, a layer's "Give them") leaves it out, and no tag editor
+ * offers it as one to add. Before this the calendar layer's paths wrote it as a
+ * real tag and the phone offered it, while the desktop never did. */
+inline bool live_only(const std::string& tag) { return tag.rfind("color:", 0) == 0; }
+
+/* The tags a giver writes when it gives: its gives list without the live ones. */
+inline std::vector<std::string> written_tags(const maiz::SceneNode& giver) {
+    std::vector<std::string> out;
+    for (auto& t : bestowed_tags(giver))
+        if (!live_only(t)) out.push_back(std::move(t));
+    return out;
+}
+
+/* HOW A SURFACE NAMES A GIVER (2026-12-07): the editors said "map shape" and
+ * "inside it" for every giver once layers gave too. One place for the words. */
+inline const char* giver_noun(const std::string& glyph) {
+    if (glyph == "calview") return "layer";
+    if (glyph == "mapshape") return "shape";
+    if (glyph == "pagina") return "document";
+    return "giver";
+}
+inline const char* receivers_phrase(const std::string& glyph) { // "everything ..."
+    if (glyph == "calview") return "on it";
+    if (glyph == "pagina") return "it names";
+    return "inside it";
 }
 
 /* The field's value for a list of tags (what an editor writes back). */
@@ -176,10 +208,76 @@ inline std::vector<Bestower> layer_givers(const maiz::SceneNode& layer) {
         out.push_back({t, layer.name, layer.glyph, "the calendar layer '" + title + "', which gives it to everything on it"});
     return out;
 }
+/* ── A DOCUMENT GIVES THROUGH ITS EDGES (2026-12-08, Pagina) ──────────────
+ * The third giver (okf/concepts/sections/pagina.md, "Documents as givers"): a
+ * Pagina document gives context to what it reaches through its OWN EDGES, one
+ * list per role, so a meeting about the garden can give `project:garden` to
+ * the tasks assigned in it without giving it to the people who attended:
+ *
+ *   bestows           everything it references: its chips (`mentions`) and
+ *                     the event it records (`documents`)
+ *   bestows_attendee  everyone at the meeting: `chair`, `note_taker`, `attendee`
+ *   bestows_task      every task assigned in it (`assigned_in`)
+ *
+ * The rule stays a giver's rule: nothing is stored on the document but its
+ * lists, a tag is written onto a receiver only when given, who gave it is
+ * recomputed, and a `color:` is live and never written. A role is an edge, never
+ * a tag (Q172): a chair is a `chair` edge, not a `role:chair` that would outlive
+ * the meeting. BY EDGES, NOT BY SCAN: `covering` finds a document giver from the
+ * receiver's own edges and `receivers` from the document's, O(degree) each
+ * (the infinite-dataset premise); `covers` asks for the scene, which an edge
+ * test needs. */
+struct DocRole {
+    const char* field;          // the gives list
+    const char* relations[3];   // the edges from the document it reaches along
+    const char* whom;           // "which gives it to ..."
+};
+inline constexpr DocRole kDocRoles[] = {
+    {"bestows", {"mentions", "documents", nullptr}, "everything it references"},
+    {"bestows_attendee", {"attendee", "chair", "note_taker"}, "everyone at the meeting"},
+    {"bestows_task", {"assigned_in", nullptr, nullptr}, "every task assigned in it"},
+};
+inline bool role_reaches(const DocRole& r, const std::string& relation) {
+    for (const char* rel : r.relations)
+        if (rel && relation == rel) return true;
+    return false;
+}
+
+inline std::vector<Bestower> doc_givers(const maiz::SceneNode& doc, const DocRole& role) {
+    std::string title = temper::field_value(doc, "title");
+    if (title.empty()) title = doc.name;
+    std::vector<Bestower> out;
+    for (const auto& t : bestowed_tags(doc, role.field))
+        out.push_back({t, doc.name, doc.glyph, "the document '" + title + "', which gives it to " + role.whom});
+    return out;
+}
+
 inline std::vector<Bestower> givers(const maiz::SceneNode& n) {
     if (n.glyph == "mapshape") return shape_givers(n);
     if (n.glyph == "calview") return layer_givers(n);
+    if (n.glyph == "pagina") { // every role's, for the vocabulary
+        std::vector<Bestower> out;
+        for (const DocRole& r : kDocRoles)
+            for (auto& b : doc_givers(n, r))
+                if (std::none_of(out.begin(), out.end(), [&](const Bestower& o) { return o.tag == b.tag; }))
+                    out.push_back(std::move(b));
+        return out;
+    }
     return {};
+}
+
+/* The roles by which `doc` reaches `rune` now, read from the rune's edges. */
+inline std::vector<const DocRole*> doc_roles_reaching(const maiz::Scene& data, const maiz::SceneNode& doc,
+                                                      const maiz::SceneNode& rune) {
+    std::vector<const DocRole*> out;
+    if (doc.glyph != "pagina" || rune.name == doc.name) return out;
+    for (const std::size_t wi : data.wires_at(rune.name)) {
+        const maiz::SceneWire& w = data.wires[wi];
+        if (w.from != doc.name || w.to != rune.name) continue;
+        for (const DocRole& r : kDocRoles)
+            if (role_reaches(r, w.relation) && std::find(out.begin(), out.end(), &r) == out.end()) out.push_back(&r);
+    }
+    return out;
 }
 
 // every tag something in the data can give, whether or not anything carries it yet
@@ -190,11 +288,22 @@ inline std::vector<Bestower> bestowers(const maiz::Scene& data) {
     return out;
 }
 
+/* Is this a thing a calendar shows? An event, a task, an incident, or a rune of
+ * a database's own kind that is `dated` (ui/calendar_index.cpp puts those on
+ * their day too). Never a note, which sits beside its day, nor a day itself. */
+inline bool on_calendar(const maiz::SceneNode& n) {
+    if (n.glyph == "event" || n.glyph == "task" || n.glyph == "incident") return true;
+    const kinds::Kind* k = kinds::current().find(n.glyph);
+    return k && !k->builtin && kinds::current().dated(n.glyph);
+}
+
 /* Is this rune ON this layer? Its kinds (all | events | incidents) and its
- * filter, as the calendar decides it (phone/calapp.cpp layer_has); only what a
- * calendar shows (an event, a task, an incident) is ever on a layer. */
+ * filter. THE ONE ANSWER (2026-12-07): the drawer, the views and the giver all
+ * ask this. The calendar kept a copy (`layer_has`) without the first test, so a
+ * layer of everything could be drawn holding a database's own dated kind that
+ * the giver then said was not on it. */
 inline bool on_layer(const maiz::SceneNode& layer, const maiz::SceneNode& n) {
-    if (n.glyph != "event" && n.glyph != "task" && n.glyph != "incident") return false;
+    if (!on_calendar(n)) return false;
     const std::string kind = temper::field_value(layer, "kind");
     if (kind == "events" && n.glyph != "event") return false;
     if (kind == "incidents" && n.glyph != "incident") return false;
@@ -249,10 +358,42 @@ inline bool covers(const maiz::SceneNode& shape, const maiz::SceneNode& rune) {
     return parse_geo(temper::field_value(rune, field.c_str()), lat, lon) && shape_contains(shape, lat, lon);
 }
 
+/* Any giver, a document included: a document's rule is an edge, so it needs
+ * the scene. True when some role whose list is not empty reaches the rune. */
+inline bool covers(const maiz::Scene& data, const maiz::SceneNode& giver, const maiz::SceneNode& rune) {
+    if (giver.glyph != "pagina") return covers(giver, rune);
+    for (const DocRole* r : doc_roles_reaching(data, giver, rune))
+        if (!bestowed_tags(giver, r->field).empty()) return true;
+    return false;
+}
+
+/* What `giver` gives THIS rune, as tags to write (no live colour). A shape and
+ * a layer give everything they receive alike; a document gives by role. The
+ * one answer every "give them" path writes from. */
+inline std::vector<std::string> written_tags_for(const maiz::Scene& data, const maiz::SceneNode& giver,
+                                                 const maiz::SceneNode& rune) {
+    if (giver.glyph != "pagina") return written_tags(giver);
+    std::vector<std::string> out;
+    for (const DocRole* r : doc_roles_reaching(data, giver, rune))
+        for (auto& t : bestowed_tags(giver, r->field))
+            if (!live_only(t) && std::find(out.begin(), out.end(), t) == out.end()) out.push_back(std::move(t));
+    return out;
+}
+
 /* Everything a shape gives its tags to right now: the ONE list both the
- * "give them now" action and the tag editor's "given by" read. */
+ * "give them now" action and the tag editor's "given by" read. A document's,
+ * from its own edges, each receiver once. */
 inline std::vector<const maiz::SceneNode*> receivers(const maiz::Scene& data, const maiz::SceneNode& shape) {
     std::vector<const maiz::SceneNode*> out;
+    if (shape.glyph == "pagina") {
+        for (const std::size_t wi : data.wires_at(shape.name)) {
+            const maiz::SceneWire& w = data.wires[wi];
+            if (w.from != shape.name || w.to == shape.name) continue;
+            const maiz::SceneNode* r = data.find(w.to);
+            if (r && std::find(out.begin(), out.end(), r) == out.end() && covers(data, shape, *r)) out.push_back(r);
+        }
+        return out;
+    }
     for (const auto& n : data.nodes)
         if (covers(shape, n)) out.push_back(&n);
     return out;
@@ -269,6 +410,7 @@ inline std::vector<const maiz::SceneNode*> receivers(const maiz::Scene& data, co
  * the larger to the smaller (tags run both ways): a small shape drawn inside a
  * neighbourhood must not repaint the neighbourhood. `ns` is the tag's
  * namespace ("color"). Rune name -> value. */
+/* Calendar layers give a colour live as well; see the end of the function. */
 inline std::map<std::string, std::string> given_values(const maiz::Scene& data, const std::string& ns) {
     std::map<std::string, std::pair<double, std::string>> best;
     for (const auto& s : data.nodes) {
@@ -290,6 +432,41 @@ inline std::map<std::string, std::string> given_values(const maiz::Scene& data, 
     }
     std::map<std::string, std::string> out;
     for (auto& [k, p] : best) out[k] = p.second;
+    /* A LAYER GIVES ITS COLOUR LIVE TOO (2026-12-07). It was written as a real
+     * tag instead, so a thing taken off the layer kept the colour. A place is
+     * more particular than a layer, so a shape's colour wins over a layer's;
+     * between layers, the first in the data gives it. */
+    for (const auto& l : data.nodes) {
+        if (l.glyph != "calview") continue;
+        std::string v;
+        for (const auto& t : bestowed_tags(l))
+            if (t.size() > ns.size() + 1 && t.compare(0, ns.size() + 1, ns + ":") == 0) {
+                v = t.substr(ns.size() + 1);
+                break;
+            }
+        if (v.empty()) continue;
+        for (const maiz::SceneNode* r : receivers(data, l)) out.emplace(r->name, v); // never over a shape's
+    }
+    /* A DOCUMENT'S COLOUR, LAST (2026-12-08): by role, along its edges, never
+     * over a shape's or a layer's (a document is about a thing; a place and a
+     * layer are where it is). Between documents, the first in the data. */
+    for (const auto& d : data.nodes) {
+        if (d.glyph != "pagina") continue;
+        for (const DocRole& role : kDocRoles) {
+            std::string v;
+            for (const auto& t : bestowed_tags(d, role.field))
+                if (t.size() > ns.size() + 1 && t.compare(0, ns.size() + 1, ns + ":") == 0) {
+                    v = t.substr(ns.size() + 1);
+                    break;
+                }
+            if (v.empty()) continue;
+            for (const std::size_t wi : data.wires_at(d.name)) {
+                const maiz::SceneWire& w = data.wires[wi];
+                if (w.from == d.name && w.to != d.name && role_reaches(role, w.relation) && data.find(w.to))
+                    out.emplace(w.to, v);
+            }
+        }
+    }
     return out;
 }
 
@@ -307,13 +484,28 @@ inline const std::string* given_color(const std::string& rune) {
     return it == m.end() ? nullptr : &it->second;
 }
 
-/* The givers whose rule covers this rune right now (see `covers`). */
+/* The givers whose rule covers this rune right now (see `covers`). Shapes and
+ * layers by their rule over the data; documents from the rune's own edges,
+ * each giving only what the roles that reach it give. */
 inline std::vector<Bestower> covering(const maiz::Scene& data, const maiz::SceneNode& rune) {
     std::vector<Bestower> out;
     if (rune.glyph == "map" || rune.glyph == "canvas") return out;
     for (const auto& n : data.nodes)
         if (covers(n, rune))
             for (auto& b : givers(n)) out.push_back(std::move(b));
+    std::vector<std::string> docs;
+    for (const std::size_t wi : data.wires_at(rune.name)) {
+        const maiz::SceneWire& w = data.wires[wi];
+        if (w.to != rune.name || std::find(docs.begin(), docs.end(), w.from) != docs.end()) continue;
+        const maiz::SceneNode* d = data.find(w.from);
+        if (!d || d->glyph != "pagina") continue;
+        docs.push_back(d->name);
+        for (const DocRole* r : doc_roles_reaching(data, *d, rune))
+            for (auto& b : doc_givers(*d, *r))
+                if (std::none_of(out.begin(), out.end(),
+                                 [&](const Bestower& o) { return o.rune == b.rune && o.tag == b.tag; }))
+                    out.push_back(std::move(b));
+    }
     return out;
 }
 

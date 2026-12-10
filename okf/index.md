@@ -16,7 +16,7 @@ timestamp: 2026-07-16T00:00:00Z
 One sentence: **Void Hormiga keeps a community-outreach organization's people,
 events, images, and resources as tagged runes — and composes newsletters and
 static websites out of that data as snapping content blocks — local-first,
-encrypted, and eventually collaborative.**
+encrypted, and collaborative across a room or across states.**
 
 > **Name.** *Hormiga* — ant. **Void Hormiga is the full official name; the UI
 > drops the "Void"** (author, 2026-07-16) — like Adobe Photoshop: the family
@@ -36,6 +36,11 @@ encrypted, and eventually collaborative.**
    works forever with no network: embedded SQLite, local filesystem assets, a
    JSON snapshot fallback so no failure mode is a dead app. The network is
    something an admin *adds*, as [Antfarm](/concepts/platform/antfarm/index.md) holidays.
+   **Since 2026-12-03, adding it is expected, not exceptional:** a Reticulum
+   mesh of peers is the network Hormiga is designed for, and the internet is
+   a first-class interface of that mesh, so members in different states can
+   share one database. Encryption and the privacy seams do not loosen with
+   it. See [network posture](/concepts/foundation/network-posture.md).
 3. **End-to-end encryption is a pillar, not a feature.** One vendored crypto
    dependency (libsodium); a mandatory passphrase on the org registry; privacy
    enforced at seams, not by template convention; collaboration protocols are
@@ -80,6 +85,10 @@ with it.
   I/O boundary), **Allomone** = logic/scripting language (text) that consumes
   the other two. Answers "does changing a card color need the Antfarm?" (no —
   the app is the interior/default output).
+- [Network posture](/concepts/foundation/network-posture.md) — **2026-12-03**:
+  local-first, mesh-optimal, internet-capable; what loosened, what never
+  moves, the three tests for any networking feature, and other users assumed
+  hostile.
 - [Data model](/concepts/foundation/data-model.md) — the five kinds of things
   an outreach org runs on, as glyphs; tag axes + temper hygiene; relations as
   edges.
@@ -132,6 +141,11 @@ with it.
   phone is a member doing field work, never the host or the composer. On a
   phone the Builder is the Data tab, because blocks are query-backed. A third
   front-end, and what Void Maiz does and does not yet carry for it.
+- [Hormiga Pagina](/concepts/sections/pagina.md) — **opened 2026-12-07,
+  proposed**: writing with the graph. A document editor in which every
+  reference is a chip (a rune id and a presentation hint, never a copy) and
+  the document is a rune that gives context to what it references. Replaces
+  Notes; meeting notes is the flagship template.
 
 ## website — the first output
 
@@ -145,9 +159,13 @@ with it.
   inbox), [events](/concepts/website/events.md) (cost, ages, register, facet
   chips, Free-only, Show more), [gallery](/concepts/website/gallery.md) (views,
   a viewer with palettes and EXIF, albums, shareable photos),
+  [motion](/concepts/website/motion.md) (entrances, moving headings, loops,
+  hovers, blocks that react to each other, depth, count-up; 2026-12-05),
+  [layers](/concepts/website/layers.md) (layered rows of transparent pictures
+  and symbols, decks, pinned rows, the whole symbol set),
   [themes](/concepts/website/themes.md) (Studio and Hub presets, a document's
-  own theme), [templates](/concepts/website/templates.md) (Community Hub,
-  Studio, Spotlight; the cat colony's three sites),
+  own theme, the motion level), [templates](/concepts/website/templates.md)
+  (Community Hub, Studio, Spotlight, Storefront; the cat colony's four sites),
   [privacy](/concepts/website/privacy.md), the
   [recipe](/concepts/website/recipe.md) for an agent, and the
   [roadmap](/concepts/website/roadmap.md).

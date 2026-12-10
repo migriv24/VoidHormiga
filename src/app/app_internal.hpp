@@ -685,6 +685,12 @@ struct SiteTheme {
     int grid_gap = 2;   // 0 tight … 4 airy
     bool grid_even = true;
     bool icons = true;  // icons beside dates/places/roles on generated cards
+    /* The site's CHARACTER (2026-12-05, okf/concepts/website/motion.md):
+     * motion 0 still, 1 subtle (every site before this), 2 expressive; it is
+     * what a block's blank `motion` means. cursor 0 system, 1 dot, 2 ring,
+     * 3 blend: a trail that follows the pointer, never hiding the real one. */
+    int motion = 1;
+    int cursor = 0;
     const char* body_class() const {
         // studio + hub joined 2026-11-18 with the website templates (website/themes.md)
         static const char* c[] = {"clean", "soft", "bold", "editorial", "glass", "studio", "hub"};
@@ -696,6 +702,10 @@ struct SiteTheme {
         static const char* tx[] = {"", " tx-dots", " tx-grid", " tx-hatch"};
         s += tx[std::clamp(texture, 0, 3)];
         if (grid_even) s += " even-grid";
+        if (motion <= 0) s += " still";        // every entrance and loop off
+        else if (motion >= 2) s += " expressive";
+        static const char* cu[] = {"", " cursor-dot", " cursor-ring", " cursor-blend"};
+        s += cu[std::clamp(cursor, 0, 3)];
         return s;
     }
     /* The CSS class for a banner treatment, "" for none. Named rather than
@@ -725,6 +735,21 @@ double srgb_luminance(const std::string& hex);
 double contrast_ratio(const std::string& a, const std::string& b);
 /* Black or white — whichever a reader can actually see on `bg`. */
 std::string ink_on(const std::string& bg);
+/* Black or white for text that sits over a GRADIENT from `a` to `b`: the one
+ * whose WORSE contrast against the two ends is better (2026-12-05, B4). Judged
+ * against one end only, a `#d9480f` → `#5f3dc4` band chose dark ink that then
+ * sat on the purple. */
+std::string ink_on_pair(const std::string& a, const std::string& b);
+/* site/assets as a mirror (render/assets.cpp, B6): begin a render's pass; at
+ * its end, record what this language staged and remove what no language's
+ * latest render asked for. Returns how many files were removed. */
+/* The pixel width of an image file from its header, 0 if unknown (B7). */
+int site_image_width(const std::filesystem::path& file);
+// its intrinsic width and height (a raster's header, an SVG's size or viewBox)
+bool site_image_size(const std::filesystem::path& file, int* w, int* h);
+void site_assets_pass_begin();
+int site_assets_pass_end(const std::filesystem::path& site_dir, const std::string& lang,
+                         std::vector<std::string>* removed);
 /* Move a colour toward white (amount > 0) or black (amount < 0), 0..1. Hue is
  * preserved by mixing rather than by an HSL round trip, which is both simpler
  * and closer to what a designer means by "a lighter version of this". */

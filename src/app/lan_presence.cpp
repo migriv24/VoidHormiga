@@ -4,6 +4,10 @@
 
 #include "voidmaiz/lan.hpp"  // this device's networks, for the Migos screen's diagnosis
 
+#include <algorithm>
+#include <cctype>
+#include <sstream>
+
 namespace fs = std::filesystem;
 using namespace lan_detail;
 
@@ -95,6 +99,7 @@ void LanRuntime::tick(HormigaApp& app, double now) {
         }
         const auto ms = hormiga::collab::membership_settings(farm);
         rt.members_file = database_file(app, ms.file);
+        rt.stations_file = id.empty() ? fs::path() : database_file(app, "stations.txt");
         rt.members_read_at = -100.0;
         rt.present.clear();
     }
@@ -274,11 +279,21 @@ void LanRuntime::tick(HormigaApp& app, double now) {
     if (now - rt.members_read_at > 5.0) {
         rt.members_read_at = now;
         rt.member_rows = rt.members_file.empty() ? decltype(rt.member_rows){} : members(app, rt.members_file);
+        rt.stations = rt.stations_file.empty() ? decltype(rt.stations){} : read_stations(rt.stations_file);
         std::error_code ec;
         const fs::path cache = hormiga::profile::dir() / "members-cache";
         for (const auto& row : rt.member_rows) {
             auto a = row.find("avatar"), f = row.find("fingerprint");
             if (a == row.end() || f == row.end() || a->second.empty() || f->second.empty()) continue;
+            /* A FINGERPRINT IS 16 HEX DIGITS, OR IT IS NOT A FILE NAME (2026-12-08).
+             * The registry arrives with a join, from whoever shared the database,
+             * and its fingerprint was used as a file name as it stood: "../.." in
+             * it wrote a picture of the sharer's choosing outside this folder
+             * (server-readiness swarm). Avatars are capped at 512 KiB as well. */
+            if (f->second.size() != 16 ||
+                !std::all_of(f->second.begin(), f->second.end(), [](char c) { return std::isxdigit((unsigned char)c); }) ||
+                a->second.size() > 700 * 1024)
+                continue;
             const fs::path png = cache / (f->second + ".png");
             if (!fs::exists(png, ec)) {
                 fs::create_directories(cache, ec);
@@ -301,3 +316,80 @@ void LanRuntime::tick(HormigaApp& app, double now) {
     sync_tick(app, now, presence);
 }
 
+
+/* ── station lines (2026-12-05, okf/concepts/platform/station.md) ──────────── */
+
+/* `host[:port] key-or-fingerprint [label...]`. The host is a name, an IPv4
+ * address, or an IPv6 address in brackets when a port follows. The second
+ * word is the station's whole public key (64 hex, preferred: `server run`
+ * prints it) or its 16-hex fingerprint. */
+bool LanRuntime::parse_station(const std::string& line, StationLine& out, std::string& error) {
+    out = {};
+    std::istringstream in(line);
+    std::string where, who;
+    if (!(in >> where >> who)) return error = "a station line is: host[:port] key [label]", false;
+    std::string host = where, port;
+    if (where.front() == '[') {
+        const auto close = where.find(']');
+        if (close == std::string::npos) return error = "an IPv6 address opened with [ needs ]", false;
+        host = where.substr(1, close - 1);
+        if (close + 1 < where.size()) {
+            if (where[close + 1] != ':') return error = "after ] comes :port", false;
+            port = where.substr(close + 2);
+        }
+    } else if (std::count(where.begin(), where.end(), ':') == 1) {
+        host = where.substr(0, where.find(':'));
+        port = where.substr(where.find(':') + 1);
+    }
+    if (host.empty()) return error = "no host in " + where, false;
+    for (char c : host)
+        if (!(std::isalnum((unsigned char)c) || c == '.' || c == '-' || c == ':'))
+            return error = "\"" + host + "\" is not a host name or address", false;
+    if (!port.empty()) {
+        const int p = std::atoi(port.c_str());
+        if (p <= 0 || p > 65535 || port.find_first_not_of("0123456789") != std::string::npos)
+            return error = "\"" + port + "\" is not a port", false;
+        out.port = p;
+    }
+    std::transform(who.begin(), who.end(), who.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    if (who.find_first_not_of("0123456789abcdef") != std::string::npos || (who.size() != 64 && who.size() != 16))
+        return error = "the second word is the station's key (64 hex) or fingerprint (16 hex)", false;
+    if (who.size() == 64) {
+        for (std::size_t i = 0; i < 64; i += 2) out.public_key.push_back((char)std::stoi(who.substr(i, 2), nullptr, 16));
+        out.fingerprint = hormiga::sync::fingerprint_of(out.public_key);
+    } else {
+        out.fingerprint = who;
+    }
+    out.host = host;
+    /* `pq=<32 hex>`: the station's post-quantum key, pinned (2026-12-08). An
+     * older Hormiga reads the word as the start of the label, and dials as
+     * before without the pin. */
+    if (std::string word; in >> std::ws, in.peek() == 'p' && (in >> word) && word.rfind("pq=", 0) == 0) {
+        out.kem = word.substr(3);
+        std::transform(out.kem.begin(), out.kem.end(), out.kem.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+        if (out.kem.size() != 32 || out.kem.find_first_not_of("0123456789abcdef") != std::string::npos)
+            return error = "pq= is followed by the station's post-quantum key fingerprint (32 hex)", false;
+    } else if (!word.empty()) {
+        out.label = word;  // a label that starts with p
+    }
+    std::string rest;
+    std::getline(in, rest);
+    const auto b = rest.find_first_not_of(" \t");
+    const std::string tail = b == std::string::npos ? std::string() : rest.substr(b);
+    out.label = out.label.empty() ? tail : (tail.empty() ? out.label : out.label + " " + tail);
+    return true;
+}
+
+std::vector<LanRuntime::StationLine> LanRuntime::read_stations(const fs::path& file) {
+    std::vector<StationLine> out;
+    std::istringstream in(slurp(file));
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto b = line.find_first_not_of(" \t");
+        if (b == std::string::npos || line[b] == '#') continue;
+        StationLine s;
+        std::string why;
+        if (parse_station(line.substr(b), s, why)) out.push_back(std::move(s));
+    }
+    return out;
+}

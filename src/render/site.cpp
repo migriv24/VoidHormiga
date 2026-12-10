@@ -19,6 +19,8 @@
 #include "render/video.hpp"      // a pasted video URL, understood
 #include "render/image_text.hpp" // the image + text block's markup
 #include "render/web_blocks.hpp" // the blocks that live outside this file
+#include "render/web_motion.hpp" // motion, interaction and layers as vocabulary (2026-12-05)
+#include "render/icon_codes.hpp" // :name: symbols inside text
 #include "json.hpp" // theme/menu/embed payloads are JSON on the wire
 #include "stb_image_write.h" // decls only - gallery thumbnails; the ONE
                              // implementation lives in app.cpp
@@ -69,6 +71,15 @@ std::string HormigaApp::render_site(std::string_view lang) {
          * same test `translation-report` uses, so the two numbers agree. */
         if (!o.empty() && !untranslatable(o)) ++lang_fallbacks;
         return o;
+    };
+    /* A heading AS A SENTENCE, for every place that is not the heading itself:
+     * the <title>, og:title, the section bar, an alt text (2026-12-05). A text
+     * preset's marks (`*highlight*`, `[rotating / words]`) make motion in the
+     * heading and would be noise anywhere else (render/web_motion.hpp). */
+    auto said = [&](const maiz::SceneNode& n, const char* base) {
+        std::string v = text(n, base);
+        if (hormiga::motion::is_text_preset(field_value(n, "motion"))) v = hormiga::motion::plain(v);
+        return v;
     };
     /* ── THE BILINGUAL DATA HELPERS, WHICH THE WEBSITE NEVER GOT ─────────────
      *
@@ -208,12 +219,12 @@ std::string HormigaApp::render_site(std::string_view lang) {
     for (const auto* n : chain) {
         if (n->glyph != "hero" || !site_title.empty()) continue;
         const std::string pg = field_value(*n, "page");
-        if (pg.empty() || pg == home_slug) site_title = text(*n, "title");
+        if (pg.empty() || pg == home_slug) site_title = said(*n, "title");
     }
     if (site_title.empty())   // legacy single-page site: no `page` runes at all
         for (const auto* n : chain)
             if (n->glyph == "hero" && site_title.empty())
-                site_title = text(*n, "title");
+                site_title = said(*n, "title");
     if (site_title.empty()) site_title = "Community Site";
     /* A page's filename, in a NAMED language. The second argument exists so the
      * chrome can point at a page's twin — the language switch and the
@@ -275,6 +286,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
     SiteTheme site_th = read_site_theme(core, cur_doc); // config = the theme's truth; the document's own keys win
     std::error_code ec;
     fs::create_directories(data_dir("site"), ec);
+    site_assets_pass_begin(); // B6: note what this render stages (render/assets.cpp)
     // ship the vendored webfonts alongside style.css (@font-face → fonts/*.woff2).
     // Self-contained: the deployed site carries its own fonts, no CDN. Copied
     // from the app's vendor drop; skipped silently if a face is missing.
@@ -433,6 +445,9 @@ std::string HormigaApp::render_site(std::string_view lang) {
      * problem; the same flier on the home page nine days later is the problem
      * the field report opened with, and only this set tells them apart. */
     std::set<std::string> published_images;
+    // the TEXT PRESET of the block being emitted (render/web_motion.hpp); the
+    // row driver sets it per block, headings here and in web_*.cpp read it
+    std::string cur_preset;
     /* The context the blocks outside this file are written against
      * (render/web_blocks.hpp): this render's answers, as values and functions. */
     const hormiga::web::Ctx wctx{
@@ -451,7 +466,8 @@ std::string HormigaApp::render_site(std::string_view lang) {
             for (const auto& p : pages)
                 if (p.slug == t) return page_file(t);
             return t;
-        }};
+        },
+        &cur_preset};
 
     // ── render ONE page to its file: components on the page, its own section
     // anchors, the cross-page nav (or section nav in single-page mode) ───────
@@ -464,7 +480,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
         }
         std::string title = ptitle_in;
         for (const auto* n : pchain)
-            if (n->glyph == "hero" && title.empty()) title = text(*n, "title");
+            if (n->glyph == "hero" && title.empty()) title = said(*n, "title");
         if (title.empty()) title = site_title;
 
         // nav: cross-PAGE links in multi-page mode (active = current), else the
@@ -482,8 +498,8 @@ std::string HormigaApp::render_site(std::string_view lang) {
             if (n->glyph == "section_header") {
                 std::string id = "s" + std::to_string(++anchor);
                 ids[n] = id;
-                secs.push_back({id, text(*n, "title")});
-                if (pages.empty()) nav.push_back({"#" + id, text(*n, "title"), false});
+                secs.push_back({id, said(*n, "title")});
+                if (pages.empty()) nav.push_back({"#" + id, said(*n, "title"), false});
             }
         /* ── THE SECOND BAR: THIS PAGE'S OWN SECTIONS (2026-11-18) ───────────
          *
@@ -613,7 +629,11 @@ std::string HormigaApp::render_site(std::string_view lang) {
          * It turns the animation OFF rather than reproducing it: a no-JS visitor
          * is owed the content, not the choreography, which is the same call
          * `@media(prefers-reduced-motion:reduce)` already makes. */
-        h << "<noscript><style>.reveal{opacity:1;transform:none}</style>"
+        h << "<noscript><style>.reveal{opacity:1;transform:none}"
+             // and every split heading, highlight and underline at its final state (motion.md)
+             ".fx.reveal{filter:none;clip-path:none}.fx>.fx-p{clip-path:none}.fx .wi,.fx .ch{opacity:1;transform:none}"
+             "mark.hl{background-size:100% 100%}.ud-line path{stroke-dashoffset:0}"
+             ".fx[data-motion=gradient-sweep] .mt{background-position:0 0}</style>"
              "</noscript>\n";
         h << "</head>\n<body class=\"" << site_th.body_classes()
           << "\" style=\"--bdim:" << (site_th.banner_dim / 100.0) << "\">\n"
@@ -690,6 +710,28 @@ std::string HormigaApp::render_site(std::string_view lang) {
         return t;
     };
 
+    /* B7 (2026-12-05): a photo narrower than the slot it fills is soft on
+     * the page; say so with numbers. `slot` is the widest the slot draws on a
+     * desktop (a full-bleed banner, a band). Said once per image per render. */
+    std::set<std::string> soft_said;
+    auto check_soft = [&](const maiz::SceneNode& n, const std::string& staged, int slot,
+                          const char* where) {
+        if (staged.empty() || !soft_said.insert(staged).second) return;
+        const int w = site_image_width(data_dir("site") / staged);
+        if (w > 0 && w * 10 < slot * 7)
+            log.push_back({"warn", "render", n.name + ": " + fs::path(staged).filename().string() +
+                                                 " is " + std::to_string(w) + " px wide in a " +
+                                                 std::to_string(slot) + " px " + where +
+                                                 ", so it will look soft. A wider original fixes it."});
+    };
+    /* A heading's open tag and inside, split by the block's text preset when
+     * it has one (render/web_motion.hpp), with `:name:` symbols drawn. */
+    auto heading_tag = [&](const char* tag, const std::string& attrs, const std::string& text_in,
+                           const std::string& lead = {}) {
+        const auto mh = hormiga::motion::heading(text_in, cur_preset);
+        return "<" + std::string(tag) + attrs + mh.attr + ">" + lead +
+               hormiga::icon_codes_web(mh.inner) + "</" + tag + ">";
+    };
     auto emit = [&](const maiz::SceneNode* n) {
         std::string lt = link_href(field_value(*n, "link_to"));
         if (!lt.empty())
@@ -703,19 +745,38 @@ std::string HormigaApp::render_site(std::string_view lang) {
             std::string tgt = link_href(field_value(*n, "target"));
             std::string cls = field_value(*n, "link_style") == "text" ? "navlink"
                                                                       : "btn";
-            h << "<a class=\"" << cls << "\" href=\"" << html_escape(tgt) << "\""
-              << hormiga::platform_attr(platform_of(*n)) << ">"
-              << html_escape(text(*n, "label")) << "</a>\n";
+            // an icon before the label (2026-12-05): drawn whatever theme.icons
+            // says, because the author put it on THIS button on purpose
+            const std::string lico = hormiga::icons::svg(field_value(*n, "icon"), "ico");
+            h << "<a class=\"" << cls << (lico.empty() ? "" : " has-ico") << "\" href=\""
+              << html_escape(tgt) << "\"" << hormiga::platform_attr(platform_of(*n)) << ">"
+              << lico << hormiga::icon_codes_web(html_escape(text(*n, "label"))) << "</a>\n";
         } else if (n->glyph == "quote") { // W3: a pull-quote / testimonial
-            h << "<blockquote class=\"pullquote reveal\"><p>"
-              << html_escape(text(*n, "text")) << "</p>";
+            h << "<blockquote class=\"pullquote reveal\">"
+              << heading_tag("p", "", text(*n, "text"));
             std::string au = field_value(*n, "author");
             if (!au.empty()) h << "<cite>" << html_escape(au) << "</cite>";
             h << "</blockquote>\n";
         } else if (n->glyph == "stat") { // W3: a big metric + label
-            h << "<div class=\"stat reveal\"><span class=\"stat-num\">"
-              << html_escape(field_value(*n, "number")) << "</span>"
-              << "<span class=\"stat-label\">" << html_escape(text(*n, "label"))
+            /* COUNT-UP (2026-12-05, motion.md): the final number is in the
+             * HTML and the script counts to it, so no script means no loss.
+             * `auto` counts on an expressive site (theme.motion 2). */
+            const std::string num = field_value(*n, "number");
+            const std::string cnt = field_value(*n, "count");
+            const bool counts = cnt == "on" || ((cnt.empty() || cnt == "auto") && site_th.motion >= 2);
+            std::string cattr;
+            if (counts) {
+                const hormiga::motion::Count c = hormiga::motion::parse_count(num);
+                if (c.ok)
+                    cattr = " data-count=\"" + hormiga::motion::num_str(c.value) + "\" data-dec=\"" +
+                            std::to_string(c.decimals) + "\" data-pre=\"" + html_escape(c.pre) +
+                            "\" data-suf=\"" + html_escape(c.suf) + "\"" + (c.grouped ? " data-group=\"1\"" : "");
+            }
+            const std::string sico = hormiga::icons::svg(field_value(*n, "icon"), "ico");
+            h << "<div class=\"stat reveal\">";
+            if (!sico.empty()) h << "<span class=\"stat-ico\">" << sico << "</span>";
+            h << "<span class=\"stat-num\"" << cattr << ">" << html_escape(num) << "</span>"
+              << "<span class=\"stat-label\">" << hormiga::icon_codes_web(html_escape(text(*n, "label")))
               << "</span></div>\n";
         } else if (n->glyph == "divider") { // W3: a visual separator
             std::string ds = field_value(*n, "divider_style");
@@ -758,6 +819,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
             // modern full-bleed banner: image behind a legibility gradient with
             // the title over it (plain, centered title when there's no image)
             std::string banner = stage_site_asset(field_value(*n, "image"));
+            check_soft(*n, banner, 1440, "banner");
             /* A SUBTITLE, because the drawn layout's hero is a highlighted
              * event: title, then an address line, over an image. Without it the
              * second line has to become a separate `narrative`, which loses the
@@ -777,10 +839,29 @@ std::string HormigaApp::render_site(std::string_view lang) {
              * with or without a banner, because "a portrait on a plain themed
              * hero" is the other half of what was asked for. */
             const std::string portrait = stage_site_asset(field_value(*n, "portrait"));
+            /* MEDIA THAT MOVES (2026-12-05, motion.md): a silent looping video
+             * behind the title, its banner image as the poster (and what a
+             * reduced-motion or Save-Data visitor sees: app.js pauses it); a
+             * slow drift of the photo; the photo's own scroll speed. */
+            const std::string hvid = stage_site_asset(field_value(*n, "video_bg"));
+            if (!field_value(*n, "video_bg").empty() && hvid.empty())
+                log.push_back({"warn", "render", n->name + ": its video_bg '" + field_value(*n, "video_bg") +
+                                                     "' is not on this machine; the banner shows without it"});
+            std::string hdrift = hormiga::motion::known(hormiga::motion::kDrifts, field_value(*n, "image_motion"));
+            const double hpar = hormiga::motion::clamp_num(field_value(*n, "parallax"), -2, 2, 0);
+            auto hero_media = [&]() {
+                if (hvid.empty()) return;
+                const bool webm = hvid.size() > 5 && hvid.substr(hvid.size() - 5) == ".webm";
+                h << "<video class=\"bgvid\" autoplay muted loop playsinline preload=\"metadata\" "
+                     "aria-hidden=\"true\" tabindex=\"-1\"";
+                if (!banner.empty()) h << " poster=\"" << html_escape(banner) << "\"";
+                h << "><source src=\"" << html_escape(hvid) << "\" type=\"video/"
+                  << (webm ? "webm" : "mp4") << "\"></video>";
+            };
             auto hero_portrait = [&] {
                 if (portrait.empty()) return;
                 h << "<img class=\"hero-portrait\" src=\"" << html_escape(portrait)
-                  << "\" alt=\"" << html_escape(text(*n, "title")) << "\">";
+                  << "\" alt=\"" << html_escape(said(*n, "title")) << "\">";
             };
             if (!banner.empty()) {
                 h << "<section class=\"hero banner" << (portrait.empty() ? "" : " withp")
@@ -788,27 +869,33 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 if (!hdim.empty())
                     h << " style=\"--bdim:" << (std::atoi(hdim.c_str()) / 100.0)
                       << "\"";
-                h << "><div class=\"hero-bg " << hfil << "\" "
+                h << "><div class=\"hero-bg " << hfil << (hdrift.empty() ? "" : " drift-" + hdrift)
+                  << (hpar != 0 ? " par" : "") << "\" "
                      "style=\"background-image:url('"
-                  << html_escape(banner) << "')\"></div>"
-                  << "<div class=\"hero-shade\"></div><div class=\"hero-in\">";
+                  << html_escape(banner) << "')"
+                  << (hpar != 0 ? ";--pl:" + hormiga::motion::num_str(hpar) : std::string()) << "\"></div>";
+                hero_media();
+                h << "<div class=\"hero-shade\"></div><div class=\"hero-in\">";
                 hero_portrait();
-                h << "<h1>" << html_escape(text(*n, "title")) << "</h1>";
+                h << heading_tag("h1", "", text(*n, "title"));
                 if (!sub.empty())
                     h << "<p class=\"hero-sub\">" << html_escape(sub) << "</p>";
                 h << "</div></section>\n";
             } else {
                 h << "<section class=\"hero plain" << (portrait.empty() ? "" : " withp")
-                  << "\"><div class=\"hero-in\">";
+                  << (hvid.empty() ? "" : " withvid") << "\">";
+                hero_media();
+                h << "<div class=\"hero-in\">";
                 hero_portrait();
-                h << "<h1>" << html_escape(text(*n, "title")) << "</h1>";
+                h << heading_tag("h1", "", text(*n, "title"));
                 if (!sub.empty())
                     h << "<p class=\"hero-sub\">" << html_escape(sub) << "</p>";
                 h << "</div></section>\n";
             }
         } else if (n->glyph == "section_header") {
-            h << "<h2 id=\"" << ids[n] << "\" class=\"section reveal\">"
-              << html_escape(text(*n, "title")) << "</h2>\n";
+            const std::string hico = hormiga::icons::svg(field_value(*n, "icon"), "ico section-ico");
+            h << heading_tag("h2", " id=\"" + ids[n] + "\" class=\"section reveal\"", text(*n, "title"), hico)
+              << "\n";
         } else if (n->glyph == "narrative") {
             /* A HEADING ABOVE THE PROSE (2026-09-03, portfolio report A9).
              * `narrative` was one `<p>`, so a role, an employer, a date range
@@ -822,8 +909,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 site_th.icons ? hormiga::icons::svg(field_value(*n, "icon"), "ico prose-ico")
                               : std::string();
             if (!nhead.empty())
-                h << "<h3 class=\"prose-heading reveal\">" << nicon << html_escape(nhead)
-                  << "</h3>\n";
+                h << heading_tag("h3", " class=\"prose-heading reveal\"", nhead, nicon) << "\n";
             else if (!nicon.empty())
                 h << "<div class=\"prose-icon reveal\">" << nicon << "</div>\n";
             /* ── THE SAME FIELD, RENDERED THE SAME WAY, IN BOTH DOMAINS ──────
@@ -842,17 +928,23 @@ std::string HormigaApp::render_site(std::string_view lang) {
              * each, and every ordinary paragraph its own block rune.
              *
              * `prose()` is escape-THEN-linkify, so this opens nothing. */
-            h << web_prose_block(text(*n, "text"), "prose pre-line reveal") // + lists
+            h << hormiga::icon_codes_web(web_prose_block(text(*n, "text"), "prose pre-line reveal")) // + lists
               << "\n";
         } else if (n->glyph == "image_text") {
             // a picture and the words that belong with it; markup in
             // render/image_text.hpp, fields read here where the linter looks
             h << hormiga::image_text_web(
                 html_escape(stage_site_asset(field_value(*n, "image"))),
-                html_escape(text(*n, "alt")), html_escape(text(*n, "heading")),
+                html_escape(text(*n, "alt")),
+                [&] {
+                    const auto mh = hormiga::motion::heading(text(*n, "heading"), cur_preset);
+                    if (mh.attr.empty()) return hormiga::icon_codes_web(mh.inner);
+                    return "<span class=\"sr-only\">" + html_escape(hormiga::motion::plain(text(*n, "heading"))) +
+                           "</span>" + hormiga::icon_codes_web(mh.inner);
+                }(),
                 site_th.icons ? hormiga::icons::svg(field_value(*n, "icon"), "ico prose-ico")
                               : std::string(),
-                web_prose_block(text(*n, "text"), "prose pre-line", false),
+                hormiga::icon_codes_web(web_prose_block(text(*n, "text"), "prose pre-line", false)),
                 field_value(*n, "side") == "right");
         } else if (n->glyph == "event_grid") {
             // the community calendar: render/web_events.cpp (cost, ages,
@@ -1499,6 +1591,10 @@ std::string HormigaApp::render_site(std::string_view lang) {
             hormiga::web::marquee(h, *n, wctx);
         } else if (n->glyph == "faq") {
             hormiga::web::faq(h, *n, wctx);
+        } else if (n->glyph == "picture") { // render/web_layers.cpp (2026-12-05)
+            hormiga::web::picture(h, *n, wctx);
+        } else if (n->glyph == "icon") {
+            hormiga::web::icon_block(h, *n, wctx);
         } else if (n->glyph == "feature") {
             hormiga::web::feature(h, *n, wctx);
         } else if (n->glyph == "directory") {
@@ -1701,7 +1797,10 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 want_ics = true;
                 ics = hormiga::ical::to_vcalendar(ics_entries, iopt, ics_stamp);
             }
-            h << "<div class=\"calwidget\" data-ics=\"calendar-"
+            /* B5 (2026-12-05): the declared `mode` reaches the widget. It
+             * never had: every calendar opened on the month grid. */
+            const std::string cmode = field_value(*n, "mode") == "month" ? "month" : "agenda";
+            h << "<div class=\"calwidget\" data-mode=\"" << cmode << "\" data-ics=\"calendar-"
               << lang << ".ics\" data-events=\""
               << html_escape(ej.dump()) << "\"></div>\n";
             std::string cap = text(*n, "caption");
@@ -1714,6 +1813,37 @@ std::string HormigaApp::render_site(std::string_view lang) {
             // in the chain must never decide whether a block is contained.
             footer_text = text(*n, "text");
         }
+    };
+
+    /* ── MOTION, INTERACTION AND LAYERS: ONE WRAPPER, EVERY BLOCK (2026-12-05) ─
+     *
+     * okf/concepts/website/motion.md and layers.md. A block that has an
+     * entrance, a loop, a hover, a reaction, a scroll or pointer depth, a blend,
+     * a place in a layered frame, or is the target of another block's reaction
+     * is wrapped once, here:
+     *
+     *   <div class="fx" id="b-NAME" data-motion data-loop data-hover
+     *        data-react-to data-react-on data-reaction style="--md --ms --pl --depth">
+     *     <div class="fx-p">   scroll parallax and pointer depth (translate)
+     *       <div class="fx-l"> loop, hover and reaction (their own properties)
+     *         …the block, exactly as it renders anywhere else…
+     *
+     * Three elements because each moves a different way at the same time, and
+     * one `transform` cannot hold an entrance, a loop and a reaction at once.
+     * A block with none of these is NOT wrapped: every site written before this
+     * renders byte for byte as it did (tools/golden_render.sh). Every value is a
+     * word from render/web_motion.hpp's lists or a clamped number; nothing a
+     * field holds reaches the page as written. */
+    const std::set<std::string> react_targets = hormiga::web::react_targets(pchain, wctx);
+    auto emit_fx = [&](const maiz::SceneNode* b, int k_in_row, int row_stagger,
+                       const std::string& extra_cls, const std::string& extra_style) {
+        const hormiga::web::Fx fx = hormiga::web::fx_open(*b, wctx, site_th.motion, k_in_row, row_stagger,
+                                                          extra_cls, extra_style, react_targets);
+        cur_preset = fx.preset; // the block's heading is split by it (web_blocks.hpp Ctx)
+        h << fx.open;
+        emit(b);
+        if (!fx.open.empty()) h << "</div></div></div>\n";
+        cur_preset.clear();
     };
 
     // ── the driver: group consecutive components by grid ROW; a row with >1
@@ -1737,30 +1867,16 @@ std::string HormigaApp::render_site(std::string_view lang) {
             // BAND styling (W1): the row's leader can give the whole row a
             // background and go full-bleed — the alternating-section look of a
             // modern site. Hero has its own banner; it never gets a band.
-            std::string bbg = field_value(*n, "band_bg");
-            bool bfull = field_value(*n, "band_full") == "1";
             std::string bimg = stage_site_asset(field_value(*n, "band_image"));
-            bool banded = n->glyph != "hero" &&
-                          ((!bbg.empty() && bbg != "none") || bfull || !bimg.empty());
-            if (banded) {
-                h << "<section class=\"band";
-                if (!bimg.empty()) h << " imaged"; // photo bg → white text
-                else if (!bbg.empty() && bbg != "none") h << " " << bbg;
-                if (bfull || !bimg.empty()) h << " full";
-                h << "\">";
-                if (!bimg.empty()) {
-                    std::string bfil = field_value(*n, "band_filter");
-                    if (bfil.empty() || bfil == "theme")
-                        bfil = site_th.filter_class();
-                    else if (bfil == "none") bfil.clear();
-                    else bfil = "f-" + bfil;
-                    h << "<div class=\"band-bg " << bfil
-                      << "\" style=\"background-image:url('"
-                      << html_escape(bimg) << "')\"></div><div class=\"band-shade\">"
-                      << "</div>";
-                }
-                h << "<div class=\"band-inner\">\n";
-            }
+            check_soft(*n, bimg, 1440, "band"); // a photo band is always full-bleed
+            /* The row's background, LAYOUT and moving ground: layers, a sticky
+             * deck or a pinned sideways row; a silent video behind it; the
+             * photo's own scroll speed and a slow drift (render/web_layers.cpp). */
+            namespace mo = hormiga::motion;
+            const hormiga::web::Band band =
+                hormiga::web::band_of(*n, wctx, bimg, site_th.filter_class(), (int)(j - i));
+            const bool banded = band.on;
+            if (banded) h << hormiga::web::band_open(band);
             /* A PLATFORM SET is a grid row holding two or more blocks that each
              * name a computer (render/download.hpp): app.js marks the visitor's
              * own and moves it first, and has nothing to hide it with. Decided
@@ -1773,7 +1889,12 @@ std::string HormigaApp::render_site(std::string_view lang) {
                          .empty())
                     ++pset_n;
             const bool pset = pset_n > 1;
-            if (j - i > 1) { // a real horizontal band
+            // the row leader's stagger lands the row's blocks one after another
+            const int rstg = (int)mo::clamp_num(field_value(*n, "motion_stagger"), 0, 2000, 0);
+            const std::vector<const maiz::SceneNode*> rowv(pchain.begin() + i, pchain.begin() + j);
+            if (hormiga::web::layout_row(h, band, rowv, rstg, emit_fx)) {
+                // layers, a deck or a pinned row: written by render/web_layers.cpp
+            } else if (j - i > 1) { // a real horizontal band
                 h << "<div class=\"wrow" << (pset ? " platform-set" : "") << "\"";
                 // the badge text rides the MARKUP: one app.js serves both languages
                 if (pset)
@@ -1785,14 +1906,14 @@ std::string HormigaApp::render_site(std::string_view lang) {
                     int span = std::clamp(
                         hormiga::doc_field_int(*pchain[k], "span", 12), 1, 12);
                     h << "<div class=\"wcol\" style=\"--span:" << span << "\">\n";
-                    emit(pchain[k]);
+                    emit_fx(pchain[k], (int)(k - i), rstg, "", "");
                     h << "</div>\n";
                 }
                 h << "</div>\n";
             } else {
-                emit(n);
+                emit_fx(n, 0, 0, "", "");
             }
-            if (banded) h << "</div></section>\n";
+            if (banded) h << hormiga::web::band_close(band);
             i = j;
         }
         h << "</main>\n";
@@ -2059,6 +2180,16 @@ std::string HormigaApp::render_site(std::string_view lang) {
            << page_file(home_slug, "es") << "\">Espa&ntilde;ol</a></p>"
               "</main></body></html>\n";
         write("index.html", rt.str());
+    }
+    {   // B6: site/assets is a mirror — what no language's latest render asked for goes
+        std::vector<std::string> gone;
+        if (int k = site_assets_pass_end(data_dir("site"), std::string(lang), &gone); k > 0) {
+            std::string list;
+            for (size_t i = 0; i < gone.size() && i < 6; ++i) list += (i ? ", " : "") + gone[i];
+            if (gone.size() > 6) list += ", ...";
+            log.push_back({"info", "render", "removed " + std::to_string(k) +
+                                                 " file(s) from site/assets that this site no longer uses: " + list});
+        }
     }
     return (data_dir("site") / ("index-" + std::string(lang) + ".html")).string();
 }

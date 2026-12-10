@@ -53,8 +53,10 @@ engine — C ABI) and **Void Maiz** (`../VoidMaiz`, the node-graph view library
    No package managers, no CDNs, no frameworks.
 6. **Privacy is enforced at seams.** Internal-notes-class fields never reach
    an Output-interface holiday — checked at the render/export seam, testable.
-   Do not add an export path that bypasses that seam. Crypto is libsodium
-   only; never hand-roll primitives, never add a fallback secret.
+   Do not add an export path that bypasses that seam. Crypto is libsodium,
+   plus mldsa-native for post-quantum signatures (Q191, 2026-12-09, through
+   `src/sync/sign.hpp` only); never hand-roll primitives, never add a
+   fallback secret.
 7. **The predecessor is referenced through `DESIGN.md` only.** The old Hormiga
    app (`../Hormiga`) is the behavioral precedent for domain workflows, but
    the OKF describes what Void Hormiga *is*, not what it replaced —

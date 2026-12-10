@@ -6,6 +6,11 @@ tags: [status:current, audience:all, confidence:asserted]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
+> **To be replaced by [Hormiga Pagina](/concepts/sections/pagina.md)** (the
+> author, 2026-12-07). Proposed, not built: until it is, this page is what
+> Notes does. Q169 is whether a note's markdown `text` gives way to paragraph
+> runes.
+
 # The brief
 
 The author, 2026-11-30: Notes should be "similar to Obsidian", and "the main

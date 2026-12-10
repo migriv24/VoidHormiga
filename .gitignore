@@ -172,3 +172,10 @@ git_secret.txt
 KEEP_HIDDEN.txt
 *.pem
 DO_NOT_MAKE_PUBLIC.txt
+
+# (2026-12-10) other build folders (build-pagina/, ...), a profile a phone
+# harness run made at the root (it holds keys), and the moving pictures, which
+# are not ours to publish (src/domain/cat_sites.hpp skips them when absent)
+build-*/
+/profile/
+demo-assets/gifs/

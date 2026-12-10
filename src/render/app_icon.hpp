@@ -2,6 +2,7 @@
  *
  * The author: "let's just use basic shapes and colors? Green Circle = maps,
  * blue square = calander, purple triangle = notes, hormiga sybmol = hormiga".
+ * Plaza (2026-12-10) is a coral diamond: a box on its corner.
  * So the icon is GEOMETRY, not a file: one function draws any of the four at
  * any size, antialiased by signed distance, and every place an icon is needed
  * takes it from here —
@@ -24,11 +25,12 @@
 
 namespace hormiga::app_icon {
 
-// the flavours' keys (phone/flavor.hpp): "full", "calendar", "maps", "notes"
+// the flavours' keys (phone/flavor.hpp): "full", "calendar", "maps", "notes", "plaza"
 inline std::uint32_t colour_of(const std::string& key) {
     if (key == "calendar") return 0x2f7fd8;
     if (key == "maps") return 0x2e9e5b;
     if (key == "notes") return 0x8a5cd1;
+    if (key == "plaza") return 0xe0533d; // coral (2026-12-10)
     return 0xd4a017; // Hormiga's amber (theme.accent's default)
 }
 
@@ -103,6 +105,12 @@ inline std::vector<std::uint8_t> render(const std::string& key, int size) {
             double shape, ink = 1e9; // the shape, and (Hormiga) the white ant on it
             if (key == "calendar") {
                 shape = sd_round_box(p, c, half * 0.92, S * 0.07);
+            } else if (key == "plaza") {
+                /* A box turned on its corner (2026-12-10): the plaza's box
+                 * figures (plaza.md §3), in the author's shapes and colours. */
+                const double k = std::sqrt(0.5);
+                const V q{c.x + (p.x - c.x + p.y - c.y) * k, c.y + (p.y - c.y - (p.x - c.x)) * k};
+                shape = sd_round_box(q, c, half * 0.70, S * 0.06);
             } else if (key == "notes") {
                 const double h = half * 1.62, w = h / std::sqrt(3.0); // equilateral, point up
                 const double top = c.y - h * 0.55;                     // its weight on the centre

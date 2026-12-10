@@ -611,6 +611,8 @@ private:
     int theme_scale = 2;    // type scale 0..4 (theme.scale)
     int theme_radius = 2;   // corner radius 0..4 (theme.radius)
     int theme_texture = 0;  // page texture 0..3 (theme.texture)
+    int theme_motion = 1;   // 0 still, 1 gentle, 2 expressive (theme.motion; website/motion.md)
+    int theme_cursor = 0;   // 0 the system pointer, 1 dot, 2 ring, 3 blend (theme.cursor)
     bool theme_dark = true; // site honors the visitor's prefers-color-scheme
     // W5 site meta (SEO + social): the deploy domain + a default description
     char site_base_url[160] = {}; // config site.base_url (absolute og:url/sitemap)
@@ -702,6 +704,10 @@ private:
     void apply_redirect();
     void draw_block_extras(const maiz::SceneNode& sel);   // Builder: featured event, order
     void draw_blocks_palette();                           // Builder: the block palette
+    // Builder inspector: a row's layout and moving ground, then a block's
+    // motion, reactions and layer place (ui/builder_motion.cpp, motion.md)
+    void draw_band_motion(const maiz::SceneNode& sel, int row, const std::string& page);
+    void draw_motion_inspector(const maiz::SceneNode& sel);
     void nested_dockspace(const char* id, const char* top, const char* left,
                           const char* center, const char* right); // panels as windows
     void open_tag_expr_editor(const maiz::SceneNode& sel);

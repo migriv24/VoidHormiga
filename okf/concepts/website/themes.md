@@ -29,6 +29,8 @@ properties, and `style.css` reads only those.
 | `theme.banner_filter`, `theme.banner_dim` | the treatment and scrim over a photo behind text |
 | `theme.grid_gap`, `theme.grid_even` | spacing step; equal-height cards per row |
 | `theme.icons` | icons beside facts (also decides the phone menu's icon) |
+| `theme.motion` | 0 still, **1 gentle** (default), 2 expressive: how much the site moves, and whether pages cross-fade ([motion](/concepts/website/motion.md), 2026-12-05) |
+| `theme.cursor` | 0 the visitor's pointer, 1 dot, 2 ring, 3 blend: a companion that trails the mouse on a computer |
 
 ## A document can wear its own theme (2026-11-18)
 

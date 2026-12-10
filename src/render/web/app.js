@@ -21,8 +21,20 @@
     var track=w.querySelector('.carousel');if(!track)return;
     var by=function(){return Math.max(track.clientWidth*0.8,240);};
     var p=w.querySelector('.prev'),n=w.querySelector('.next');
+    /* AN ARROW THAT CANNOT MOVE SAYS SO (2026-12-05). Three people on a wide
+       screen fit without scrolling, and at either end one arrow has nowhere to
+       go; both used to look pressable and do nothing, which reads as broken.
+       Now an arrow that cannot move is disabled (and dimmed by the style),
+       and both go when the whole row already fits. */
+    function state(){var max=track.scrollWidth-track.clientWidth-2;
+      if(p)p.disabled=track.scrollLeft<=1;if(n)n.disabled=track.scrollLeft>=max;
+      w.classList.toggle('fits',max<=0);}
     if(p)p.addEventListener('click',function(){track.scrollBy({left:-by(),behavior:'smooth'});});
     if(n)n.addEventListener('click',function(){track.scrollBy({left:by(),behavior:'smooth'});});
+    track.addEventListener('scroll',function(){state();},{passive:true});
+    addEventListener('resize',state);addEventListener('load',state);state();
+    // a live directory swaps its cards after load: the row may now scroll
+    if('MutationObserver'in window)new MutationObserver(state).observe(track,{childList:true});
   });
   /* click-to-play video. The page ships a poster and a button; the provider's
      iframe is created HERE, on the click, and never before — so a visitor who
@@ -188,6 +200,13 @@
     var lat=+c0[0],lon=+c0[1],z=Math.max(3,Math.min(18,+(w.dataset.zoom||13)));
     var tmpl=w.dataset.tiles||
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png'; // TEMPORARY (Q111): CARTO now wants a key
+    /* B1 (2026-12-05): OpenStreetMap refuses a request with no Referer, and it
+       refuses with a PICTURE ("Access blocked"), which loads like any tile: an
+       onerror never fires. A page opened from file:// (the app's preview, a
+       folder on a laptop) sends no Referer, so it asks for no tiles at all and
+       draws the markers and shapes on a plain ground with a line saying why. */
+    var offline=location.protocol==='file:';
+    if(offline)tmpl='';
     var cv=document.createElement('canvas');w.appendChild(cv);
     var pop=document.createElement('div');pop.className='mappop';w.appendChild(pop);
     // shape LABELS are elements over the canvas, so a label's own CSS applies
@@ -202,7 +221,9 @@
       if(sp.lx)t.style.cssText+=';'+sp.lx;
       b.appendChild(t);lay.appendChild(b);return b;});
     var at=document.createElement('div');at.className='attrib';
-    at.textContent=w.dataset.attrib||'© OpenStreetMap contributors';
+    at.textContent=offline?(document.documentElement.lang==='es'?
+        'Las calles aparecen cuando el sitio esta publicado':'Streets appear once the site is online')
+      :(w.dataset.attrib||'© OpenStreetMap contributors');
     w.appendChild(at);
     var ctx=cv.getContext('2d'),tiles={},drag=null;
     function mx(lo,zz){return (lo+180)/360*Math.pow(2,zz);}
@@ -211,7 +232,7 @@
     function ilon(x,zz){return x/Math.pow(2,zz)*360-180;}
     function ilat(y,zz){var n=Math.PI-2*Math.PI*y/Math.pow(2,zz);
       return 180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n)));}
-    function tile(zz,tx,ty){var k=zz+'/'+tx+'/'+ty;
+    function tile(zz,tx,ty){if(!tmpl)return null;var k=zz+'/'+tx+'/'+ty;
       if(tiles[k])return tiles[k].ok?tiles[k].img:null;
       var img=new Image();tiles[k]={img:img,ok:false};
       img.onload=function(){tiles[k].ok=true;draw();};
@@ -303,7 +324,10 @@
   // "add to Google Calendar"; the bar offers the .ics download. ───────────
   document.querySelectorAll('.calwidget').forEach(function(w){
     var ev=JSON.parse(w.dataset.events||'[]');
-    var mode='month',anchor=new Date();anchor.setHours(0,0,0,0);
+    /* B5 (2026-12-05): the block's `mode` (agenda | month) is the view it opens
+       in. `agenda` is a dated list at every width; Month, Week and 3 days are
+       still one press away. */
+    var mode=w.dataset.mode==='month'?'month':'agenda',anchor=new Date();anchor.setHours(0,0,0,0);
     var MN=['January','February','March','April','May','June','July','August',
             'September','October','November','December'];
     var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -324,14 +348,14 @@
     function render(){
       w.innerHTML='';
       var bar=document.createElement('div');bar.className='cal-bar';
-      [['month','Month'],['week','Week'],['3day','3 days']].forEach(function(mm){
+      [['agenda','List'],['month','Month'],['week','Week'],['3day','3 days']].forEach(function(mm){
         var b=document.createElement('button');b.textContent=mm[1];
         if(mode===mm[0])b.className='on';
         b.onclick=function(){mode=mm[0];render();};bar.appendChild(b);});
       var prev=document.createElement('button');prev.textContent='‹';
       var today=document.createElement('button');today.textContent='Today';
       var next=document.createElement('button');next.textContent='›';
-      var step=mode==='month'?0:(mode==='week'?7:3);
+      var step=(mode==='month'||mode==='agenda')?0:(mode==='week'?7:3);
       prev.onclick=function(){step?anchor.setDate(anchor.getDate()-step)
         :anchor.setMonth(anchor.getMonth()-1);render();};
       next.onclick=function(){step?anchor.setDate(anchor.getDate()+step)
@@ -357,7 +381,7 @@
          The CSS hides the table at the same breakpoint, so a browser with JS
          off still gets something legible. */
       var narrow=window.matchMedia&&window.matchMedia('(max-width:640px)').matches;
-      if(mode==='month'&&narrow){
+      if(mode==='agenda'||(mode==='month'&&narrow)){
         var ag=document.createElement('div');ag.className='agenda';
         ag.style.display='block';
         var m=anchor.getMonth(),y=anchor.getFullYear();
@@ -623,5 +647,184 @@
     var m=/^#p=(.+)$/.exec(location.hash||'');
     if(m){var want=decodeURIComponent(m[1]);var f=figs.filter(function(x){return x.getAttribute('data-name')===want;})[0];
       if(f){f.scrollIntoView();open(f);}}
+  });
+})();
+
+/* ═══ MOTION, INTERACTION AND LAYERS (2026-12-05) ═══════════════════════════
+   okf/concepts/website/motion.md and layers.md. The renderer decided every
+   effect and wrote it into the markup as a word (data-motion, data-loop,
+   data-hover, data-reaction …, render/web_motion.hpp); this only REACTS to
+   those words. The page is complete without it: every heading's sentence is in
+   its HTML, every count's number, every layer where it was put. A visitor who
+   asks for less motion, and a `theme.motion 0` site, get none of this. */
+(function(){
+  var body=document.body;
+  var still=(window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches)||
+    body.classList.contains('still');
+  var fine=window.matchMedia&&window.matchMedia('(hover:hover) and (pointer:fine)').matches;
+  var raf=window.requestAnimationFrame||function(f){return setTimeout(f,16);};
+  function onIn(el,fn,once){ // fn when el comes into view (at once without an observer)
+    if(!('IntersectionObserver'in window)){fn();return;}
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){
+      if(e.isIntersecting){fn();if(once!==false)io.disconnect();}});},{threshold:.2});
+    io.observe(el);
+  }
+
+  // ── staggered children: number the cards and tiles of a staggered block ──
+  document.querySelectorAll('.fx[data-stagger]').forEach(function(fx){
+    if(still)return;
+    var grid=fx.querySelector('.cards,.gallery,.gx-grid,.dl-set,.wrow');
+    if(!grid)return;
+    Array.prototype.forEach.call(grid.children,function(c,i){
+      c.classList.add('stg');c.style.setProperty('--ci',Math.min(i,24));});
+  });
+
+  // ── `lines`: which line is each word on? (it depends on the width) ─────
+  function lines(){document.querySelectorAll('.fx[data-motion=lines] .mt').forEach(function(mt){
+    var top=null,l=-1;mt.querySelectorAll('.wi').forEach(function(w){
+      var t=w.parentNode.offsetTop;if(t!==top){top=t;l++;}w.style.setProperty('--l',l);});});}
+  lines();
+  if('ResizeObserver'in window){var lro=new ResizeObserver(function(){raf(lines);});
+    document.querySelectorAll('.fx[data-motion=lines]').forEach(function(f){lro.observe(f);});}
+
+  // ── `rotate-words`: the slot cycles through its list ─────────────────────
+  document.querySelectorAll('.rw[data-words]').forEach(function(rw){
+    var words=(rw.getAttribute('data-words')||'').split('|');if(words.length<2||still)return;
+    var w=rw.querySelector('.rw-w'),i=0;
+    // the slot keeps the width of its widest word, so the sentence does not jump
+    var probe=document.createElement('span');probe.className='rw-w';probe.style.visibility='hidden';
+    probe.style.position='absolute';rw.appendChild(probe);var mx=0;
+    words.forEach(function(x){probe.textContent=x;mx=Math.max(mx,probe.offsetWidth);});rw.removeChild(probe);
+    if(mx)rw.style.minWidth=mx+'px';
+    setInterval(function(){
+      if(document.hidden)return;
+      w.classList.add('out');
+      setTimeout(function(){i=(i+1)%words.length;w.textContent=words[i];
+        w.classList.remove('out');w.classList.add('pre');void w.offsetWidth;w.classList.remove('pre');},380);
+    },2600);
+  });
+
+  // ── `scramble`: letters decode from random glyphs into the words ─────────
+  document.querySelectorAll('.fx[data-motion=scramble] .scr').forEach(function(sc){
+    var text=sc.getAttribute('data-text')||sc.textContent;if(still)return;
+    var G='ABCDEFGHIJKLMNOPQRSTUVWXYZ#%&*+=?!0123456789';
+    var fx=sc.closest('.fx');var delay=parseInt(getComputedStyle(fx).getPropertyValue('--md'))||0;
+    sc.textContent=text.replace(/\S/g,function(){return G[Math.random()*G.length|0];});
+    onIn(fx,function(){setTimeout(function(){
+      var f=0,n=text.length;(function tick(){
+        f++;var done=Math.floor(f/2.2);
+        sc.textContent=text.split('').map(function(ch,k){
+          return k<done||/\s/.test(ch)?ch:G[Math.random()*G.length|0];}).join('');
+        if(done<n)raf(tick);else sc.textContent=text;})();},delay);});
+  });
+
+  // ── count-up stats: the final number is already on the page ──────────────
+  document.querySelectorAll('.stat-num[data-count]').forEach(function(el){
+    if(still)return;
+    var to=parseFloat(el.getAttribute('data-count'))||0,dec=+el.getAttribute('data-dec')||0;
+    var pre=el.getAttribute('data-pre')||'',suf=el.getAttribute('data-suf')||'',grp=el.hasAttribute('data-group');
+    function fmt(v){var s=v.toFixed(dec);if(grp){var p=s.split('.');p[0]=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,',');s=p.join('.');}
+      return pre+s+suf;}
+    var final=el.textContent;el.textContent=fmt(0);
+    onIn(el,function(){var t0=null,D=1600;(function step(t){if(t0===null)t0=t;var k=Math.min(1,(t-t0)/D);
+      var e=1-Math.pow(1-k,3);el.textContent=k<1?fmt(to*e):final;if(k<1)raf(step);})(performance.now());});
+  });
+
+  // ── REACTIONS: a block does something when another is touched ────────────
+  document.querySelectorAll('.fx[data-react-to]').forEach(function(me){
+    var trig=document.getElementById(me.getAttribute('data-react-to'));if(!trig)return;
+    var on=me.getAttribute('data-react-on')||'hover';
+    function set(v){me.classList.toggle('re-on',v);}
+    // a one-shot reaction (jump, shake, pulse) plays again on the next touch
+    function again(){me.classList.remove('re-on');void me.offsetWidth;me.classList.add('re-on');}
+    var oneshot=/^(jump|shake|pulse)$/.test(me.getAttribute('data-reaction'));
+    if(on==='click'){trig.addEventListener('click',function(){oneshot?again():set(!me.classList.contains('re-on'));});
+      trig.style.cursor='pointer';}
+    else if(on==='view'){onIn(trig,function(){oneshot?again():set(true);});}
+    else{
+      trig.addEventListener('mouseenter',function(){oneshot?again():set(true);});
+      trig.addEventListener('mouseleave',function(){if(!oneshot)set(false);});
+      trig.addEventListener('focusin',function(){oneshot?again():set(true);});
+      trig.addEventListener('focusout',function(){if(!oneshot)set(false);});
+    }
+  });
+
+  // ── HOVER that follows the pointer: tilt, spotlight, magnetic ───────────
+  if(fine&&!still)document.querySelectorAll('.fx[data-hover=tilt],.fx[data-hover=spotlight],.fx[data-hover=magnetic]').forEach(function(fx){
+    var kind=fx.getAttribute('data-hover'),l=fx.querySelector('.fx-l');
+    fx.addEventListener('pointermove',function(e){
+      var r=fx.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+      l.style.setProperty('--mx',(x*100)+'%');l.style.setProperty('--my',(y*100)+'%');
+      if(kind==='tilt'){fx.classList.add('tilting');
+        l.style.setProperty('--ry',((x-.5)*12)+'deg');l.style.setProperty('--rx',((.5-y)*10)+'deg');}
+      if(kind==='magnetic'){l.style.setProperty('--tx',((x-.5)*14)+'px');l.style.setProperty('--ty',((y-.5)*10)+'px');}
+    });
+    fx.addEventListener('pointerleave',function(){fx.classList.remove('tilting');
+      ['--rx','--ry','--tx','--ty'].forEach(function(p){l.style.removeProperty(p);});});
+  });
+
+  // ── POINTER DEPTH and the TRAIL share one spring-smoothed pointer ────────
+  var deep=document.querySelectorAll('.fx[data-depth]').length>0;
+  var trail=null,cur=body.className.match(/cursor-(dot|ring|blend)/);
+  if(cur&&fine&&!still){trail=document.createElement('div');trail.className='cursor-trail';
+    trail.setAttribute('aria-hidden','true');body.appendChild(trail);
+    document.addEventListener('mouseover',function(e){
+      trail.classList.toggle('over',!!(e.target.closest&&e.target.closest('a,button,summary,input,label,.fx[data-hover]')));});
+    document.addEventListener('mouseleave',function(){trail.classList.remove('on');});}
+  if((deep||trail)&&fine&&!still){
+    var tx=innerWidth/2,ty=innerHeight/2,x=tx,y=ty,vx=0,vy=0,run=false;
+    function loop(){ // spring: stiffness .12, damping .72 (the benchmark's mouse store, generically)
+      vx=(vx+(tx-x)*.12)*.72;vy=(vy+(ty-y)*.12)*.72;x+=vx;y+=vy;
+      if(trail)trail.style.transform='translate('+x+'px,'+y+'px)';
+      if(deep){var r=document.documentElement.style;
+        r.setProperty('--px',((x/innerWidth)*2-1).toFixed(3));r.setProperty('--py',((y/innerHeight)*2-1).toFixed(3));}
+      if(Math.abs(vx)+Math.abs(vy)+Math.abs(tx-x)+Math.abs(ty-y)>.1)raf(loop);else run=false;}
+    document.addEventListener('pointermove',function(e){if(e.pointerType!=='mouse')return;
+      tx=e.clientX;ty=e.clientY;if(trail)trail.classList.add('on');if(!run){run=true;raf(loop);}},{passive:true});
+  }
+
+  // ── SCROLL: pinned rows, reading progress, and parallax where CSS cannot ─
+  var pins=[].slice.call(document.querySelectorAll('.band.pin'));
+  var hasSDA=window.CSS&&CSS.supports&&CSS.supports('animation-timeline:view()');
+  var pars=hasSDA?[]:[].slice.call(document.querySelectorAll('.fx[data-parallax]>.fx-p,.hero-bg.par,.band-bg.par'));
+  var bar=null;
+  if(!still&&document.querySelector('.subnav')){bar=document.createElement('div');bar.className='readbar';
+    bar.setAttribute('aria-hidden','true');body.appendChild(bar);}
+  if(!still&&(pins.length||pars.length||bar)){
+    var ticking=false;
+    function onScroll(){ticking=false;var vh=innerHeight;
+      pins.forEach(function(b){var row=b.querySelector('.pin-row'),st=b.querySelector('.pin-stick');if(!row||!st)return;
+        var r=b.getBoundingClientRect(),span=r.height-vh,k=span>0?Math.min(1,Math.max(0,-r.top/span)):0;
+        var dist=Math.max(0,row.scrollWidth-st.clientWidth);row.style.transform='translateX('+(-k*dist)+'px)';});
+      pars.forEach(function(p){var host=p.classList.contains('fx-p')?p.parentNode:p;
+        var r=host.getBoundingClientRect(),k=(r.top+r.height/2-vh/2)/(vh/2+r.height/2);
+        var pl=parseFloat(getComputedStyle(host).getPropertyValue('--pl'))||1;
+        k=Math.max(-1,Math.min(1,k));
+        p.style.transform=p.classList.contains('fx-p')?'translateY('+(k*pl*56)+'px)':'translateY('+(k*pl*-9)+'%) scale(1.2)';});
+      if(bar){var d=document.documentElement,h=d.scrollHeight-vh;bar.style.transform='scaleX('+(h>0?Math.min(1,scrollY/h):0)+')';}
+    }
+    /* A PINNED BAND IS AS TALL AS ITS ROW HAS TO TRAVEL (2026-12-05). The
+       stylesheet can only guess from the number of blocks, and four cards
+       guessed at nearly three screens of scrolling for one screen of sideways
+       travel. Here the real distance is known: one screen to hold still in,
+       plus the row's overflow. Only while the row is actually pinned (not on a
+       phone, where the band is a swipeable track and keeps its own height). */
+    function sizePins(){pins.forEach(function(b){var row=b.querySelector('.pin-row'),st=b.querySelector('.pin-stick');
+      if(!row||!st)return;b.style.height='';
+      if(getComputedStyle(st).position!=='sticky')return;
+      b.style.height=Math.round(innerHeight+Math.max(0,row.scrollWidth-st.clientWidth))+'px';});}
+    sizePins();addEventListener('load',function(){sizePins();onScroll();});
+    addEventListener('scroll',function(){if(!ticking){ticking=true;raf(onScroll);}},{passive:true});
+    addEventListener('resize',function(){sizePins();onScroll();});onScroll();
+  }
+
+  // ── BACKGROUND VIDEO: the poster for anyone who asks for less ────────────
+  var save=navigator.connection&&navigator.connection.saveData;
+  document.querySelectorAll('video.bgvid').forEach(function(v){
+    if(still||save){v.removeAttribute('autoplay');try{v.pause();}catch(e){}
+      if(!v.getAttribute('poster'))v.style.display='none';return;}
+    // off screen it pauses: a looping video nobody can see is a battery spent
+    if('IntersectionObserver'in window)new IntersectionObserver(function(es){es.forEach(function(e){
+      if(e.isIntersecting){var p=v.play();if(p&&p.catch)p.catch(function(){});}else v.pause();});}).observe(v);
   });
 })();

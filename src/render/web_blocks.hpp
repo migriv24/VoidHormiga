@@ -26,6 +26,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace hormiga::web {
 
@@ -56,6 +57,9 @@ struct Ctx {
     // a link target as an href: a page slug becomes that page's file in this
     // language; a URL is itself (site.cpp's link_href)
     std::function<std::string(const std::string&)> link;
+    // the TEXT PRESET of the block being written (render/web_motion.hpp), or
+    // empty: a block's heading is split by it. Set by the row driver per block.
+    const std::string* preset = nullptr;
 
     // a data rune's printed title: title_<lang>, else the humanized slug
     std::string title_of(const maiz::SceneNode& n) const;
@@ -71,6 +75,40 @@ void gallery(std::ostream& h, const maiz::SceneNode& n, const Ctx& c);    // web
 void marquee(std::ostream& h, const maiz::SceneNode& n, const Ctx& c);    // web_extra.cpp
 void faq(std::ostream& h, const maiz::SceneNode& n, const Ctx& c);        // web_extra.cpp
 void feature(std::ostream& h, const maiz::SceneNode& n, const Ctx& c);    // web_extra.cpp
+void picture(std::ostream& h, const maiz::SceneNode& n, const Ctx& c);    // web_layers.cpp
+void icon_block(std::ostream& h, const maiz::SceneNode& n, const Ctx& c); // web_layers.cpp
+
+/* ── motion and layers around ANY block (web_layers.cpp, motion.md) ─────────
+ * The row driver in site.cpp asks these; they decide, it writes. */
+// the blocks on this page some other block reacts to (a react_to that names a
+// block not on the page is said in the log and dropped)
+std::set<std::string> react_targets(const std::vector<const maiz::SceneNode*>& page, const Ctx& c);
+// the opening of a block's motion wrapper, `.fx > .fx-p > .fx-l`, or "" when
+// the block has nothing that moves (then it is not wrapped at all: a site with
+// no motion renders byte for byte as before). `preset` is its heading's text
+// preset. The caller closes a non-empty `open` with three </div>.
+struct Fx {
+    std::string open, preset;
+};
+Fx fx_open(const maiz::SceneNode& b, const Ctx& c, int motion_level, int k_in_row, int row_stagger,
+           const std::string& extra_cls, const std::string& extra_style,
+           const std::set<std::string>& targets);
+// a row's band: its background, its media, its layout
+struct Band {
+    bool on = false;      // is the row a <section class="band">?
+    std::string bg, img, vid, filter, drift, layout, height;
+    bool full = false;
+    double speed = 0;
+    int count = 1;        // blocks in the row
+};
+Band band_of(const maiz::SceneNode& leader, const Ctx& c, const std::string& staged_img,
+             const char* theme_filter, int count);
+std::string band_open(const Band& b);
+std::string band_close(const Band& b);
+// a `stack`, `deck` or `pin` row; false (and nothing written) for the grid
+using EmitFx = std::function<void(const maiz::SceneNode*, int, int, const std::string&, const std::string&)>;
+bool layout_row(std::ostream& h, const Band& b, const std::vector<const maiz::SceneNode*>& row, int row_stagger,
+                const EmitFx& emit_fx);
 
 /* ── small pure helpers, shared and tested ──────────────────────────────── */
 

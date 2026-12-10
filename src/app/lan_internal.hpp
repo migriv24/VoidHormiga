@@ -9,6 +9,7 @@
 
 #include "app/app_internal.hpp"
 #include "app/lan_share.hpp"
+#include "app/plaza_device.hpp"
 #include "app/paths.hpp"
 #include "platform/miga.hpp"
 #include "sync/peer.hpp"
@@ -202,6 +203,7 @@ inline bool add_member_doc(const RegisterFn& reg, const fs::path& file, const Re
     set("color", who.color);
     set("fingerprint", who.fingerprint);
     set("public_key", hormiga::lan::b64(who.public_key));
+    set("kem", who.kem);
     if (!existing || hormiga::field_value(*existing, "role").empty()) set("role", role);
     if (!existing || hormiga::field_value(*existing, "joined").empty()) set("joined", today());
     if (!existing) set("invited_by", invited_by);
@@ -228,11 +230,33 @@ inline Request request_from(const hormiga::profile::Profile& p) {
     r.color = p.color;
     r.public_key = p.public_key;
     r.fingerprint = hormiga::sync::fingerprint_of(p.public_key);
+    r.kem = hormiga::sync::kem_fingerprint_of(p.kem_public);
     r.avatar_png = hormiga::profile::avatar_png(p);
 #ifdef HORMIGA_VERSION
     r.app = HORMIGA_VERSION;
 #endif
     return r;
+}
+
+/* ── WHO A MEMBER IS, SINCE THE ECC RULING (2026-12-08) ───────────────────
+ * A member row names an X25519 key, and anyone who can break X25519 can
+ * claim it. A row that also has `kem` names the X-Wing key its holder proved
+ * at the join; a link whose handshake proved a different one is refused. A
+ * row from before has no `kem` and is admitted as before (by the room proof):
+ * the member's next join writes it (Q180). Call with rt.mu held. */
+inline void pin_kems(LanRuntime& rt) {
+    rt.member_kems.clear();
+    for (const auto& row : rt.member_rows)
+        if (auto f = row.find("fingerprint"), k = row.find("kem");
+            f != row.end() && k != row.end() && !k->second.empty())
+            rt.member_kems[f->second] = k->second;
+}
+
+/* Call WITHOUT rt.mu held. `proven_kem` is Session::peer_kem_key(). */
+inline bool kem_matches(LanRuntime& rt, const std::string& fp, const std::string& proven_kem) {
+    std::lock_guard<std::mutex> lk(rt.mu);
+    auto it = rt.member_kems.find(fp);
+    return it == rt.member_kems.end() || it->second == hormiga::sync::kem_fingerprint_of(proven_kem);
 }
 
 inline bool is_timeout(const std::string& err) {
@@ -248,6 +272,12 @@ struct HostJob {
     fs::path members_file;
     RegisterFn reg;
     std::string host_user;
+    /* Who may get what (2026-12-09): the Plaza book as sharing began, this
+     * database's file name (what the book names), and the right this device
+     * holds, which no joiner is given more of. */
+    hormiga::plaza::Book book;
+    std::string db_file;
+    hormiga::plaza::Right held = hormiga::plaza::Right::share;
 };
 
 void host_loop(HostJob job);

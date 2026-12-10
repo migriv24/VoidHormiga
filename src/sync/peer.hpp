@@ -35,6 +35,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -148,27 +149,122 @@ private:
 /* --- identity and the short authentication string ------------------------ */
 
 struct KeyPair {
-    std::string public_key;  // 32 raw bytes
+    std::string public_key;  // 32 raw bytes, X25519: an identifier, and padding under the X-Wing key
     std::string secret_key;  // 32 raw bytes -- NEVER transmitted, never logged
+    /* 2026-12-08: the key that authenticates. X-Wing (ML-KEM-768 + X25519),
+     * drawn independently of the X25519 pair above. The secret is the 32-byte
+     * seed; the public half is 1216 bytes and follows from it. */
+    std::string kem_public;  // 1216 raw bytes
+    std::string kem_secret;  // 32 raw bytes -- NEVER transmitted, never logged
 };
 
-KeyPair generate_keypair();
-std::string fingerprint_of(const std::string& public_key);
+KeyPair generate_keypair();  // both pairs
+std::string new_kem_secret();                               // a fresh 32-byte seed
+std::string kem_public_of(const std::string& kem_secret);  // "" if the seed is malformed
+std::string fingerprint_of(const std::string& public_key);  // 16 hex, the X25519 key's (a name, not a proof)
+/* 32 hex characters naming an X-Wing public key: what a registry row or a
+ * station line PINS. Since the ruling that elliptic curves may fall, the
+ * X25519 fingerprint above can be claimed by anyone who can break X25519; a
+ * peer is who it is by the X-Wing key it proved in the handshake. */
+std::string kem_fingerprint_of(const std::string& kem_public);
 
-/* The SAS: six characters both ends compute independently from BOTH public
- * keys, compared out of band by two humans in the same room.
+/* The SAS (short authentication string): six characters both ends compute
+ * from the handshake, compared by two humans in the same room at a join.
  *
- * This is not a pairing code and the difference is the entire security
- * property. A code that device A generates and device B types travels over the
- * channel being attacked, so it cannot authenticate that channel. The SAS is
- * derived from key material after it is exchanged and compared OFF the channel;
- * a machine-in-the-middle who substituted keys produces two different strings
- * and has no way to make them agree.
+ * Not a pairing code: a code one device shows and the other types travels over
+ * the channel being attacked. The SAS is compared OFF the channel. Since
+ * protocol 3 it is a hash of the whole transcript and of two nonces, the
+ * dialler's committed before the listener's is seen and revealed after
+ * (MANA-IV, as Bluetooth's numeric comparison does), so a machine in the
+ * middle gets one blind guess in 31^6 at making the two screens agree, rather
+ * than a search over keys. It comes from Session::connect/adopt; there is no
+ * function of two public keys any more. Alphabet excludes 0/O/1/I/L because
+ * these characters get read aloud. */
+
+/* --- reaching and being reached (2026-12-05) ------------------------------ */
+
+/* ── A PORT ON THE INTERNET IS TALKED TO BY STRANGERS ───────────────────────
  *
- * Symmetric by construction: the two keys are sorted before hashing, so both
- * ends get the same answer without agreeing who is "first". Alphabet excludes
- * 0/O/1/I/L because these characters get read aloud. */
-std::string short_auth_string(const std::string& pk_a, const std::string& pk_b);
+ * Until a station existed, every listener here faced one Wi-Fi: it bound, took
+ * ONE connection, closed, and bound again, and it ran the handshake with no
+ * deadline. On a public address an internet scanner opens the port and says
+ * nothing, and that one silence held the listener -- so no member could connect
+ * until a restart (station review B1, B2). Now:
+ *
+ *   - one socket, bound once, with a real backlog, dual-stack where the system
+ *     has IPv6;
+ *   - `wait` only ACCEPTS. The handshake runs wherever the caller puts it (its
+ *     own thread), under `kHandshakeDeadlineMs`, so a silent peer costs one
+ *     slot for five seconds and nothing else;
+ *   - slots are capped in total and per address, and a connection over either
+ *     cap is closed at once, before a byte is read.
+ *
+ * A slot is held from accept until the caller says the peer has proven it
+ * belongs (`Session::release_slot`, after the room proof) or the session
+ * closes. The handshake alone proves nothing: anyone can complete it, so
+ * freeing the slot there left every stranger past it uncounted (security
+ * review A1, 2026-12-08). Members are then capped by the caller's own count. */
+inline constexpr int kHandshakeDeadlineMs = 5000;
+inline constexpr int kConnectDeadlineMs = 5000;
+
+class Session;
+
+/* An accepted connection that has not been through the handshake yet. Move
+ * only; closes its socket and frees its slot if nobody adopts it. */
+class Accepted {
+public:
+    Accepted() = default;
+    ~Accepted();
+    Accepted(Accepted&& o) noexcept;
+    Accepted& operator=(Accepted&& o) noexcept;
+    Accepted(const Accepted&) = delete;
+    Accepted& operator=(const Accepted&) = delete;
+    bool valid() const;
+    std::string address;  // the peer's, as text (an IPv4-mapped IPv6 is shown as IPv4)
+
+private:
+    friend class Listener;
+    friend class Session;
+    std::uintptr_t sock_ = ~std::uintptr_t(0);
+    std::shared_ptr<void> slot_;
+};
+
+/* What a per-sender limit counts: an IPv4 address as it is, an IPv6 address
+ * by its /64 ("2001:db8:1:2::/64"), since one machine is given a whole /64. */
+std::string sender_group(const std::string& address);
+
+/* At namespace scope, not nested: GCC refuses `= {}` as a default argument
+ * for a nested struct with member initialisers inside its own class. */
+struct ListenerLimits {
+    int in_flight = 32;    // handshakes at once, from anyone
+    int per_address = 4;   // handshakes at once, from one address
+};
+
+class Listener {
+public:
+    using Limits = ListenerLimits;
+    Listener();
+    ~Listener();
+    Listener(const Listener&) = delete;
+    Listener& operator=(const Listener&) = delete;
+
+    /* Bind `port` on every address (IPv6 and IPv4 where the system allows both,
+     * else IPv4) and listen. Port 0 picks a free one; `port()` says which. */
+    bool open(std::uint16_t port, std::string* error = nullptr, Limits limits = {});
+    void close();
+    bool is_open() const;
+    std::uint16_t port() const;
+
+    /* Wait up to `timeout_ms` for a connection within the limits. False on a
+     * timeout (`error` empty) or a failure (`error` says what). Connections over
+     * a limit are closed here and counted in `refused()`, never returned. */
+    bool wait(Accepted& out, int timeout_ms, std::string* error = nullptr);
+    std::uint64_t refused() const;
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> p_;
+};
 
 /* --- the sealed stream --------------------------------------------------- */
 
@@ -183,14 +279,47 @@ public:
 
     /* Dial a peer and complete the handshake. On success `sas` holds the six
      * characters for the humans to compare -- the caller MUST NOT send anything
-     * sensitive before that comparison happens. */
+     * sensitive before that comparison happens.
+     *
+     * `host` is an IPv4 or IPv6 literal or a NAME (2026-12-05: a station has a
+     * domain). Each address the name resolves to is tried in turn; each gets
+     * `kConnectDeadlineMs` to answer and `kHandshakeDeadlineMs` to finish the
+     * greeting. The session comes back with no timeout set, as before. */
     bool connect(const std::string& host, std::uint16_t port, const KeyPair& self,
                  std::string& peer_public_key, std::string& sas, std::string* error = nullptr);
 
     /* Accept one inbound connection on `port` and complete the handshake.
-     * Blocks up to `timeout_ms`. */
+     * Blocks up to `timeout_ms` for a connection, then up to
+     * `kHandshakeDeadlineMs` for the greeting. For the join's short-lived port;
+     * a member listener uses `Listener` and `adopt`. */
     bool accept_one(std::uint16_t port, const KeyPair& self, std::string& peer_public_key,
                     std::string& sas, int timeout_ms, std::string* error = nullptr);
+
+    /* Run the server side of the handshake on a connection `Listener::wait`
+     * accepted, within `deadline_ms` in all (not per read). On failure the
+     * connection's slot is freed; on success the session keeps it until
+     * `release_slot()` or `close()`, because the handshake proves nothing. */
+    bool adopt(Accepted&& in, const KeyPair& self, std::string& peer_public_key, std::string& sas,
+               std::string* error = nullptr, int deadline_ms = kHandshakeDeadlineMs);
+
+    /* The X-Wing public key the peer proved it holds in the handshake (1216
+     * bytes; empty when closed). `peer_public_key` from connect/adopt is the
+     * X25519 key it NAMED; this is the one it could not have faked without
+     * breaking ML-KEM as well. Pin `kem_fingerprint_of(peer_kem_key())`. */
+    const std::string& peer_kem_key() const;
+
+    /* 32 bytes that only the two ends of THIS session know, fresh each time
+     * (the handshake's exporter). A proof made inside the session (the room
+     * proof) is bound to it, so a recorded proof is worth nothing on another
+     * connection; the six-character SAS is too short to bind to. */
+    const std::string& channel_binding() const;
+
+    /* Ask the operating system to probe an idle link (TCP keepalive: first probe
+     * after ~25 s of silence). A member link to a station crosses home and
+     * mobile NAT, which forgets a quiet connection in 30 s to 5 min; the probes
+     * keep its mapping alive and find a dead peer without our protocol saying
+     * anything (station review B4). */
+    void keep_alive();
 
     /* Called after each sealed chunk with the bytes moved so far and the whole
      * message's size (0 while receiving: the stream does not say how long a
@@ -208,6 +337,14 @@ public:
      * default). A join waits on a person to click Allow, and a thread that can
      * never time out is a thread that can never be cancelled. */
     void set_timeout_ms(int ms);
+    /* One deadline for every `receive` from now: after `ms`, a receive fails
+     * however slowly bytes keep arriving. 0 clears it. For a step a stranger
+     * may stall on purpose, such as the room proof (2026-12-08). */
+    void set_deadline_ms(int ms);
+    /* A session that `adopt` made still holds its listener slot, so strangers
+     * who finished the handshake (which proves nothing) are still counted.
+     * Release it once the peer has proven it belongs. */
+    void release_slot();
     void close();
     bool open() const;
 

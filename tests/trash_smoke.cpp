@@ -173,6 +173,21 @@ int main() {
         CHECK(!hormiga::bestow::covers(*s.find("all"), *s.find("melody")));
     }
 
+    // ── a layer's colour is given live, never written (2026-12-07) ───────────
+    CHECK(run(core, {"set work bestows \"area:work, billable, color:teal\""}));
+    s = project(core);
+    {
+        namespace bw = hormiga::bestow;
+        const auto written = bw::written_tags(*s.find("work"));
+        CHECK(written.size() == 2 && written[0] == "area:work" && written[1] == "billable");
+        CHECK(bw::live_only("color:teal") && !bw::live_only("billable"));
+        const auto colours = bw::given_values(s, "color");
+        CHECK(colours.count("standup") && colours.at("standup") == "teal"); // on the layer: coloured
+        CHECK(!colours.count("party"));                                     // not on it: not
+        CHECK(!tk::tagged(*s.find("standup"), "color:teal"));               // and nothing was written
+        CHECK(std::string(bw::giver_noun("calview")) == "layer" && std::string(bw::receivers_phrase("calview")) == "on it");
+    }
+
     // ── a detail cannot start another field or another moment ───────────────
     CHECK(tk::history_line("t", "evolved", "a|b\nc") == "t|evolved|a/b c");
 

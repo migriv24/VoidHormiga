@@ -27,6 +27,12 @@ If you are reading the OKF for the first time, read this folder before
 - [Data model](/concepts/foundation/data-model.md) — the five kinds of thing an
   outreach org runs on, as glyphs; tag axes and temper hygiene; relations as
   edges.
+- [Network posture](/concepts/foundation/network-posture.md) — **2026-12-03**:
+  local-first, mesh-optimal, internet-capable. What loosened (the internet is
+  a supported path, a station may be trusted by choice), what did not move at
+  all (end-to-end encryption, private runes, the privacy seams, libsodium
+  only), the three tests every networking feature must pass, and why every
+  other Hormiga user is assumed hostile.
 - [What may be public](/concepts/foundation/what-may-be-public.md) — **read
   before writing down anything a real deployment told you.** Only Hormiga's
   development is committed: no report about a database, no client or person,

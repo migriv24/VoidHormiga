@@ -165,7 +165,11 @@ layer selected — from the sheet, the +, Tasks — is put on it.
 (`domain/bestow.hpp`): a `calview` has a `bestows` field, the tags it gives.
 Putting something on the layer writes them with the layer's own tag, and the
 layer's page has *Give them to the N already on it*. The tag editor's *given by*
-reads layers too, so a bestowed tag points at its layer.
+reads layers too, so a bestowed tag points at its layer. **A `color:` a layer
+gives is live, as a shape's is** (2026-12-07): it colours what is on the layer
+and is never written, so a thing taken off the layer loses it. Before that it
+was written as a real tag. See [Pagina](/concepts/sections/pagina.md), which
+found it.
 
 **Tasks swipe** (`calapp_tasks.cpp`): a row swiped left shows **Edit**,
 **Evolve** and **Delete**; the box on its left ticks it done. Delete is not

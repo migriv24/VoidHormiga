@@ -41,6 +41,8 @@
 #include "render/text.hpp"
 #include "render/event_facts.hpp" // cost, ages, register
 #include "render/extra_blocks.hpp" // marquee, faq, feature
+#include "render/icon_codes.hpp"   // `:name:` symbols written inside text
+#include "render/web_motion.hpp"   // a text preset's marks, dropped for an inbox
 #include "render/theme.hpp"
 #include "json.hpp"
 #include "lucide_icons.hpp"
@@ -65,7 +67,19 @@ std::string HormigaApp::render_preview(std::string_view lang) {
     const std::string alt = (lang == "en") ? "_es" : "_en";
     auto text = [&](const maiz::SceneNode& n, const char* base) {
         std::string v = field_value(n, base + suf);
-        return v.empty() ? field_value(n, base + alt) : v; // bilingual fallback
+        if (v.empty()) v = field_value(n, base + alt); // bilingual fallback
+        /* WHAT A MOVING HEADING SAYS IN AN INBOX (2026-12-05, motion.md). A
+         * heading with a text preset may carry its own marks -- `*highlight*`,
+         * `[rotating / words]` -- which the website turns into motion. An email
+         * does not move, so it prints the sentence: the marks are dropped and
+         * a rotating slot keeps its first word. */
+        if ((std::strcmp(base, "title") == 0 || std::strcmp(base, "heading") == 0 ||
+             (std::strcmp(base, "text") == 0 && n.glyph == "quote")) &&
+            hormiga::motion::is_text_preset(field_value(n, "motion")))
+            v = hormiga::motion::plain(v);
+        /* `:heart:` in any text is the curated list's emoji here, or nothing:
+         * Gmail strips inline SVG (render/icon_codes.hpp). */
+        return v.find(':') == std::string::npos ? v : hormiga::icon_codes_email(v);
     };
     /* A bilingual field with a graceful past: `summary_en` if present, else the
      * other language, else the original single-valued `summary`. Nothing that
@@ -90,7 +104,10 @@ std::string HormigaApp::render_preview(std::string_view lang) {
      * a float triple the Style tab edits; in a HEADLESS render nobody has ever
      * touched it, so an agent's newsletter arrived in the struct's default gold
      * whatever the organization had configured. */
-    const SiteTheme th = read_site_theme(core);
+    /* The document's own theme, as on the website (B2, 2026-12-05). The app
+     * re-renders this beside the site on every edit, so a newsletter of a
+     * document with `<doc>:theme.*` keys showed the organization's look. */
+    const SiteTheme th = read_site_theme(core, cur_doc);
     /* THE NEWSLETTER'S OWN THEME (2026-09-15; render/email_theme.hpp). `et` is
      * not const on purpose: a band renders its blocks with a variant of it, and
      * `acc` is a REFERENCE so every accent written inside a band follows it.
@@ -875,6 +892,50 @@ std::string HormigaApp::render_preview(std::string_view lang) {
             if (!cap.empty())
                 html << "<p style=\"color:" << et.cap << ";margin:8px 0\">" << prose(cap)
                      << "</p>\n";
+        } else if (n->glyph == "picture") {
+            /* A PICTURE IN AN INBOX (2026-12-05, layers.md): the image at the
+             * width of its cell, and its caption. Where it sat in a layered
+             * band, how it floated, what it reacted to: all page behaviour, and
+             * an email draws the row as a stack of what it holds. `fit`,
+             * `shape` and `shadow` are kept to what every client honours: a
+             * round corner, nothing else. */
+            const std::string ppath = field_value(*n, "image");
+            const std::string psrc = image_at(ppath);
+            if (!ppath.empty() && psrc.empty())
+                log.push_back({"warn", "render",
+                               n->name + ": this picture was not found (no public url, and no "
+                               "file at " + ppath + "), so the newsletter leaves it out."});
+            if (!psrc.empty()) {
+                const std::string pshape = field_value(*n, "shape");
+                const char* rad = pshape == "circle" ? ";border-radius:50%"
+                                  : (pshape == "rounded" || pshape == "blob" || pshape == "arch")
+                                      ? ";border-radius:16px"
+                                      : "";
+                html << "<img src=\"" << html_escape(psrc) << "\" alt=\""
+                     << html_escape(text(*n, "alt")) << "\" width=\"" << cell_px
+                     << "\" style=\"display:block;width:100%;max-width:" << cell_px
+                     << "px;height:auto;border:0;margin:12px 0 4px" << rad << local_mark(psrc)
+                     << "\">\n";
+                const std::string pcap = text(*n, "caption");
+                if (!pcap.empty())
+                    html << "<p style=\"color:" << et.cap << ";margin:4px 0 12px;font-size:13px\">"
+                         << prose(pcap) << "</p>\n";
+            }
+        } else if (n->glyph == "icon") {
+            /* A SYMBOL IN AN INBOX: the curated list's emoji and its words, or
+             * the words alone. Gmail strips inline SVG (render/icon_set.hpp);
+             * `icon_size`, `icon_style` and `icon_color` style a drawn symbol,
+             * and an emoji has its own colours. */
+            const char* iemo = hormiga::iconset::emoji(field_value(*n, "icon"));
+            const std::string ilab = text(*n, "label");
+            if (*iemo || !ilab.empty())
+                html << "<div style=\"text-align:center;margin:12px 0\">"
+                     << (*iemo ? "<div style=\"font-size:30px;line-height:1.2\">" + std::string(iemo) + "</div>"
+                               : std::string())
+                     << (ilab.empty() ? std::string()
+                                      : "<div style=\"color:" + et.ink + ";font-size:14px\">" +
+                                            html_escape(ilab) + "</div>")
+                     << "</div>\n";
         } else if (n->glyph == "image_text") {
             /* A picture and the words that belong with it. An email cannot load
              * a local file, so the image is found by its path and published by

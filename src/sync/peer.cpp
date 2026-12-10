@@ -1,6 +1,6 @@
-/* peer.cpp — the LAN transport's guts: a multicast beacon, an X25519
+/* peer.cpp — the LAN transport's guts: a multicast beacon, a post-quantum
  * handshake with an out-of-band short authentication string, and a sealed
- * length-prefixed stream.
+ * length-prefixed stream. The keys and the handshake are in handshake.cpp.
  *
  * See peer.hpp for why the beacon is hand-rolled and the crypto is not.
  */
@@ -8,26 +8,12 @@
 
 #include "voidmaiz/lan.hpp"  // which interfaces are the LAN: the beacon goes out on each
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <iphlpapi.h>  // the default gateways: on a phone's hotspot, the phone
-using socket_t = SOCKET;
-#define HZ_BAD_SOCKET INVALID_SOCKET
-#define hz_close closesocket
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-using socket_t = int;
-#define HZ_BAD_SOCKET (-1)
-#define hz_close ::close
-#endif
+#include "sync/peer_internal.hpp"  // the socket type, the shared helpers, the handshake
 
 #include <sodium.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -37,11 +23,9 @@ using socket_t = int;
 #include <thread>
 
 namespace hormiga::sync {
+using namespace internal;
 namespace {
 
-constexpr char kMagic[4] = {'H', 'R', 'M', 'G'};
-constexpr unsigned char kProtocol = 1;
-constexpr std::size_t kChunk = 60 * 1024;   // plaintext bytes per sealed frame
 constexpr std::size_t kMaxFrame = 1 << 20;  // refuse an absurd length prefix
 
 std::int64_t now_s() {
@@ -50,36 +34,11 @@ std::int64_t now_s() {
         .count();
 }
 
-bool sodium_ready() {
-    static const bool ok = (sodium_init() >= 0);
-    return ok;
-}
 
 /* Winsock needs a process-wide startup and the preview server may or may not
  * have done it. WSAStartup is reference-counted, so calling it once here from a
  * function-local static is correct regardless of who else called it. */
-bool net_ready() {
-#ifdef _WIN32
-    static const bool ok = [] {
-        WSADATA w;
-        return WSAStartup(MAKEWORD(2, 2), &w) == 0;
-    }();
-    return ok;
-#else
-    return true;
-#endif
-}
 
-std::string hex(const unsigned char* p, std::size_t n) {
-    static const char* d = "0123456789abcdef";
-    std::string out;
-    out.reserve(n * 2);
-    for (std::size_t i = 0; i < n; i++) {
-        out.push_back(d[p[i] >> 4]);
-        out.push_back(d[p[i] & 15]);
-    }
-    return out;
-}
 
 /* --- a deliberately tiny JSON writer/reader for the beacon ---------------
  *
@@ -463,96 +422,9 @@ std::vector<PeerInfo> Beacon::peers(int stale_seconds) const {
     return out;
 }
 
-/* --- identity ------------------------------------------------------------ */
-
-KeyPair generate_keypair() {
-    KeyPair kp;
-    if (!sodium_ready()) return kp;
-    unsigned char pk[crypto_kx_PUBLICKEYBYTES], sk[crypto_kx_SECRETKEYBYTES];
-    crypto_kx_keypair(pk, sk);
-    kp.public_key.assign((char*)pk, sizeof pk);
-    kp.secret_key.assign((char*)sk, sizeof sk);
-    sodium_memzero(sk, sizeof sk);
-    return kp;
-}
-
-std::string fingerprint_of(const std::string& public_key) {
-    if (!sodium_ready() || public_key.size() != crypto_kx_PUBLICKEYBYTES) return {};
-    unsigned char h[8];
-    crypto_generichash(h, sizeof h, (const unsigned char*)public_key.data(),
-                       public_key.size(), nullptr, 0);
-    return hex(h, sizeof h);
-}
-
-std::string short_auth_string(const std::string& pk_a, const std::string& pk_b) {
-    if (!sodium_ready()) return {};
-    if (pk_a.size() != crypto_kx_PUBLICKEYBYTES || pk_b.size() != crypto_kx_PUBLICKEYBYTES)
-        return {};
-    /* SORTED, so both ends compute the same string without negotiating who is
-     * "first" -- the property that makes this comparable out of band at all. */
-    const std::string& lo = (pk_a <= pk_b) ? pk_a : pk_b;
-    const std::string& hi = (pk_a <= pk_b) ? pk_b : pk_a;
-    std::string in = "voidhormiga-sas-v1";
-    in += lo;
-    in += hi;
-    unsigned char h[16];
-    crypto_generichash(h, sizeof h, (const unsigned char*)in.data(), in.size(), nullptr, 0);
-
-    /* No 0/O/1/I/L: these get READ ALOUD by two people in a room, and a scheme
-     * whose failure mode is "they said B and I heard V" is a scheme that
-     * teaches users to shrug at mismatches. */
-    static const char* abc = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    const std::size_t n = 31;
-    std::string sas;
-    for (int i = 0; i < 6; i++) sas.push_back(abc[h[i] % n]);
-    return sas;
-}
-
 /* --- sealed frames ------------------------------------------------------- */
 
 namespace {
-
-bool send_all(socket_t s, const char* p, std::size_t n) {
-    while (n) {
-        int w = ::send(s, p, (int)n, 0);
-        if (w <= 0) return false;
-        p += w;
-        n -= (std::size_t)w;
-    }
-    return true;
-}
-
-/* ── A QUIET SOCKET IS NOT A BROKEN ONE (2026-09-19) ─────────────────────────
- *
- * `recv` returning -1 because the receive timeout elapsed and `recv` returning
- * -1 because the peer went away were the same answer here, and every caller
- * read it as "the connection dropped". That was harmless while a receive only
- * ever followed a send -- a request/response exchange is never idle -- and it
- * stopped being harmless the moment a link carried Void Palabra's frames, which
- * arrive when the other side has something to say and not before: the first
- * 700ms of silence tore the link down, and the peer reported that we never said
- * hello. `timed_out` is set when NOTHING had been read and the wait expired;
- * mid-frame silence is still a drop, because a frame that stops halfway is. */
-bool recv_all(socket_t s, char* p, std::size_t n, bool* timed_out = nullptr) {
-    bool first = true;
-    while (n) {
-        int r = ::recv(s, p, (int)n, 0);
-        if (r <= 0) {
-            if (timed_out && first && r < 0) {
-#ifdef _WIN32
-                *timed_out = WSAGetLastError() == WSAETIMEDOUT;
-#else
-                *timed_out = errno == EAGAIN || errno == EWOULDBLOCK;
-#endif
-            }
-            return false;
-        }
-        first = false;
-        p += r;
-        n -= (std::size_t)r;
-    }
-    return true;
-}
 
 bool send_frame(socket_t s, const std::string& b) {
     unsigned char len[4] = {(unsigned char)(b.size() >> 24), (unsigned char)(b.size() >> 16),
@@ -560,95 +432,23 @@ bool send_frame(socket_t s, const std::string& b) {
     return send_all(s, (const char*)len, 4) && send_all(s, b.data(), b.size());
 }
 
-bool recv_frame(socket_t s, std::string& out, bool* timed_out = nullptr) {
+/* `cap` is the largest frame this read may hold. It is checked BEFORE the
+ * buffer is sized: a length prefix is attacker-controlled, and sizing first
+ * let any stranger who finished the handshake make the station commit up to
+ * 1 MiB per connection while it waited for bytes that never came (security
+ * review A1). */
+bool recv_frame(socket_t s, std::string& out, bool* timed_out = nullptr, std::size_t cap = kMaxFrame,
+                Clock::time_point deadline = {}) {
     unsigned char len[4];
-    if (!recv_all(s, (char*)len, 4, timed_out)) return false;
+    if (!recv_all(s, (char*)len, 4, timed_out, deadline)) return false;
     std::size_t n = ((std::size_t)len[0] << 24) | ((std::size_t)len[1] << 16) |
                     ((std::size_t)len[2] << 8) | len[3];
-    if (n > kMaxFrame) return false;  // a length prefix is attacker-controlled
+    if (n > cap || n > kMaxFrame) return false;
     out.resize(n);
-    return n == 0 || recv_all(s, &out[0], n);
+    return n == 0 || recv_all(s, &out[0], n, nullptr, deadline);
 }
 
 }  // namespace
-
-bool seal_blob(const std::string& plain, const std::string& key32, std::string& out) {
-    if (!sodium_ready() || key32.size() != crypto_secretstream_xchacha20poly1305_KEYBYTES)
-        return false;
-    crypto_secretstream_xchacha20poly1305_state st;
-    unsigned char hdr[crypto_secretstream_xchacha20poly1305_HEADERBYTES];
-    crypto_secretstream_xchacha20poly1305_init_push(&st, hdr,
-                                                    (const unsigned char*)key32.data());
-    out.assign((char*)hdr, sizeof hdr);
-
-    std::size_t off = 0;
-    std::vector<unsigned char> ct(kChunk + crypto_secretstream_xchacha20poly1305_ABYTES);
-    do {
-        const std::size_t n = std::min(kChunk, plain.size() - off);
-        const bool last = (off + n >= plain.size());
-        unsigned long long clen = 0;
-        crypto_secretstream_xchacha20poly1305_push(
-            &st, ct.data(), &clen, (const unsigned char*)plain.data() + off, n, nullptr, 0,
-            last ? crypto_secretstream_xchacha20poly1305_TAG_FINAL : 0);
-        /* Each chunk keeps its own 4-byte length, so `open_blob` can tell a
-         * truncated stream from a complete one -- the whole reason this is a
-         * secretstream and not a single-shot seal. */
-        const std::size_t c = (std::size_t)clen;
-        unsigned char len[4] = {(unsigned char)(c >> 24), (unsigned char)(c >> 16),
-                                (unsigned char)(c >> 8), (unsigned char)c};
-        out.append((const char*)len, 4);
-        out.append((const char*)ct.data(), c);
-        off += n;
-    } while (off < plain.size());
-    return true;
-}
-
-bool open_blob(const std::string& sealed, const std::string& key32, std::string& out,
-               std::string* error) {
-    auto fail = [&](const char* why) {
-        if (error) *error = why;
-        return false;
-    };
-    if (!sodium_ready() || key32.size() != crypto_secretstream_xchacha20poly1305_KEYBYTES)
-        return fail("bad key");
-    const std::size_t H = crypto_secretstream_xchacha20poly1305_HEADERBYTES;
-    if (sealed.size() < H) return fail("truncated: no header");
-
-    crypto_secretstream_xchacha20poly1305_state st;
-    if (crypto_secretstream_xchacha20poly1305_init_pull(
-            &st, (const unsigned char*)sealed.data(), (const unsigned char*)key32.data()) != 0)
-        return fail("bad header");
-
-    out.clear();
-    std::size_t off = H;
-    bool saw_final = false;
-    std::vector<unsigned char> pt(kChunk + crypto_secretstream_xchacha20poly1305_ABYTES);
-    while (off < sealed.size()) {
-        if (off + 4 > sealed.size()) return fail("truncated: partial length");
-        const unsigned char* L = (const unsigned char*)sealed.data() + off;
-        const std::size_t c = ((std::size_t)L[0] << 24) | ((std::size_t)L[1] << 16) |
-                              ((std::size_t)L[2] << 8) | L[3];
-        off += 4;
-        if (c > pt.size() || off + c > sealed.size()) return fail("truncated: partial chunk");
-        unsigned long long mlen = 0;
-        unsigned char tag = 0;
-        if (crypto_secretstream_xchacha20poly1305_pull(
-                &st, pt.data(), &mlen, &tag, (const unsigned char*)sealed.data() + off, c,
-                nullptr, 0) != 0)
-            return fail("wrong key or tampered ciphertext");
-        out.append((const char*)pt.data(), (std::size_t)mlen);
-        off += c;
-        if (tag == crypto_secretstream_xchacha20poly1305_TAG_FINAL) {
-            saw_final = true;
-            break;
-        }
-    }
-    /* THE POINT OF ALL THIS. A stream that decrypts cleanly but never reached
-     * its FINAL tag was cut short, and returning its prefix as though it were
-     * the message is precisely the quiet failure this design exists to refuse. */
-    if (!saw_final) return fail("truncated: stream never terminated");
-    return true;
-}
 
 /* --- session ------------------------------------------------------------- */
 
@@ -656,6 +456,14 @@ struct Session::Impl {
     socket_t sock = HZ_BAD_SOCKET;
     crypto_secretstream_xchacha20poly1305_state tx{}, rx{};
     bool ready = false;
+    /* The listener's slot, held from accept until the caller says the peer
+     * has proven it belongs (`release_slot`) or the session closes. Freeing it
+     * at the end of the handshake, which proves nothing, left every stranger
+     * past it uncounted (security review A1). */
+    std::shared_ptr<void> slot;
+    Clock::time_point deadline{};  // for `receive`; zero = none
+    std::string peer_kem;          // the X-Wing key the peer proved it holds
+    std::string binding;           // the handshake's channel binding
 };
 
 Session::Session() : p_(new Impl) {}
@@ -670,65 +478,332 @@ void Session::close() {
         hz_close(p_->sock);
         p_->sock = HZ_BAD_SOCKET;
     }
-    if (p_) p_->ready = false;
+    if (p_) {
+        p_->ready = false;
+        p_->slot.reset();
+        p_->deadline = {};
+        p_->peer_kem.clear();
+        p_->binding.clear();
+    }
 }
+
+const std::string& Session::channel_binding() const {
+    static const std::string none;
+    return p_ ? p_->binding : none;
+}
+
+const std::string& Session::peer_kem_key() const {
+    static const std::string none;
+    return p_ ? p_->peer_kem : none;
+}
+
+void Session::release_slot() {
+    if (p_) p_->slot.reset();
+}
+
+void Session::set_deadline_ms(int ms) {
+    if (!p_) return;
+    p_->deadline = ms > 0 ? Clock::now() + std::chrono::milliseconds(ms) : Clock::time_point{};
+}
+
+
+/* ── reaching and being reached (2026-12-05) ──────────────────────────────── */
 
 namespace {
 
-/* Exchange the plaintext greeting (magic, protocol byte, public key), derive
- * the two session keys, and start both secretstreams.
- *
- * `is_client` picks which crypto_kx side we are -- the two sides derive
- * MIRRORED rx/tx keys, and getting this backwards produces a channel that
- * encrypts fine and never decrypts, so it is stated rather than inferred. */
-bool do_handshake(socket_t s, const KeyPair& self, bool is_client, std::string& peer_pk,
-                  crypto_secretstream_xchacha20poly1305_state& tx,
-                  crypto_secretstream_xchacha20poly1305_state& rx, std::string* error) {
-    auto fail = [&](const char* why) {
-        if (error) *error = why;
-        return false;
-    };
-    if (self.public_key.size() != crypto_kx_PUBLICKEYBYTES ||
-        self.secret_key.size() != crypto_kx_SECRETKEYBYTES)
-        return fail("this peer has no usable keypair");
+/* Receive and send give up after `ms`; 0 = never. Set before the greeting so
+ * a peer that connects and says nothing cannot hold the thread (station review
+ * B1), and cleared after it so a link keeps the old "wait forever" default its
+ * callers set for themselves. */
+void socket_deadline(socket_t s, int ms) {
+#ifdef _WIN32
+    DWORD tv = (DWORD)(ms < 0 ? 0 : ms);
+#else
+    timeval tv{ms / 1000, (ms % 1000) * 1000};
+#endif
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
+}
 
-    std::string hello(kMagic, 4);
-    hello.push_back((char)kProtocol);
-    hello += self.public_key;
-    if (!send_all(s, hello.data(), hello.size())) return fail("could not send the greeting");
+void set_blocking(socket_t s, bool blocking) {
+#ifdef _WIN32
+    u_long nb = blocking ? 0 : 1;
+    ioctlsocket(s, FIONBIO, &nb);
+#else
+    const int f = fcntl(s, F_GETFL, 0);
+    fcntl(s, F_SETFL, blocking ? (f & ~O_NONBLOCK) : (f | O_NONBLOCK));
+#endif
+}
 
-    char in[5 + crypto_kx_PUBLICKEYBYTES];
-    if (!recv_all(s, in, sizeof in)) return fail("peer closed during the greeting");
-    if (std::memcmp(in, kMagic, 4) != 0) return fail("not a Hormiga peer");
-    if ((unsigned char)in[4] != kProtocol) return fail("peer speaks a different sync protocol");
-    peer_pk.assign(in + 5, crypto_kx_PUBLICKEYBYTES);
-
-    unsigned char rxk[crypto_kx_SESSIONKEYBYTES], txk[crypto_kx_SESSIONKEYBYTES];
-    const int r = is_client ? crypto_kx_client_session_keys(
-                                  rxk, txk, (const unsigned char*)self.public_key.data(),
-                                  (const unsigned char*)self.secret_key.data(),
-                                  (const unsigned char*)peer_pk.data())
-                            : crypto_kx_server_session_keys(
-                                  rxk, txk, (const unsigned char*)self.public_key.data(),
-                                  (const unsigned char*)self.secret_key.data(),
-                                  (const unsigned char*)peer_pk.data());
-    if (r != 0) return fail("key agreement refused the peer's public key");
-
-    /* Headers cross before any payload does. */
-    unsigned char myhdr[crypto_secretstream_xchacha20poly1305_HEADERBYTES];
-    crypto_secretstream_xchacha20poly1305_init_push(&tx, myhdr, txk);
-    if (!send_all(s, (const char*)myhdr, sizeof myhdr)) return fail("could not send the header");
-    unsigned char theirhdr[crypto_secretstream_xchacha20poly1305_HEADERBYTES];
-    if (!recv_all(s, (char*)theirhdr, sizeof theirhdr)) return fail("no header from the peer");
-    if (crypto_secretstream_xchacha20poly1305_init_pull(&rx, theirhdr, rxk) != 0)
-        return fail("the peer's stream header was rejected");
-
-    sodium_memzero(rxk, sizeof rxk);
-    sodium_memzero(txk, sizeof txk);
+/* Connect within `ms`: a blocking connect to an address that drops packets
+ * waits for the OS's own timeout, which is minutes on Linux. */
+bool connect_within(socket_t s, const sockaddr* a, socklen_t n, int ms) {
+    set_blocking(s, false);
+    int r = ::connect(s, a, n);
+    if (r != 0) {
+#ifdef _WIN32
+        if (WSAGetLastError() != WSAEWOULDBLOCK) return false;
+#else
+        if (errno != EINPROGRESS) return false;
+#endif
+        fd_set w, e;
+        FD_ZERO(&w);
+        FD_ZERO(&e);
+        FD_SET(s, &w);
+        FD_SET(s, &e);
+        timeval tv{ms / 1000, (ms % 1000) * 1000};
+        if (select((int)s + 1, nullptr, &w, &e, &tv) <= 0 || FD_ISSET(s, &e)) return false;
+        int err = 0;
+        socklen_t len = sizeof err;
+        if (getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&err, &len) != 0 || err != 0) return false;
+    }
+    set_blocking(s, true);
     return true;
 }
 
+std::string address_text(const sockaddr_storage& ss) {
+    char buf[INET6_ADDRSTRLEN] = {0};
+    if (ss.ss_family == AF_INET) {
+        inet_ntop(AF_INET, &((const sockaddr_in*)&ss)->sin_addr, buf, sizeof buf);
+    } else if (ss.ss_family == AF_INET6) {
+        const in6_addr& a6 = ((const sockaddr_in6*)&ss)->sin6_addr;
+        /* A dual-stack socket reports an IPv4 peer as ::ffff:a.b.c.d. Shown
+         * and counted as the IPv4 address it is, so the per-address limit
+         * does not see two spellings of one sender. */
+        static const unsigned char mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+        if (std::memcmp(a6.s6_addr, mapped, 12) == 0)
+            inet_ntop(AF_INET, a6.s6_addr + 12, buf, sizeof buf);
+        else
+            inet_ntop(AF_INET6, &a6, buf, sizeof buf);
+    }
+    return buf;
+}
+
 }  // namespace
+
+/* ── ONE SENDER, ONE COUNT (2026-12-08) ─────────────────────────────────────
+ * A home or office connection is usually given a whole IPv6 /64: 2^64
+ * addresses that are, for a limit, one sender. Counting each address alone
+ * made "4 per address" no limit at all against one IPv6 machine (security
+ * review A3). IPv4 (and IPv4 mapped into IPv6) is counted per address. */
+std::string sender_group(const std::string& address) {
+    if (address.find(':') == std::string::npos) return address;  // IPv4
+    in6_addr a{};
+    if (inet_pton(AF_INET6, address.c_str(), &a) != 1) return address;
+    std::memset(a.s6_addr + 8, 0, 8);
+    char buf[INET6_ADDRSTRLEN] = {0};
+    inet_ntop(AF_INET6, &a, buf, sizeof buf);
+    return std::string(buf) + "/64";
+}
+
+/* Accepted: an owned socket plus a slot in the listener's count. */
+Accepted::~Accepted() {
+    if (valid()) hz_close((socket_t)sock_);
+}
+Accepted::Accepted(Accepted&& o) noexcept
+    : address(std::move(o.address)), sock_(o.sock_), slot_(std::move(o.slot_)) {
+    o.sock_ = ~std::uintptr_t(0);
+}
+Accepted& Accepted::operator=(Accepted&& o) noexcept {
+    if (this != &o) {
+        if (valid()) hz_close((socket_t)sock_);
+        address = std::move(o.address);
+        sock_ = o.sock_;
+        slot_ = std::move(o.slot_);
+        o.sock_ = ~std::uintptr_t(0);
+    }
+    return *this;
+}
+bool Accepted::valid() const { return sock_ != ~std::uintptr_t(0); }
+
+struct Listener::Impl {
+    socket_t sock = HZ_BAD_SOCKET;
+    std::uint16_t port = 0;
+    Limits limits;
+    std::mutex mu;
+    int in_flight = 0;
+    std::map<std::string, int> per_address;
+    std::atomic<std::uint64_t> refused{0};
+};
+
+Listener::Listener() : p_(std::make_shared<Impl>()) {}
+Listener::~Listener() { close(); }
+bool Listener::is_open() const { return p_->sock != HZ_BAD_SOCKET; }
+std::uint16_t Listener::port() const { return p_->port; }
+std::uint64_t Listener::refused() const { return p_->refused.load(); }
+
+void Listener::close() {
+    if (p_->sock != HZ_BAD_SOCKET) {
+        hz_close(p_->sock);
+        p_->sock = HZ_BAD_SOCKET;
+    }
+}
+
+bool Listener::open(std::uint16_t port, std::string* error, Limits limits) {
+    if (!net_ready()) {
+        if (error) *error = "winsock unavailable";
+        return false;
+    }
+    close();
+    p_->limits = limits;
+    const int yes = 1, no = 0;
+    /* SO_REUSEADDR, as every listener here has always set: on POSIX it means
+     * "a restart may rebind while old connections sit in TIME_WAIT". On
+     * Windows it also lets another program of the same user bind the port;
+     * SO_EXCLUSIVEADDRUSE would close that, at the price of a restart that
+     * cannot rebind for minutes. A station is Linux, so it is left as it was
+     * and written down here rather than traded silently. */
+    auto prepare = [&](socket_t s) {
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&yes, sizeof yes);
+    };
+    // IPv6 with IPv4 mapped in, where the system allows it ...
+    socket_t s = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+    bool bound = false;
+    if (s != HZ_BAD_SOCKET) {
+        prepare(s);
+        setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char*)&no, sizeof no);
+        sockaddr_in6 a{};
+        a.sin6_family = AF_INET6;
+        a.sin6_addr = in6addr_any;
+        a.sin6_port = htons(port);
+        bound = bind(s, (sockaddr*)&a, sizeof a) == 0;
+        if (!bound) hz_close(s);
+    }
+    // ... else IPv4 alone
+    if (!bound) {
+        s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (s == HZ_BAD_SOCKET) {
+            if (error) *error = "could not open a socket";
+            return false;
+        }
+        prepare(s);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_ANY);
+        a.sin_port = htons(port);
+        if (bind(s, (sockaddr*)&a, sizeof a) != 0) {
+            hz_close(s);
+            if (error) *error = "could not listen on port " + std::to_string(port) + " (is it in use?)";
+            return false;
+        }
+    }
+    if (listen(s, 64) != 0) {
+        hz_close(s);
+        if (error) *error = "could not listen on port " + std::to_string(port);
+        return false;
+    }
+    sockaddr_storage ss{};
+    socklen_t n = sizeof ss;
+    if (getsockname(s, (sockaddr*)&ss, &n) == 0)
+        p_->port = ntohs(ss.ss_family == AF_INET6 ? ((sockaddr_in6*)&ss)->sin6_port : ((sockaddr_in*)&ss)->sin_port);
+    p_->sock = s;
+    return true;
+}
+
+bool Listener::wait(Accepted& out, int timeout_ms, std::string* error) {
+    if (error) error->clear();
+    if (!is_open()) {
+        if (error) *error = "the listener is not open";
+        return false;
+    }
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
+        if (left <= 0) return false;
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(p_->sock, &fds);
+        timeval tv{(long)(left / 1000), (long)((left % 1000) * 1000)};
+        const int r = select((int)p_->sock + 1, &fds, nullptr, nullptr, &tv);
+        if (r == 0) return false;
+        if (r < 0) {
+            if (error) *error = "the listener failed";
+            return false;
+        }
+        sockaddr_storage ss{};
+        socklen_t n = sizeof ss;
+        socket_t c = accept(p_->sock, (sockaddr*)&ss, &n);
+        if (c == HZ_BAD_SOCKET) continue;
+        const std::string shown = address_text(ss);
+        const std::string who = sender_group(shown);  // the key for the per-sender limit
+        {
+            std::lock_guard<std::mutex> lk(p_->mu);
+            int& mine = p_->per_address[who];
+            if (p_->in_flight >= p_->limits.in_flight || mine >= p_->limits.per_address) {
+                if (mine == 0) p_->per_address.erase(who);
+                ++p_->refused;
+                hz_close(c);
+                continue;  // over a limit: closed before a byte is read
+            }
+            ++mine;
+            ++p_->in_flight;
+        }
+        /* The slot is released by whoever drops the last copy of it: `adopt`
+         * when the handshake ends, or `Accepted`'s destructor if nobody adopts.
+         * It holds the Impl by shared_ptr, so a listener closed meanwhile is
+         * still counted correctly. */
+        std::shared_ptr<Impl> impl = p_;
+        out = Accepted();
+        out.sock_ = (std::uintptr_t)c;
+        out.address = shown;
+        out.slot_ = std::shared_ptr<void>(nullptr, [impl, who](void*) {
+            std::lock_guard<std::mutex> lk(impl->mu);
+            --impl->in_flight;
+            auto it = impl->per_address.find(who);
+            if (it != impl->per_address.end() && --it->second <= 0) impl->per_address.erase(it);
+        });
+        return true;
+    }
+}
+
+bool Session::adopt(Accepted&& in, const KeyPair& self, std::string& peer_public_key, std::string& sas,
+                    std::string* error, int deadline_ms) {
+    Accepted a = std::move(in);  // the slot is freed when this goes out of scope
+    if (!a.valid()) {
+        if (error) *error = "no connection to adopt";
+        return false;
+    }
+    if (!sodium_ready()) {
+        if (error) *error = "crypto unavailable";
+        return false;
+    }
+    close();
+    const socket_t c = (socket_t)a.sock_;
+    socket_deadline(c, deadline_ms);
+    Proven proven;
+    if (!do_handshake(c, self, false, proven, p_->tx, p_->rx, error,
+                      Clock::now() + std::chrono::milliseconds(deadline_ms > 0 ? deadline_ms : kHandshakeDeadlineMs)))
+        return false;  // `a` closes it and frees its slot
+    socket_deadline(c, 0);
+    a.sock_ = ~std::uintptr_t(0);  // the session owns the socket now
+    p_->sock = c;
+    p_->ready = true;
+    p_->slot = std::move(a.slot_);  // still counted until release_slot()
+    peer_public_key = proven.peer_x;
+    p_->peer_kem = proven.peer_kem;
+    p_->binding = proven.binding;
+    sas = proven.sas;
+    return true;
+}
+
+void Session::keep_alive() {
+    if (!p_ || p_->sock == HZ_BAD_SOCKET) return;
+    const int yes = 1;
+    setsockopt(p_->sock, SOL_SOCKET, SO_KEEPALIVE, (const char*)&yes, sizeof yes);
+#if defined(TCP_KEEPIDLE)
+    const int idle = 25, interval = 10, count = 4;
+    setsockopt(p_->sock, IPPROTO_TCP, TCP_KEEPIDLE, (const char*)&idle, sizeof idle);
+#if defined(TCP_KEEPINTVL)
+    setsockopt(p_->sock, IPPROTO_TCP, TCP_KEEPINTVL, (const char*)&interval, sizeof interval);
+#endif
+#if defined(TCP_KEEPCNT)
+    setsockopt(p_->sock, IPPROTO_TCP, TCP_KEEPCNT, (const char*)&count, sizeof count);
+#endif
+#elif defined(TCP_KEEPALIVE)  // macOS spells the idle time this way
+    const int idle = 25;
+    setsockopt(p_->sock, IPPROTO_TCP, TCP_KEEPALIVE, (const char*)&idle, sizeof idle);
+#endif
+}
 
 bool Session::connect(const std::string& host, std::uint16_t port, const KeyPair& self,
                       std::string& peer_public_key, std::string& sas, std::string* error) {
@@ -736,33 +811,54 @@ bool Session::connect(const std::string& host, std::uint16_t port, const KeyPair
         if (error) *error = "crypto or winsock unavailable";
         return false;
     }
+    if (self.kem_secret.size() != crypto_kem_SECRETKEYBYTES || self.kem_public.size() != crypto_kem_PUBLICKEYBYTES) {
+        if (error) *error = "this device has no post-quantum key";
+        return false;
+    }
     close();
-    socket_t s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == HZ_BAD_SOCKET) {
-        if (error) *error = "could not open a socket";
+    /* A NAME OR A LITERAL, v4 OR v6 (2026-12-05). The beacon hands over dotted
+     * IPv4, which getaddrinfo takes as it is; a station's row hands over a
+     * domain. Each address is tried in the order the resolver gives. */
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    addrinfo* res = nullptr;
+    const std::string service = std::to_string(port);
+    if (host.empty() || getaddrinfo(host.c_str(), service.c_str(), &hints, &res) != 0 || !res) {
+        if (error) *error = "could not find the address of " + (host.empty() ? std::string("(nothing)") : host);
         return false;
     }
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_port = htons(port);
-    if (inet_pton(AF_INET, host.c_str(), &a.sin_addr) != 1) {
-        hz_close(s);
-        if (error) *error = "not an IPv4 address: " + host;
-        return false;
+    std::string last = "no answer at " + host + ":" + service;
+    for (addrinfo* ai = res; ai; ai = ai->ai_next) {
+        socket_t s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (s == HZ_BAD_SOCKET) continue;
+        if (!connect_within(s, ai->ai_addr, (socklen_t)ai->ai_addrlen, kConnectDeadlineMs)) {
+            hz_close(s);
+            continue;
+        }
+        socket_deadline(s, kHandshakeDeadlineMs);  // a server that accepts and then says nothing
+        std::string why;
+        Proven proven;
+        if (!do_handshake(s, self, true, proven, p_->tx, p_->rx, &why,
+                          Clock::now() + std::chrono::milliseconds(kHandshakeDeadlineMs))) {
+            hz_close(s);
+            last = why;
+            continue;
+        }
+        socket_deadline(s, 0);
+        freeaddrinfo(res);
+        p_->sock = s;
+        p_->ready = true;
+        peer_public_key = proven.peer_x;
+        p_->peer_kem = proven.peer_kem;
+        p_->binding = proven.binding;
+        sas = proven.sas;
+        return true;
     }
-    if (::connect(s, (sockaddr*)&a, sizeof a) != 0) {
-        hz_close(s);
-        if (error) *error = "no answer at " + host + ":" + std::to_string(port);
-        return false;
-    }
-    if (!do_handshake(s, self, true, peer_public_key, p_->tx, p_->rx, error)) {
-        hz_close(s);
-        return false;
-    }
-    p_->sock = s;
-    p_->ready = true;
-    sas = short_auth_string(self.public_key, peer_public_key);
-    return true;
+    freeaddrinfo(res);
+    if (error) *error = last;
+    return false;
 }
 
 bool Session::accept_one(std::uint16_t port, const KeyPair& self, std::string& peer_public_key,
@@ -772,45 +868,19 @@ bool Session::accept_one(std::uint16_t port, const KeyPair& self, std::string& p
         return false;
     }
     close();
-    socket_t l = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (l == HZ_BAD_SOCKET) {
-        if (error) *error = "could not open a socket";
+    /* The join's port: bound for one accept, as before, but the greeting now
+     * has a deadline (station review B1), so a silent connection costs five
+     * seconds of one join attempt rather than the join. */
+    Listener l;
+    if (!l.open(port, error, Listener::Limits{1, 1})) return false;
+    Accepted a;
+    std::string why;
+    if (!l.wait(a, timeout_ms, &why)) {
+        if (error) *error = why.empty() ? "no peer connected before the timeout" : why;
         return false;
     }
-    int yes = 1;
-    setsockopt(l, SOL_SOCKET, SO_REUSEADDR, (const char*)&yes, sizeof yes);
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_addr.s_addr = htonl(INADDR_ANY);
-    a.sin_port = htons(port);
-    if (bind(l, (sockaddr*)&a, sizeof a) != 0 || listen(l, 1) != 0) {
-        hz_close(l);
-        if (error) *error = "could not listen on port " + std::to_string(port);
-        return false;
-    }
-    fd_set fds;
-    FD_ZERO(&fds);
-    FD_SET(l, &fds);
-    timeval tv{timeout_ms / 1000, (timeout_ms % 1000) * 1000};
-    if (select((int)l + 1, &fds, nullptr, nullptr, &tv) <= 0) {
-        hz_close(l);
-        if (error) *error = "no peer connected before the timeout";
-        return false;
-    }
-    socket_t c = accept(l, nullptr, nullptr);
-    hz_close(l);
-    if (c == HZ_BAD_SOCKET) {
-        if (error) *error = "accept failed";
-        return false;
-    }
-    if (!do_handshake(c, self, false, peer_public_key, p_->tx, p_->rx, error)) {
-        hz_close(c);
-        return false;
-    }
-    p_->sock = c;
-    p_->ready = true;
-    sas = short_auth_string(self.public_key, peer_public_key);
-    return true;
+    l.close();
+    return adopt(std::move(a), self, peer_public_key, sas, error);
 }
 
 bool Session::send(const std::string& payload, std::string* error, const Progress* progress) {
@@ -855,10 +925,14 @@ bool Session::receive(std::string& payload, std::string* error, std::size_t max_
     }
     payload.clear();
     std::vector<unsigned char> pt(kChunk + crypto_secretstream_xchacha20poly1305_ABYTES);
+    /* No frame may be larger than one chunk, nor than the whole message the
+     * caller will accept: a 256-byte room proof never needs a 60 KiB frame. */
+    const std::size_t frame_cap =
+        std::min(kChunk, max_bytes ? max_bytes : kChunk) + crypto_secretstream_xchacha20poly1305_ABYTES;
     for (int chunks = 0;; ++chunks) {
         std::string frame;
         bool timed_out = false;
-        if (!recv_frame(p_->sock, frame, &timed_out)) {
+        if (!recv_frame(p_->sock, frame, &timed_out, frame_cap, p_->deadline)) {
             /* A timeout BETWEEN messages is a quiet socket, and the caller may
              * simply ask again. A timeout in the MIDDLE of one is not: its first
              * chunks are already pulled through the stream state, so the next

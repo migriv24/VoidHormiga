@@ -29,6 +29,8 @@
 #include <set>
 #include <stdexcept>
 
+std::string hormiga_icon_search(const std::string& id, const std::string& cur, float width); // builder_motion.cpp
+
 namespace {
 
 bool word_char(char c) {
@@ -564,9 +566,11 @@ void HormigaApp::ensure_icon_editor() {
             ImGui::PushID(f.key.c_str());
             ImGui::TextColored(indigo, ICON_FA_GIFT "  %s", f.label.empty() ? "Gives these tags" : f.label.c_str());
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
-            ImGui::TextDisabled("Not this shape's own tags: what it hands to everything inside it. "
+            // in the giver's own words (2026-12-07): a shape gives to what is inside it, a layer to what is on it
+            ImGui::TextDisabled("Not this %s's own tags: what it hands to everything %s. "
                                 "On what carries them they show in this colour, and clicking one "
-                                "there brings you here.");
+                                "there brings you here. A colour is given live, never written.",
+                                hormiga::bestow::giver_noun(n.glyph), hormiga::bestow::receivers_phrase(n.glyph));
             ImGui::PopTextWrapPos();
             for (size_t i = 0; i < tags.size(); ++i) {
                 ImGui::PushID((int)i);
@@ -605,14 +609,16 @@ void HormigaApp::ensure_icon_editor() {
                     ++inside;
                     std::string cmd;
                     for (const auto& t : tags) // a colour is given live, never written (bestow.hpp)
-                        if (t.rfind("color:", 0) != 0 && std::find(en.tags.begin(), en.tags.end(), t) == en.tags.end())
+                        if (!hormiga::bestow::live_only(t) && std::find(en.tags.begin(), en.tags.end(), t) == en.tags.end())
                             cmd += " +" + t;
                     if (!cmd.empty()) cmds.push_back("tag " + en.name + cmd);
                 }
                 ImGui::BeginDisabled(cmds.empty());
-                const std::string give = inside == 0   ? std::string("Nothing is inside it yet")
-                                         : cmds.empty() ? "All " + std::to_string(inside) + " inside have them"
-                                                        : "Give them now to " + std::to_string(cmds.size()) + " inside";
+                const bool layer = n.glyph == "calview";
+                const std::string at = layer ? " on it" : " inside";
+                const std::string give = inside == 0   ? std::string(layer ? "Nothing is on it yet" : "Nothing is inside it yet")
+                                         : cmds.empty() ? "All " + std::to_string(inside) + at + " have them"
+                                                        : "Give them now to " + std::to_string(cmds.size()) + at;
                 ImGui::PushStyleColor(ImGuiCol_Button, indigo);
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
                 if (ImGui::Button((std::string(ICON_FA_GIFT "  ") + give).c_str())) {
@@ -641,8 +647,9 @@ void HormigaApp::ensure_icon_editor() {
             committed = true;
         };
         // the current choice, NAMED — a glyph alone is not always legible
+        const char* curlab = hormiga::iconset::label(cur);
         ImGui::TextDisabled("%s  %s", fa_icon_for(cur),
-                            cur.empty() ? "(no icon)" : hormiga::iconset::label(cur));
+                            cur.empty() ? "(no icon)" : *curlab ? curlab : cur.c_str());
         const float cell = ImGui::GetFrameHeight() + 6.0f;
         const float avail = ctx.width > 0 ? ctx.width : ImGui::GetContentRegionAvail().x;
         const int per_row = std::max(
@@ -662,6 +669,9 @@ void HormigaApp::ensure_icon_editor() {
             if (on) ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", e.label);
         }
+        // every symbol, by name: the website draws all of Lucide (ui/builder_motion.cpp)
+        if (const std::string pick = hormiga_icon_search(n.name + "/" + f.key, cur, avail); !pick.empty())
+            commit(pick);
         ImGui::PopID();
         return committed;
     };

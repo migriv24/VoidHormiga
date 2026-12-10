@@ -26,6 +26,9 @@ field that is web-only by physics is exempted there, with its reason.
 | `band_bg` | the row's background: `tint`, `accent`, `card`, `dark`, `gradient` (the row's first block decides) |
 | `band_full` | `1` = edge to edge |
 | `band_image` / `band_filter` | a photo behind the row, and its treatment |
+| `band_layout` | the row as a grid (blank), `stack` (layers in one frame), `deck` (sticky), or `pin` (slides sideways); with `band_height`, `band_video`, `band_drift`, `band_speed`. See [layers](/concepts/website/layers.md) |
+| `layer_x` `layer_y` `layer_w` `layer_z` | a block's place in a `stack` row, in percent of the frame |
+| `motion` `motion_delay` `motion_stagger` `loop` `hover` `react_to` `react_on` `reaction` `parallax` `depth` `blend` | how it arrives, moves, answers the pointer and other blocks. See [motion](/concepts/website/motion.md) |
 
 On a phone every row stacks into one column.
 
@@ -33,12 +36,12 @@ On a phone every row stacks into one column.
 
 | block | on a page | in an email |
 |---|---|---|
-| `hero` | the page's banner: title, subtitle, optional `image` (background with a scrim) and `portrait` (round inset). The home hero's title is the site's name | a masthead |
+| `hero` | the page's banner: title, subtitle, optional `image` (background with a scrim; `image_motion zoom/pan`), `video_bg` (silent, looping, the image as poster) and `portrait` (round inset). The home hero's title is the site's name | a masthead |
 | `section_header` | an `h2` with an anchor. Three or more on a page make the [section bar](/concepts/website/chrome.md) | a heading |
 | `narrative` | prose with an optional `icon` and `heading`. Lines starting `-` or `1.` become lists, URLs become links, line breaks are kept | the same |
 | `image_text` | a picture and its words side by side (`side left/right`) | stacked |
 | `quote` | a pull-quote with attribution. Large and unitalicised in Studio | the same |
-| `stat` | a big number and a label; three on one row is the usual band | the same |
+| `stat` | a big number and a label, an optional `icon`; `count on` counts up to it as it scrolls in (`auto` at `theme.motion 2`) | the number |
 | `divider` | `line`, `dots`, `space`, or `bar` (coloured swatches from `colors`) | the same, **including `bar`** since 2026-11-18 |
 | `link` | a button (`link_style button`) or a plain link (`text`) to a page slug or URL | a bulletproof button; `text` is a plain link since 2026-11-18 |
 | **`feature`** (2026-11-18) | a card: `icon`, `heading`, `text`, and a link (`label` → `target`). `style card`/`plain`/`tint`/`bold`. Three on a row is the "what we do" band every community site has | a bordered card with a button |
@@ -88,6 +91,8 @@ What changed on 2026-11-18, from the author and a field report:
   `volunteers-at` edge to an organization. **Only when that organization is
   itself `clearance:public`** (see [privacy](/concepts/website/privacy.md)).
 - A phone number is a `tel:` link.
+- `:name:` in any text draws that symbol inline (`Open :clock: 10-6`); see
+  [layers](/concepts/website/layers.md#symbols).
 - The card wall's container is no longer itself styled as a card. The display
   mode name used to become its CSS class, and `card` is the class that draws one.
 
@@ -97,6 +102,8 @@ What changed on 2026-11-18, from the author and a field report:
 |---|---|---|
 | `video` | a poster and a play button. The YouTube/Vimeo iframe is created on click, never before | a poster and a "Watch" button |
 | `audio` | the organization's own file in a native player, `preload="none"` | a link to the website |
+| **`picture`** (2026-12-05) | one image as an object: a product shot, a transparent cut-out, a shape. `alt` (blank = decorative), `fit`, `shape`, `shadow`, `caption`. The building block of [layers](/concepts/website/layers.md) | the image at the cell's width and its caption |
+| **`icon`** (2026-12-05) | one symbol from the whole Lucide set, `icon_size` `icon_style` `icon_color`, optional words under it | the curated emoji and the words |
 | `download` | a button or card for a file; several on a row with `platform` become a platform set (the visitor's computer is moved first, none hidden) | a link (needs `site.base_url`) |
 
 ## Interactive (read-only)

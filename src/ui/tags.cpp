@@ -277,16 +277,16 @@ void HormigaApp::draw_tag_editor(const maiz::SceneNode& n,
                                ImVec2(ImGui::GetFontSize(), ImGui::GetFontSize()));
             ImGui::SameLine();
         }
-        ImGui::TextColored(indigo, tag_value(n, "color").empty() ? "coloured by a map shape it is inside"
-                                                                  : "a map shape gives a colour; its own wins");
+        ImGui::TextColored(indigo, tag_value(n, "color").empty() ? "coloured by a shape or layer over it"
+                                                                  : "a shape or layer gives a colour; its own wins");
     }
     std::vector<const Bestower*> ungiven;
     for (const auto& g : givers)
-        if (g.tag.rfind("color:", 0) != 0 && // given live, never written
+        if (!hormiga::bestow::live_only(g.tag) && // given live, never written
             std::find(n.tags.begin(), n.tags.end(), g.tag) == n.tags.end())
             ungiven.push_back(&g);
     if (!ungiven.empty()) {
-        ImGui::TextColored(indigo, "could be given - this is inside (or overlaps) a map shape:");
+        ImGui::TextColored(indigo, "could be given - a shape or layer over this gives:");
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_Border, indigo);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(indigo.x, indigo.y, indigo.z, 0.10f));
@@ -301,8 +301,9 @@ void HormigaApp::draw_tag_editor(const maiz::SceneNode& n,
             if (ImGui::SmallButton(label.c_str()))
                 out.push_back("tag " + n.name + " +" + ungiven[i]->tag);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("given by %s\nadd it now, or apply the shape to everything inside",
-                                  ungiven[i]->how.c_str());
+                ImGui::SetTooltip("given by %s\nadd it now, or give it from the %s to everything %s",
+                                  ungiven[i]->how.c_str(), hormiga::bestow::giver_noun(ungiven[i]->glyph),
+                                  hormiga::bestow::receivers_phrase(ungiven[i]->glyph));
             ImGui::PopID();
         }
         ImGui::PopStyleColor(5);

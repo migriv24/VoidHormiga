@@ -323,6 +323,191 @@ inline SiteTemplate spotlight() {
             b.cmds};
 }
 
-inline std::vector<SiteTemplate> all() { return {community_hub(), studio(), spotlight()}; }
+/* ── STOREFRONT: a shop that wants to look like one (2026-12-05) ───────────
+ *
+ * The author, of a store client: "they want it very professional ... a lot of
+ * images, and visuals ... we should try to assume that a website will have
+ * assets for it", with layered images on transparent backgrounds, animation,
+ * and pieces that react to each other. So this is the template that uses the
+ * motion and layer vocabulary ON PURPOSE (website/motion.md, layers.md):
+ *
+ *   - a LAYERED front window: the words, the shop's cut-out product shots and a
+ *     shape behind them, each in its own layer, drifting at its own depth;
+ *   - a row of promises drawn as symbols, a pinned shelf of departments that
+ *     slides sideways, numbers that count up, a sticky deck of how the shop
+ *     works, and a "come say hello" band whose cat jumps when the button is
+ *     touched — a reaction between two blocks;
+ *   - every picture field EMPTY. A template carries no assets (above): a store
+ *     fills them with its own product shots, and a picture with no file is
+ *     simply not drawn, so the template is complete on day one with symbols
+ *     standing where the photographs will go. */
+inline SiteTemplate storefront() {
+    Build b;
+    b.page("home", "Home", "Inicio", 0);
+    b.page("shop", "Shop", "Tienda", 1);
+    b.page("visit", "Visit", "Visitanos", 2);
+    // HOME, row 0: the front window, a band of layers
+    b.block("narrative", "sf-win", "", 0,
+            {{"heading_en", "Small things, [made well / chosen well / wrapped well]."},
+             {"heading_es", "Cosas pequenas, [bien hechas / bien elegidas / bien envueltas]."},
+             {"text_en", "An independent shop. Everything on the shelves was picked by hand, one maker at a time."},
+             {"text_es", "Una tienda independiente. Todo en los estantes fue elegido a mano, un artesano a la vez."},
+             {"motion", "rotate-words"},
+             {"band_layout", "stack"}, {"band_bg", "tint"}, {"band_full", "1"}, {"band_height", "86vh"},
+             {"layer_x", "5"}, {"layer_y", "24"}, {"layer_w", "46"}, {"layer_z", "5"}});
+    b.block("link", "sf-win-go", "", 0,
+            {{"label_en", "See what is new"}, {"label_es", "Mira lo nuevo"}, {"target", "shop"},
+             {"link_style", "button"}, {"motion", "fade-up"}, {"motion_delay", "500"}, {"hover", "magnetic"},
+             {"layer_x", "5"}, {"layer_y", "72"}, {"layer_z", "6"}});
+    b.block("picture", "sf-win-shape", "", 0,
+            {{"loop", "drift"}, {"depth", "0.4"}, {"motion", "scale"},
+             {"layer_x", "50"}, {"layer_y", "6"}, {"layer_w", "46"}, {"layer_z", "0"}});
+    b.block("picture", "sf-win-a", "", 0,
+            {{"alt_en", ""}, {"shadow", "drop"}, {"loop", "float"}, {"depth", "1"}, {"hover", "tilt"},
+             {"motion", "rise"}, {"motion_delay", "150"},
+             {"layer_x", "56"}, {"layer_y", "16"}, {"layer_w", "30"}, {"layer_z", "2"}});
+    b.block("picture", "sf-win-b", "", 0,
+            {{"shadow", "drop"}, {"loop", "bob"}, {"depth", "1.8"}, {"motion", "rise"}, {"motion_delay", "300"},
+             {"layer_x", "78"}, {"layer_y", "56"}, {"layer_w", "17"}, {"layer_z", "3"}});
+    b.block("icon", "sf-win-spark", "", 0,
+            {{"icon", "sparkles"}, {"icon_size", "xl"}, {"icon_color", "accent2"}, {"loop", "pulse"},
+             {"depth", "2.4"}, {"layer_x", "53"}, {"layer_y", "10"}, {"layer_z", "4"}});
+    // row 1: what is true every day, as a ticker
+    b.block("marquee", "sf-tick", "", 1,
+            {{"text_en", "Free local pickup / Gift wrapping on request / Returns within 30 days / New arrivals every Friday"},
+             {"text_es", "Recogida local gratis / Envoltura de regalo / Devoluciones en 30 dias / Novedades cada viernes"},
+             {"speed", "slow"}, {"style", "small"}});
+    // row 2: four promises as symbols, one after another
+    const char* prom[4][5] = {{"store", "Open every day", "Abierto todos los dias", "sf-p1", "0"},
+                              {"gift", "Wrapped for free", "Envuelto gratis", "sf-p2", "3"},
+                              {"refresh-cw", "Easy returns", "Devoluciones faciles", "sf-p3", "6"},
+                              {"hand-heart", "Made by people", "Hecho por personas", "sf-p4", "9"}};
+    for (auto& p : prom)
+        b.block("icon", p[3], "", 2,
+                {{"icon", p[0]}, {"label_en", p[1]}, {"label_es", p[2]}, {"icon_style", "soft"},
+                 {"icon_size", "l"}, {"motion", "scale"}, {"motion_stagger", "90"}, {"hover", "lift"}},
+                std::stoi(p[4]), 3);
+    // rows 3-4: the departments, a pinned shelf that slides sideways
+    b.block("section_header", "sf-dept-h", "", 3,
+            {{"title_en", "Find your *shelf*"}, {"title_es", "Encuentra tu *estante*"}, {"icon", "sparkles"},
+             {"motion", "highlight"}});
+    const char* dept[4][6] = {{"house", "For the home", "Para la casa", "Cups, cushions and things that sit on a shelf.",
+                               "Tazas, cojines y cosas para un estante.", "sf-d1"},
+                              {"shirt", "To wear", "Para vestir", "Knits, prints and the odd hat.",
+                               "Tejidos, estampados y algun sombrero.", "sf-d2"},
+                              {"gift", "To give", "Para regalar", "Wrapped, carded and ready to go.",
+                               "Envuelto, con tarjeta y listo.", "sf-d3"},
+                              {"paw-print", "For pets", "Para mascotas", "Beds, toys and treats, all tested.",
+                               "Camas, juguetes y premios, todo probado.", "sf-d4"}};
+    int dc = 0;
+    for (auto& d : dept) {
+        std::vector<std::pair<std::string, std::string>> f = {
+            {"icon", d[0]}, {"heading_en", d[1]}, {"heading_es", d[2]}, {"text_en", d[3]}, {"text_es", d[4]},
+            {"target", "shop"}, {"style", "card"}, {"hover", "tilt"}};
+        if (dc == 0) {
+            f.push_back({"band_layout", "pin"});
+            f.push_back({"band_bg", "card"});
+        }
+        b.block("feature", d[5], "", 4, f, dc * 4, 5);
+        ++dc;
+    }
+    // row 5: numbers that count up
+    b.block("stat", "sf-n1", "", 5,
+            {{"number", "1,200+"}, {"label_en", "Things sold this year"}, {"label_es", "Cosas vendidas este ano"},
+             {"count", "on"}, {"icon", "shopping-bag"}, {"band_bg", "accent"}, {"band_full", "1"}}, 0, 4);
+    b.block("stat", "sf-n2", "", 5,
+            {{"number", "48"}, {"label_en", "Makers on our shelves"}, {"label_es", "Artesanos en los estantes"},
+             {"count", "on"}, {"icon", "hand-heart"}}, 4, 4);
+    b.block("stat", "sf-n3", "", 5,
+            {{"number", "4.9"}, {"label_en", "Average review"}, {"label_es", "Resena promedio"},
+             {"count", "on"}, {"icon", "star"}}, 8, 4);
+    // rows 6: how the shop works, a sticky deck
+    const char* deck[3][5] = {{"How we choose", "Como elegimos",
+                               "We meet every maker, and we only stock what we would keep ourselves.",
+                               "Conocemos a cada artesano y solo vendemos lo que nos quedariamos.", "sf-k1"},
+                              {"How we wrap", "Como envolvemos",
+                               "Recycled paper, a hand-written card, and no plastic anywhere.",
+                               "Papel reciclado, una tarjeta escrita a mano y nada de plastico.", "sf-k2"},
+                              {"How we ship", "Como enviamos",
+                               "Pick up in the shop for free, or we bring it to your door the same week.",
+                               "Recoge gratis en la tienda, o te lo llevamos la misma semana.", "sf-k3"}};
+    int kc = 0;
+    for (auto& k : deck) {
+        std::vector<std::pair<std::string, std::string>> f = {
+            {"heading_en", k[0]}, {"heading_es", k[1]}, {"text_en", k[2]}, {"text_es", k[3]}};
+        if (kc == 0) f.push_back({"band_layout", "deck"});
+        b.block("narrative", k[4], "", 6, f, 0, 12);
+        ++kc;
+    }
+    // rows 7-8: kind words
+    b.block("section_header", "sf-say-h", "", 7, {{"title_en", "Overheard at the counter"},
+                                                  {"title_es", "Escuchado en el mostrador"}, {"motion", "lines"}});
+    b.block("quote", "sf-say", "", 8,
+            {{"text_en", "I came in for a card and left with a lamp, a scarf and a new favourite shop."},
+             {"text_es", "Entre por una tarjeta y sali con una lampara, una bufanda y una tienda favorita."},
+             {"author", "A regular"}});
+    // row 9: come say hello -- the cat jumps when the button is touched
+    b.block("narrative", "sf-hello", "", 9,
+            {{"heading_en", "Come say hello"}, {"heading_es", "Ven a saludar"},
+             {"text_en", "We are open every day. Bring a friend, bring the dog, stay for a coffee."},
+             {"text_es", "Abrimos todos los dias. Trae a un amigo, trae al perro, quedate a un cafe."},
+             {"band_layout", "stack"}, {"band_bg", "card"}, {"band_height", "62vh"},
+             {"layer_x", "6"}, {"layer_y", "18"}, {"layer_w", "48"}, {"layer_z", "3"}});
+    b.block("link", "sf-hello-go", "", 9,
+            {{"label_en", "Plan a visit"}, {"label_es", "Planea tu visita"}, {"target", "visit"},
+             {"link_style", "button"}, {"layer_x", "6"}, {"layer_y", "68"}, {"layer_z", "4"}});
+    b.block("icon", "sf-hello-cat", "", 9,
+            {{"icon", "cat"}, {"icon_size", "xxl"}, {"icon_color", "accent"}, {"loop", "sway"},
+             {"react_to", "sf-hello-go"}, {"react_on", "hover"}, {"reaction", "jump"},
+             {"layer_x", "66"}, {"layer_y", "30"}, {"layer_z", "2"}});
+    b.block("icon", "sf-hello-pin", "", 9,
+            {{"icon", "map-pin"}, {"icon_size", "xl"}, {"icon_color", "accent2"},
+             {"react_to", "sf-hello-go"}, {"react_on", "hover"}, {"reaction", "show"},
+             {"layer_x", "84"}, {"layer_y", "18"}, {"layer_z", "3"}});
+    b.block("footer", "sf-foot", "", 10,
+            {{"text_en", "Independent, and glad you stopped by."}, {"text_es", "Independientes, y felices de verte."}});
+    // SHOP: everything, as a gallery with a viewer
+    b.block("hero", "sh-hero", "shop", 0,
+            {{"title_en", "The shop"}, {"title_es", "La tienda"},
+             {"subtitle_en", "Everything on the shelves this week."},
+             {"subtitle_es", "Todo lo que hay en los estantes esta semana."}});
+    b.block("gallery", "sh-gal", "shop", 1,
+            {{"query", "type:image"}, {"views", "grid,justified"}, {"limit", "24"}, {"motion_stagger", "60"}});
+    b.block("faq", "sh-faq", "shop", 2,
+            {{"items_en", "Can I order by phone?\nYes: call the shop and we will set it aside for a week.\n\n"
+                          "Do you wrap gifts?\nAlways, and for free.\n\n"
+                          "Can I return something?\nWithin 30 days, with the receipt."},
+             {"items_es", "Puedo pedir por telefono?\nSi: llama y lo apartamos una semana.\n\n"
+                          "Envuelven regalos?\nSiempre, y gratis.\n\n"
+                          "Puedo devolver algo?\nEn 30 dias, con el recibo."},
+             {"open", "first"}});
+    b.block("footer", "sh-foot", "shop", 3, {{"text_en", "Independent, and glad you stopped by."}});
+    // VISIT: where, when, and what is on
+    b.block("hero", "vi-hero", "visit", 0,
+            {{"title_en", "Visit"}, {"title_es", "Visitanos"},
+             {"subtitle_en", "Ten to six, every day."}, {"subtitle_es", "De diez a seis, todos los dias."}});
+    const char* vis[3][5] = {{"clock", "Every day, 10-6", "Todos los dias, 10-6", "vi-i1", "0"},
+                             {"phone", "Call to set something aside", "Llama para apartar algo", "vi-i2", "4"},
+                             {"map-pin", "Street parking out front", "Estacionamiento en la calle", "vi-i3", "8"}};
+    for (auto& v : vis)
+        b.block("icon", v[3], "visit", 1,
+                {{"icon", v[0]}, {"label_en", v[1]}, {"label_es", v[2]}, {"icon_style", "circle"},
+                 {"motion", "scale"}, {"motion_stagger", "90"}},
+                std::stoi(v[4]), 4);
+    b.block("section_header", "vi-on-h", "visit", 2,
+            {{"title_en", "On in the shop"}, {"title_es", "En la tienda"}, {"icon", "calendar"}});
+    b.block("calendar_embed", "vi-cal", "visit", 3, {{"mode", "agenda"}});
+    b.block("footer", "vi-foot", "visit", 4, {{"text_en", "Independent, and glad you stopped by."}});
+    return {"Storefront",
+            "A shop that looks like one: a layered front window of product cut-outs that drift at "
+            "different depths, a ticker, promises as symbols, a pinned shelf of departments, numbers "
+            "that count up, a sticky deck, and a band where a symbol jumps when the button is touched. "
+            "Every picture is waiting for the shop's own product shots.",
+            {{"preset", "0"}, {"accent", "#d9572b"}, {"accent2", "#1f7a6d"}, {"bg", "#fbf7f1"}, {"ink", "#1d1b19"},
+             {"font", "1"}, {"bodyfont", "0"}, {"dark", "0"}, {"radius", "3"}, {"motion", "2"}},
+            b.cmds};
+}
+
+inline std::vector<SiteTemplate> all() { return {community_hub(), studio(), spotlight(), storefront()}; }
 
 } // namespace hormiga::site_templates

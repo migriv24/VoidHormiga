@@ -3,13 +3,178 @@ type: Questions
 title: Developer questions
 description: Open decisions for the author, each with a lean. The eight founding questions were answered 2026-07-16; three new ones opened by those answers.
 tags: [status:current, audience:dev, confidence:asserted]
-timestamp: 2026-07-16T00:00:00Z
+timestamp: 2026-12-09T00:00:00Z
 ---
 
 Open decisions, with leans so a non-answer has a sensible default. Answers
 fold into concepts and clear from here.
 
 # Open
+
+- **Q183 — who sees a gift?** (Opened 2026-12-09, plaza §4.) **Lean: the
+  receiver sees the giver's label** (the author's own flow: "Mark sees he was
+  bestowed 'trusted'"), the colour and the giver's card; **nobody else sees
+  anything, not even a count**, and a gift never touches the open plaza. A giver
+  who wants a label kept from the person can call it something neutral. What
+  the label says is the giver's choice.
+
+- **Q185 — a database with several sharers.** (Opened 2026-12-09, plaza §5.)
+  Each sharer's book governs what that sharer gives, so a club with three
+  admins opens its database to the union of three books. **Lean: accept the
+  union, and show it.** The transfer page lists, per database, everyone it is
+  open to through *any* member's grants that this device knows of. Putting
+  policy inside the database is the alternative, and Plaza's first rule is
+  that a database never learns who tagged whom.
+
+- **Q186 — the book on a person's other devices.** (Opened 2026-12-09, plaza
+  §6.) Tag keys already agree across a person's devices (they derive from the
+  X-Wing seed, and the profile moves whole). The book does not follow yet.
+  **Lean: the book becomes a replica that only the person's own devices
+  share**, synced like any database under a room key only they hold, so a gift
+  made on the phone shows on the laptop. Until then a book is one device's.
+
+- **Q188 — the book names databases by file name.** (Opened 2026-12-09.) Two
+  databases called `notes.miga` in different folders are one name to the book.
+  `voidhormiga-cli plaza databases` shows them as two rows with the same name.
+  **Lean: a grant names a database by its id (its keyring's name) once it has
+  one, and by file name only until then.** The page shows names and stores
+  ids. Not built: the book takes names today. Found again the same day: a
+  database opened from a state file is sent as `<stem>.miga`, so a grant
+  must name it that way (`tests/plaza_join_e2e.sh`).
+
+- **Q180 — the members who joined before protocol 3 have no post-quantum pin.**
+  (Opened 2026-12-08.) A member row names an X25519 key, and since the ruling
+  that elliptic curves may fall that is a name, not a proof. Rows written by a
+  join since protocol 3 carry `kem`, the X-Wing key the joiner proved, and a
+  link that proves another is refused. Older rows have none, and are admitted
+  as before, by the room proof. **Lean: pin on first proof.** The first protocol-3
+  link from a row's key writes the key it proved into the row (through the
+  dispatcher, like any registry change, and logged), and from then on only that
+  key is admitted. The window is one link, and an attacker who wins it needs
+  the room key as well. The alternative, every member joining again, is
+  certain and costs every organization an afternoon. Not built: today such a row
+  stays unpinned until the member joins again.
+
+- **Q163 — which public Reticulum entry points does Hormiga offer, and who runs
+  ours?** (Opened 2026-12-07.) A device with no open port joins Reticulum by
+  dialing out to an entry point; the community runs public ones, and any station
+  with an open port can be one (`plans/reticulum-everywhere-2026-12-07.md`).
+  **Lean: no entry point is used silently. The server wizard and the app's
+  network page offer a short list (the ones Reticulum's own manual names, plus
+  the organization's own stations) and a person chooses; the author's station
+  becomes the family's first entry point once its port is open.**
+
+- **Q164 — how much does a station carry for others by default?** (Opened
+  2026-12-07.) A transport node forwards sealed packets for every Reticulum
+  application, which helps the whole network and costs bandwidth. **Lean:
+  routing for local devices (the building's Wi-Fi and radios) is on; being an
+  entry point for the internet is off until a person turns it on, and then
+  capped (1 Mbit/s and 50 GB a month to start, both shown and editable). A
+  station's own databases are never throttled by the transit cap.**
+
+- **Q165 — a storage budget for every Hormiga application?** (Opened
+  2026-12-07.) The author: *"maybe all hormiga applications should have limits
+  for storage usage?"*, with an offline local copy always kept, as much as the
+  device can or wants to hold. **Lean: yes, one budget per device in the
+  profile, split per database; the database's own document always stays local;
+  large blobs (pictures, media) may be evicted only when another member or a
+  server is known to hold them, and are fetched back on demand.**
+
+- **Q166 — does a server's Reticulum destination travel in the database?**
+  (Opened 2026-12-07.) On Reticulum a station is reached by its destination hash,
+  not an address, so it can be part of the database (the author: *"a database can
+  have a server profile on it"*). **Lean: yes, as the server's member profile,
+  after the public-safe announce (R2) is in; no address is ever stored in the
+  database, and a station's own entry points stay in its device settings.**
+
+- **Q167 — where does a Pagina document live?** (Opened 2026-12-07,
+  [pagina](/concepts/sections/pagina.md).) A Builder document is a mantle of its
+  own, and a link lives inside one mantle, so a chip in a document mantle cannot
+  be an ordinary edge to a contact in the data mantle. **Lean: a Pagina document
+  is a `pagina` rune in the data mantle with `para` runes beside it (`page` is
+  taken by the website's page glyph), as notes and
+  canvases already are (Q106);** `para` is withheld like a note and listed under
+  its document, never on its own. Websites and newsletters stay Builder
+  documents (Q176). Costs: paragraph runes count against the data mantle, so the
+  Data tab, Connections and the sync must group them by document.
+
+- **Q168 — Pagina's flavour key, binary and Android id.** (Opened 2026-12-07.)
+  Pagina replaces Notes, whose key `notes` is saved in every device's bar and
+  whose application id `org.voidhormiga.notes` Q147 kept. **Lean: a new key
+  `pagina`, with `notes` read as its alias so a saved bar and `--app notes` keep
+  working; `voidhormiga-pagina` on the desktop; a new id
+  `org.voidhormiga.pagina`, and the Notes APK retired once Pagina reads notes.**
+  Unlike every other flavour, Pagina on the desktop is not a phone (§1 of the
+  concept): `--phone` gives its phone screens.
+
+- **Q169 — does Pagina reverse "a note is markdown in one field"?** (Opened
+  2026-12-07.) The notes brainstorm (2026-11-24) settled that a note's richness
+  is markdown inside its `text`, read and never stored twice; the Pagina brief
+  rules out prose stored as Markdown. **Lean: yes, for documents: a `pagina` is
+  paragraph runes with `runs`. Existing notes stay readable as they are; Pagina
+  opens a note read-only and converts it to a `pagina` on its first edit (one batch,
+  the note's name kept, its `mentions` edges carried, as `tasks::convert`
+  rebuilds a rune).** Daily notes become documents with a date; `note` verbs keep
+  working on what is still a note.
+
+- **Q170 — what is a "hidden" tag?** (Opened 2026-12-07.) The brief expects a
+  document to give mostly hidden tags; Hormiga has none, and on 2026-09-13 the
+  author ruled that hiding colon tags was backwards because it hid clearance.
+  **Lean: a declared fifth tag kind, Context, for the namespace `ctx:`: shown
+  folded and dimmed in tag editors (*"3 context tags"*), not counted by the
+  recommender, left out of a phone's pills, searchable like any tag, and never
+  applied to `clearance:` or any other namespace.** Shown quietly, never
+  invisible.
+
+- **Q171 — how fine is the merge for prose?** (Opened 2026-12-07.) Palabra
+  merges per field, so two people typing in one field conflict; it also has a
+  Fugue sequence CRDT, but nothing in Hormiga or the dispatcher writes "insert
+  at index" into a field. **Lean: v1 merges at the paragraph (one rune each,
+  ordered by a fractional key), so people writing different paragraphs never
+  conflict, and a same-paragraph collision shows both versions to pick from in
+  the document (read through `conflicts()`, since `flatten` alone silently keeps
+  one). Ask Void Core and Void Palabra for a sequence field writable
+  through the dispatcher, so `runs` can merge by character (with marks, as
+  Peritext does) in v2.**
+
+- **Q172 — roles as edges, and who a task is for.** (Opened 2026-12-07.) The
+  brief has a meeting give a chair `role:chair`; a tag on the contact would
+  outlive the meeting and make them a chair of everything. Tasks have no
+  assignee. **Lean: chair, attendee, note-taker and the event are edges from the
+  document (`chair`, `attendee`, `note_taker`, `documents`); a task is assigned by
+  an `assignee` edge to a contact and linked `assigned_in` from the document. What a
+  document gives by tag is context (`project:`, `ctx:`), by role.**
+
+- **Q173 — the editing surface.** (Opened 2026-12-07.) Dear ImGui has no
+  rich-text editor; `maiz::CodeEditor` owns its layout so widgets sit inside
+  text, but it is a code editor, and only regular font faces are vendored.
+  **Lean: a prose editor component in Void Maiz beside `code.hpp`, built in that
+  repository (allowed): proportional wrapped text, sizes and marks, a caret and
+  selection across paragraphs, IME through the existing text-input platform,
+  chips drawn by the same `kind -> renderer` binding; vendor Lato Bold, Italic
+  and Bold Italic (OFL) for it.** Accessibility is Q154's problem and grows
+  here: a document editor a screen reader cannot read is a real gap.
+
+- **Q174 — how far does the user graph go in v1?** (Opened 2026-12-07.) The
+  author wants it used everywhere; Hormiga uses it nowhere. **Lean: one use:
+  Pagina's `[[` picker ranks matches by coherence with the runes the open
+  document references, from a frame per open document, in memory, on this
+  device, never compiled or synced (Q20 upstream is undecided).** Tag
+  suggestions stay data co-occurrence, which is what they describe. Compiling a
+  meeting's frame into "who works with whom" waits for Q20.
+
+- **Q175 — what is a PDF?** (Opened 2026-12-07.) Hormiga has no PDF writer and
+  no print stylesheet. **Lean: v1 "print" is a static HTML snapshot with a print
+  stylesheet, opened in the browser to print or save as PDF; a native PDF
+  writer is a later, separate choice (a vendored single-file writer, rule 5).**
+
+- **Q176 — do Pagina's website and newsletter templates make a new kind of
+  document?** (Opened 2026-12-07.) **Lean: no. They are the Builder's documents
+  (mantles); Pagina lists them, previews them, and converts a document into one
+  (upward) or one into a document (downward, marked lossy). Editing their sections
+  in Pagina's writing surface, rather than the Builder's canvas, is phase two.**
+  A chip carried into a website is rendered in the `web` modality at each
+  render, so it stays as live as the published site.
 
 - **Q178 — should the full Hormiga take turns through the `.miga` too?**
   (Opened 2026-12-07, with the desktop Calendar,
@@ -24,6 +189,7 @@ fold into concepts and clear from here.
   the file did not; on focus gained, `resumed()`), behind a setting that
   defaults on; it is a change to the full app's saving, so it waits for the
   author.**
+
 
 - **Q162 — several `.miga` open at once, as layers?** (Opened 2026-12-06.) The
   author foresees *"using multiple miga files at the same time, and more or less
@@ -47,6 +213,88 @@ fold into concepts and clear from here.
   which rooms one person reads together** (that grouping is the device's, like
   the hidden set). Not built; the folder browser (`phone_folders.cpp`) is where
   "open another calendar beside this one" would start.
+
+- **Q159 — a vector animation format (Lottie) for websites?** (Opened
+  2026-12-05.) A design client listed animated illustrations; the store wants
+  "visuals". A Lottie player is a vendored script of roughly a quarter of a
+  megabyte that would load with any page holding one animation. Hormiga can
+  already layer SVG cut-outs that float, sway and react (`band_layout stack`,
+  [motion](/concepts/website/motion.md)) and publishes animated GIF and WebP.
+  **Lean: not yet. Revisit when a client arrives with Lottie files of their
+  own; then vendor one player, loaded only by a page that uses it, with the
+  first frame as a still for reduced motion.**
+
+- **Q160 — variable fonts?** (Opened 2026-12-05.) The embedded families are
+  static weights. Variable versions would make `weight-wave` and a
+  scroll-driven weight smooth instead of stepped, and could replace several
+  weight files with one. **Lean: yes for Inter, if the variable file is no
+  larger than the static weights it replaces; checked by size before it
+  ships.**
+
+- **Q161 — smooth (inertial) scrolling?** (Opened 2026-12-05.) Studio sites
+  often replace the browser's scroll with a script that eases it. **Lean: no.
+  It fights a visitor's own settings, keyboards and screen readers, and every
+  effect built on 2026-12-05 works with native scroll. Pinned rows and
+  parallax already read the real scroll position.**
+
+- **Q148 — may a station hold the database?** (Opened 2026-12-03.) A client
+  wants the website *and* the `.miga` on one Ubuntu Server machine, with
+  members in different states collaborating through it. That is Q43 asked by a
+  real deployment. The dumb relay cannot be built yet (it needs Palabra to
+  exchange sealed batches asynchronously); a joined member that never sleeps
+  and has an address can, from what exists. **Lean: yes, as an explicit
+  per-station choice recorded at setup, with private runes and vault secrets
+  still never reaching it, and the member-facing surface (address, invite,
+  publish upload) kept identical so relay mode can replace it later without a
+  migration.** Review and setup design:
+  `plans/hormiga-server-station-review-2026-12-03.md`. **Refined later the
+  same day** by the threat model (`plans/internet-and-trust-2026-12-03.md` §5):
+  **host mode only on a station an organization runs for itself; a station
+  shared by several organizations seeds blind**, because root cannot be
+  contained in software. The 2026-09-19 "Palabra frames on the LAN only"
+  decision is not extended to stations until this is answered.
+
+- **Q151 — how does a blind seeder forget?** (Opened 2026-12-03.) It cannot
+  read which sealed deltas a members' checkpoint covers. **Lean (revised
+  2026-12-04 on Palabra's reply): a checkpoint lists the addresses it
+  supersedes, with a fingerprint the seeder can verify, and the seeder drops
+  them after a grace period.** Addresses are hashes of sealed bytes, so they are
+  scattered and no "range" exists to name. The list leaks that a checkpoint
+  happened and how many objects it replaced, never what they were.
+
+- **Q152 — who reviews handshake v2 before it ships?** (Opened 2026-12-03.)
+  Ephemeral X25519 + ephemeral and long-term X-Wing + a committed short code is
+  built only from libsodium calls, but a handshake is the one place where
+  "never hand-roll" is at risk. **Lean: follow a published pattern (PQNoise or
+  KEMTLS) exactly, write it up, and ask for outside review before it ships.
+  The join seal (Q150) and room key rotation (Q80) do not wait for it.**
+  **2026-12-08: built as protocol 3, still unreviewed.** It is no longer "v2":
+  the ruling that elliptic curves are padding made X-Wing carry the
+  authentication too, KEMTLS-style (Schwabe, Stebila and Wiggers, 2020), with
+  an ephemeral X-Wing key for forward secrecy, a static X25519 DH as padding,
+  and a MANA-IV commitment for the short code. Its description is in
+  `src/sync/peer.cpp` and [security](/concepts/platform/security.md) §4a; a
+  reviewer starts there. Its tests check what it refuses; a test is not a
+  proof.
+
+- **Q153 — may an organization's own station face the internet before Palabra
+  signs deltas?** (Opened 2026-12-03.) Without signed deltas, any member can
+  claim to be any other (the room proof is a MAC under the shared key). **Lean:
+  yes for a station one organization runs for itself, once the minimum in
+  `plans/internet-and-trust-2026-12-03.md` §5 is in; no for shared stations.**
+
+- **Q158 — whom does a station let in?** (Opened 2026-12-05.) The members
+  registry is per device and does not travel: a member who joined through
+  another member is in that member's copy and not in the station's. A station
+  that admitted only its own copy's fingerprints would refuse them all.
+  **Lean, and the built default (`admit room`): a station admits any device
+  that proves it holds the room key and is not marked left in the station's
+  copy, and logs the ones its copy does not know.** That is no wider than
+  today's real boundary, since the room key is what admits a device, and a
+  removed member keeps it until rotation (Q80). `server set tenant.<t>.admit
+  registry` restores the strict rule. The real answer is a registry that
+  travels, signed, which waits on Palabra's trust model
+  ([station](/concepts/platform/station.md)).
 
 - **Q154 — what should the sibling apps' screens be drawn with?** (Opened
   2026-12-04, the author: *"you don't have to use maiz as the mobile backend ...
@@ -109,6 +357,13 @@ fold into concepts and clear from here.
   credential on a shelf; and each app being its own member is what lets two apps
   on one phone sync. If the author wants one identity across apps, that is a
   sealed key file (the vault primitive), not a copied one.
+
+- **Q149 — one-time invites instead of approval + short code?** (Opened
+  2026-12-03.) A member who is never in the room as an admin cannot join
+  today. **Lean: an admin-made invite, single use, expiring, stored only as a
+  hash in the members registry, carrying the station's fingerprint; the member
+  list says "joined by invite". It relaxes the short code into a bearer secret
+  sent out of band, which is why it is a question.**
 
 - **Q142 — credentials inside the `.miga`: what unseals them?** (Opened
   2026-11-18 by a field report, relayed by the author.) The author: *"keys
@@ -289,15 +544,6 @@ fold into concepts and clear from here.
   `voidhammer/*.hpp` and the `voidhammer_*` targets, measured, and keep the
   aliases until the build and the five networking tests are green.**
   ([the networking stack](/concepts/platform/networking-stack.md))
-
-- **Q114 — is `RnsSession` Hormiga's default transport?** (Opened 2026-10-18.)
-  Reticulum seals a link, but `RnsSession::about_json` puts the person's name,
-  colour and the database's name into public announces. Hormiga's sealed LAN
-  session hides presence behind the room key, and its radios use a room proof
-  `RnsSession` does not have. **Lean: no, not until Q98 is answered and the
-  members registry can prove who a peer is. Keep the sealed LAN session as the
-  default; add Reticulum behind an explicit transport choice only after that.**
-  ([the audit](/audits/networking-stack-audit-2026-10-18.md))
 
 - **Q115 — adopt `voidmaiz/nav.hpp` now?** (Opened 2026-10-18.) The library now
   has Hormiga's navigation bar, app bar, Back and per-destination `Stack`.
@@ -760,8 +1006,8 @@ fold into concepts and clear from here.
   community is. `config set org.timezone "America/Los_Angeles"` alongside
   `deploy_cmd`, one `VTIMEZONE` per file, done. And it avoids the real cost —
   full per-event timezones want the IANA tzdb, which is a vendored dataset with
-  a release cadence, and [Q67](/developer_questions.md) is open right now
-  precisely because a vendored artifact was less portable than it looked.
+  a release cadence, and [Q67](/developer_questions.md) was open (until
+  2026-12-08) precisely because a vendored artifact was less portable than it looked.
 
   **Against:** a partner org one state over, a virtual event announced in two
   timezones, and — the one that will actually happen — **imported** events that
@@ -775,65 +1021,6 @@ fold into concepts and clear from here.
   floating **with a visible warning rather than silently** — compatible for the
   95%, and honest about where it stops, which is the same posture the
   [download page](/concepts/platform/download-page.md) took with SmartScreen.
-
-- **Q67 — libsodium is vendored as a WINDOWS BINARY. Re-vendor the sources?**
-  (Opened 2026-09-10, found by the first Linux build.) **Lean: yes, vendor the
-  sources, the way SQLite already is.**
-
-  `vendor/libsodium/` holds headers and a prebuilt `lib/libsodium.a` and **no
-  sources at all**. That `.a` is a ucrt64 build, so the first Linux link failed
-  on `__imp_EnterCriticalSection`, `__imp__errno` and `___chkstk_ms` — Windows
-  symbols inside a file this tree calls vendored.
-
-  **Why this is a rule question and not a build question.** Ground rule 5 says
-  *vendor, don't depend*, and for two months this looked like compliance. Every
-  other vendored piece — SQLite as one amalgamation `.c`, BLAKE3, the
-  single-file headers — is **source**, and source is portable by construction.
-  A vendored **binary** is a dependency on one toolchain wearing a vendor's
-  clothes: it is single-platform, it cannot be audited by reading it, and its
-  provenance is whoever built it. The rule was doing one job and appearing to do
-  two, which is the same shape as the `_vendors_note` in `void.json` — *"the
-  rule decided how third-party code is ACQUIRED and quietly decided it need not
-  be WRITTEN DOWN."*
-
-  **The interim, which is a real deviation and is stated rather than silent:**
-  off Windows the system libsodium is used (`apt install libsodium-dev`, `brew
-  install libsodium`), and the configure step says so out loud and fails with a
-  sentence naming the fix if it is absent. That is a package-manager dependency
-  on two platforms, which ground rule 5 exists to prevent.
-
-  **Against doing it now:** it is a re-vendor with a version to record and a
-  build to wire up, and it was found inside a change whose entire purpose was
-  getting an artifact onto two platforms. This project has learned once what
-  happens when a refactor rides along with a fix.
-
-  **What settles it:** whether Linux and macOS become supported platforms at
-  all. If they stay untested curiosities the interim is honest and cheap; the
-  moment either is a platform an organization runs on, a package-manager
-  dependency is not acceptable and the sources have to come in.
-  **2026-09-22: Android makes it urgent.** The LAN transport is sealed with
-  libsodium, so a phone that cannot build it cannot join a database at all. It
-  is the first item of mobile stage M0 ([mobile](/concepts/sections/mobile.md)).
-  **2026-09-23:** the phone front-end now exists and syncs on the desktop
-  (`--phone`), so this is the one thing standing between it and an APK that
-  can join. **What settles it now:** the author's yes to vendoring the
-  libsodium 1.0.20 sources (the tarball already named in
-  `vendor/libsodium/README.md`), built by CMake for every platform.
-  **2026-09-23, later: superseded.** The author moved cryptography out of
-  Hormiga. Network cryptography is now Reticulum, through Void Palabra
-  ([the Snape page](/concepts/projects/void-snape.md) says how), so a phone
-  that joins over Reticulum needs no libsodium. What remains is at-rest
-  encryption, [Q88](/developer_questions.md), and this question's hygiene half:
-  the vendored `.a` becomes source when Linux or macOS become supported.
-  **2026-09-24: Android has its libsodium, as a prebuilt.** The first APK needed
-  one today (the phone still joins through Hormiga's own sealed LAN until member
-  sharing moves to Reticulum), so `lib/android-arm64-v8a/libsodium.a` was built
-  from the 1.0.20-stable tarball after checking its minisign signature against
-  libsodium's key, by a CMake recipe that is now in `vendor/libsodium/android/`
-  (`vendor/libsodium/README.md` has the hashes). That is the README's own
-  "prebuilt per platform" path, with the recipe committed beside it, so the
-  hygiene half of this question is no worse and no better: still a binary,
-  now a reproducible one.
 
 - **Q66 — should `link` carry `caption_en` / `caption_es`?** (Opened
   2026-09-08, a client's platform-set report §3.) **Lean: yes, and only
@@ -2596,6 +2783,277 @@ settled it named. They are not a place to think out loud forever.
   structure does not depend on the words.
 
 # Decided
+
+## By the author, 2026-12-09 (Hormiga Plaza, the second answers)
+
+- **Q191 — vendor mldsa-native, the one exception to "crypto is libsodium
+  only"?** (Opened 2026-12-09, from the author pointing at liboqs;
+  [plaza](/concepts/sections/plaza.md) §10.) liboqs's README says *"we do not
+  currently recommend relying on this library in a production environment"*;
+  its ML-DSA is mldsa-native (the Post-Quantum Cryptography Alliance,
+  Apache-2.0/ISC/MIT, used by AWS-LC). **Lean: vendor mldsa-native alone, as
+  ML-DSA-65, hybrid with Ed25519 as padding (both must verify); never liboqs.**
+  **2026-12-09: answered — "yeah that should be fine".** Vendored the same
+  day: mldsa-native v2.0.0 in `vendor/mldsa-native/` (portable C, no
+  assembly), libsodium's randomness and wipe, checked against its own known
+  answers; `sync/sign.hpp` is the hybrid; every profile now has a signing
+  seed beside its X-Wing seed. Ground rule 6 reads "libsodium, plus
+  mldsa-native for signatures". Nothing signs yet (plaza §10).
+
+- **Q192 — online-only view: a viewer that never holds the room key.**
+  (Opened 2026-12-09, plaza §5c.) A viewer handed the room key, even only in
+  memory, can pass every new key to someone removed. **Lean: a fourth right,
+  `online view`**: a serving peer seals each change again to that one viewer's
+  session, so the viewer never holds the room key.
+  **2026-12-09: answered — "sure, if you can make it work".** The design
+  settled in the third swarm: the order is none < online view < view < edit
+  < share; the viewer is admitted by its pin in a member row with role
+  `online-view`, needs no room proof, and gets a snapshot and then changes
+  over its own protocol-3 stream into memory only; the serving peer accepts
+  nothing from it but ping, resume and close, and closes the link on
+  anything else. Revoking deletes the row and closes the live links, with no
+  rotation, because nothing was handed over. Rotation (Q80) is still owed to
+  full members. Plaza §5c.
+
+- **Q193 — the tunnel's wire.** (Opened 2026-12-09, plaza §9.) **Lean: plain
+  `ws://` first.**
+  **2026-12-09: the author left it to me ("you decide, do some research and
+  thinking before the decision").** Decided against the lean: **`wss://` on
+  every public line, never a public `ws://` fallback.** Cloudflare's edge
+  upgrades and redirects plain HTTP on many zones, captive portals and
+  carriers meddle with plain port 80, and TLS from the operating system costs
+  nothing to vendor on three of four platforms: `URLSessionWebSocketTask` on
+  Apple, WinHTTP's WebSocket on Windows, `SSLSocket` and our own framing on
+  Android. Linux vendors a TLS library last. The TLS is still padding: no
+  certificate decides anything, the line's pq pin does. Plain `ws://` lives
+  only on the station's loopback, between our listener and `cloudflared`, with
+  a vendored public-domain SHA-1 for the one accept header. A line reads
+  `wss://host/v3 pq=<pin>`. Plaza §9.
+
+- **Q194 — Migas: inside Plaza, or beside it?** (Opened 2026-12-09, plaza §1.)
+  **Lean: Migas becomes Plaza's *Databases* page.**
+  **2026-12-09: answered, with Apple as the hard part.** *"While on android
+  we can have stuff in a shared folder, and the apps can speak to each other
+  on there. Apple doesn't make this so easy for us ... for every other
+  device, it does seem like we should be able to have plaza be the main "hub"
+  ... We need to plan for apple devices when developing."* Folded into plaza
+  §13. Apple does give apps from one team a shared place: an **App Group**
+  container for the databases and a **keychain access group** for the
+  profile's secrets, so on an iPhone Plaza can be the hub too, if every
+  Hormiga app ships under one developer team. The cost is discipline: iOS
+  kills a suspended app that holds a file lock in a shared container, so an
+  app closes its databases when it leaves the screen and finishes each write
+  inside a background task. Without App Groups, each app is its own member
+  and syncs only through peers. Nothing is built or tested on Apple yet;
+  GitHub's macOS runners can build and run the simulator for this public
+  repository.
+
+- **Q195 — what a station may notice, and what a report may do.** (Opened
+  2026-12-09, plaza §5d.) **Lean: counts per pin, kept for days; a report
+  sealed to the sharers, a tip, never a sanction.**
+  **2026-12-09: answered — not nosy.** *"a server could notice devices and
+  such, however, a server is also contributing to reticulum a bit. therefore,
+  it can't be too nosy now can it? this feels like something that would
+  involve also considering void chisme and void verguenza."* Folded into
+  plaza §5d. Two kinds of traffic: what a station **relays** for strangers it
+  never records beyond the routing state Reticulum itself expires; what it
+  **holds as a member** of a database that opted in, it may count (activity
+  and volume, never content), shown to that database's members. Odd
+  behaviour is said in Void Chisme's way (a device outside its own usual
+  rhythm, never a verdict) and written as a signed, attributable observation
+  in Void Verguenza's sense of standing, never an accusation and never acted
+  on automatically. `server doctor` shows a plain privacy notice.
+
+## By the author, 2026-12-09 (Hormiga Plaza, the first answers)
+
+- **Q181 — is Hormiga Plaza its own app, and what happens to Migos and Migas?**
+  (Opened 2026-12-09, [plaza](/concepts/sections/plaza.md) §1.) **Lean: a
+  fifth face of the one application** (a `Plaza` flavour, its own APK, the full
+  binary under its name on a desktop), the way Calendar, Maps and Notes are.
+  In the full app, **Migos becomes Plaza** (the people, now with tags) and
+  **Migas grows** the transfer columns (where a database came from, who may
+  have it, whether it reaches a station). There are not two screens for
+  people.
+  **2026-12-09: answered — Plaza is a Hormiga app, not its own product.**
+  *"the base hormiga application can do what plaza can do (or we should add
+  things to it, such that it can). The phone's migos is going to become
+  plaza. Plaza is basically replacing all the migos and sharing of the mobile
+  applications and everything else in hormiga ... this is really just moving
+  things around a bit, now with better cryptography!"* Folded into plaza §1;
+  Migas is Q194.
+
+- **Q182 — when is a phone on the open plaza?** (Opened 2026-12-09, plaza §3.)
+  The card a phone shows holds a stable pin, and anyone nearby running
+  Hormiga can read it, so being on the plaza means being followable while you
+  are on it. **Lean: on the plaza while Plaza is open, and for five minutes
+  after; never advertising the card in the background unless the person turns
+  that on.** The room radios (databases already shared) keep running in the
+  background as they do now. They show nothing to strangers.
+  **2026-12-09: answered — while Plaza is open; a station whenever it runs.**
+  *"a server could be visible whenever (because servers run in the
+  background) ... maybe they don't get an avatar? or they get a weird box
+  avatar"*, customizable. Folded into plaza §3: a station shows as a box
+  figure, in its own row, never as a person.
+
+- **Q184 — what does *view only* mean before it can be enforced?** (Opened
+  2026-12-09, plaza §5.) Today every member of a room holds the room key and
+  any member's change merges, so a view-only person's app could send changes.
+  **Lean, in two steps. First, at the first hop, by role:** every link already
+  proves a pin and every member row has a `role`, so editors and stations drop
+  changes arriving from a viewer's pin and new member rows from anyone who is
+  not a sharer. This is buildable now. **Then capabilities**: the write key
+  (changes carry a MAC under a key viewers never get) and the admit key
+  (share), with room key rotation (Q80), which they need. Until the first step,
+  *view* is a promise the app keeps, and the pages say so. A person who can view a database can always copy what
+  they see; no design changes that, and the pages say that too.
+  **2026-12-09: answered — view gets the database and its keys; Hormiga will
+  not pass it on.** *"'view only' still gets the whole database and the keys
+  ... hormiga will just not permit the user to SEND the database to anyone
+  easily"*, knowing a copy can leave outside Hormiga, so the rest is research
+  for Void Palabra, without changing what a .miga is, without a central
+  server, keeping the mesh. The author's ideas, an *online-only view* and
+  *tracking odd behaviour*, are Q192 and Q195. **Built the same day**: a
+  device records the right it joined with, the sharer's book decides it, the
+  vault stays with sharers, and hosting, granting and *Send a copy* refuse
+  below share (plaza §5).
+
+- **Q190 — does `*` include databases made after the grant?** (Opened
+  2026-12-09, plaza §5, from the red team.) The author's example: *family*
+  opens everything except two databases. Read literally, a database made next
+  month is shared with family too, because nobody added it to `except`.
+  **Lean: `*` means the databases on this device when the grant was made,
+  plus new ones only if the grant says *and new ones*.** A new database then
+  asks, once, which tags should open it. Not built: the book expands `*` when
+  it resolves.
+  **2026-12-09: answered — no, with an option.** *"It shouldn't. however, i
+  guess there could be an option to do that ... this feels like a task for
+  allomone language ... much more user friendly in hormiga plaza. buttons and
+  good ui/ux ... not a scripting language"*. Folded into plaza §5 and §11:
+  the policy is an Allomone script under the buttons, where *and new ones* is
+  a rule with exclusions and a frozen grant lists names. Not built.
+
+- **Q189 — guarded profiles: children on an open plaza.** (Opened 2026-12-09,
+  [plaza](/concepts/sections/plaza.md) §3, from the red team.) An open,
+  gamified plaza near a school gate shows named avatars to any adult with
+  Hormiga, and a tag that sounds like a game can open a database. **Lean: a
+  profile can be guarded.** A guarded profile shows its card only to pins in
+  a guardian's book, and takes no gift that opens a database without a second
+  confirmation naming the databases. It keeps a one-tap *hide me* and *block
+  this pin*. Who may set and lift the guard is the open part: lean, the person
+  and the guardian whose pin the profile names, together.
+  **2026-12-09: answered — no guarded profiles.** *"what defines a 'child'?
+  there's no way to verify this ... Assume the audience is adults."* Dropped
+  from plaza §3; *hide me* and *block this pin* stay, for everyone.
+
+- **Q187 — which backend first, for Hormiga Server as a shell?** (Opened
+  2026-12-09, plaza §9.) **Lean: `tunnel` first**: a laptop with no open port
+  becomes a station through a Cloudflare tunnel, keeping the author's "local
+  hosting is the priority" and needing no rented machine. Then `cloud` from
+  pasted credentials (AWS first, since SigV4 is already built), then
+  `storage`. Credentials go in the profile's vault, and `station.json` names
+  them only by id.
+  **2026-12-09: answered — the Cloudflare tunnel, and stations come in
+  sizes.** *"its much cheaper ... Sometimes we just want like, an online
+  reference point to connect people together, which any old computer can do
+  ... larger things should be possible too. maybe an AWS thing could be
+  needed in the future to store data or even compute things"*. Folded into
+  plaza §9 as three tiers; the wire is Q193.
+
+## By the author, 2026-12-08 (post-quantum, ECC as padding)
+
+- **Q150 — may the join protocol break compatibility to become post-quantum?**
+  (Opened 2026-12-03.) Sealing the room key to the joiner with X-Wing, and a
+  short code with a commitment step (today's 6 characters can be matched by a
+  man in the middle in about 2^15 tries each), both change the join's wire. An
+  older Hormiga could not join a newer host. **Lean: yes. Joins are rare and
+  both sides are in contact, so "update first" is a fair message, and every
+  join made before it stays exposed to a future quantum computer.** Member
+  sync keeps its own version gate.
+  **2026-12-08: answered yes, by the author's ruling** (*"assume for RSA and
+  ECC based cryptography to not be very secure anymore ... just like, extra
+  padding layer"*), and built: protocol 3 authenticates with X-Wing, commits
+  the short code, and refuses protocol 1 for the join and member sync alike
+  ([security](/concepts/platform/security.md) §4a). An older Hormiga is told
+  "a different sync protocol"; both sides update.
+
+- **Q67 — libsodium is vendored as a WINDOWS BINARY. Re-vendor the sources?**
+  (Opened 2026-09-10, found by the first Linux build.) **Lean: yes, vendor the
+  sources, the way SQLite already is.**
+
+  `vendor/libsodium/` holds headers and a prebuilt `lib/libsodium.a` and **no
+  sources at all**. That `.a` is a ucrt64 build, so the first Linux link failed
+  on `__imp_EnterCriticalSection`, `__imp__errno` and `___chkstk_ms` — Windows
+  symbols inside a file this tree calls vendored.
+
+  **Why this is a rule question and not a build question.** Ground rule 5 says
+  *vendor, don't depend*, and for two months this looked like compliance. Every
+  other vendored piece — SQLite as one amalgamation `.c`, BLAKE3, the
+  single-file headers — is **source**, and source is portable by construction.
+  A vendored **binary** is a dependency on one toolchain wearing a vendor's
+  clothes: it is single-platform, it cannot be audited by reading it, and its
+  provenance is whoever built it. The rule was doing one job and appearing to do
+  two, which is the same shape as the `_vendors_note` in `void.json` — *"the
+  rule decided how third-party code is ACQUIRED and quietly decided it need not
+  be WRITTEN DOWN."*
+
+  **The interim, which is a real deviation and is stated rather than silent:**
+  off Windows the system libsodium is used (`apt install libsodium-dev`, `brew
+  install libsodium`), and the configure step says so out loud and fails with a
+  sentence naming the fix if it is absent. That is a package-manager dependency
+  on two platforms, which ground rule 5 exists to prevent.
+
+  **Against doing it now:** it is a re-vendor with a version to record and a
+  build to wire up, and it was found inside a change whose entire purpose was
+  getting an artifact onto two platforms. This project has learned once what
+  happens when a refactor rides along with a fix.
+
+  **What settles it:** whether Linux and macOS become supported platforms at
+  all. If they stay untested curiosities the interim is honest and cheap; the
+  moment either is a platform an organization runs on, a package-manager
+  dependency is not acceptable and the sources have to come in.
+  **2026-09-22: Android makes it urgent.** The LAN transport is sealed with
+  libsodium, so a phone that cannot build it cannot join a database at all. It
+  is the first item of mobile stage M0 ([mobile](/concepts/sections/mobile.md)).
+  **2026-09-23:** the phone front-end now exists and syncs on the desktop
+  (`--phone`), so this is the one thing standing between it and an APK that
+  can join. **What settles it now:** the author's yes to vendoring the
+  libsodium 1.0.20 sources (the tarball already named in
+  `vendor/libsodium/README.md`), built by CMake for every platform.
+  **2026-09-23, later: superseded.** The author moved cryptography out of
+  Hormiga. Network cryptography is now Reticulum, through Void Palabra
+  ([the Snape page](/concepts/projects/void-snape.md) says how), so a phone
+  that joins over Reticulum needs no libsodium. What remains is at-rest
+  encryption, [Q88](/developer_questions.md), and this question's hygiene half:
+  the vendored `.a` becomes source when Linux or macOS become supported.
+  **2026-09-24: Android has its libsodium, as a prebuilt.** The first APK needed
+  one today (the phone still joins through Hormiga's own sealed LAN until member
+  sharing moves to Reticulum), so `lib/android-arm64-v8a/libsodium.a` was built
+  from the 1.0.20-stable tarball after checking its minisign signature against
+  libsodium's key, by a CMake recipe that is now in `vendor/libsodium/android/`
+  (`vendor/libsodium/README.md` has the hashes). That is the README's own
+  "prebuilt per platform" path, with the recipe committed beside it, so the
+  hygiene half of this question is no worse and no better: still a binary,
+  now a reproducible one.
+  **2026-12-08: closed, by doing it.** The post-quantum handshake needed
+  libsodium 1.0.22 (X-Wing), and the author's ruling the same day (elliptic
+  curves are padding) made that unavoidable, so the 1.0.22 sources were
+  vendored, their signature checked, and built by a CMake translated from
+  libsodium's `build.zig` for every platform, Android included. The prebuilt
+  `.a` files are gone. `vendor/libsodium/README.md` has the hashes.
+
+## By the author, 2026-12-07 (Reticulum everywhere)
+
+- **Q114 — is Reticulum Hormiga's main transport? Answered: yes.** *"is there a
+  way to set us up so we are like, basically completely using reticulum? ...
+  this sounds like the best next step!"* Reticulum becomes the network for
+  members and servers alike, with the gate the audit set kept: no announce
+  carries a name before an interface reaches past the local network (Q98's
+  direction). The sealed LAN session stays as the fallback until Reticulum is
+  proven on phones and with large files; the author: *"just make sure that it
+  still works with our tested lan sharing stuff"*. A server is *"a reliable
+  node, not like, the CENTER or the BRAIN of everything"*. The plan and its
+  phases: `plans/reticulum-everywhere-2026-12-07.md`; the ruling:
+  [network posture](/concepts/foundation/network-posture.md).
 
 ## By the author, 2026-12-03 (the sibling apps)
 

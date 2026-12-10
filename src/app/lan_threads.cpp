@@ -45,7 +45,20 @@ void host_loop(HostJob job) {
             continue;
         }
         req.fingerprint = hormiga::sync::fingerprint_of(pk);
+        req.kem = hormiga::sync::kem_fingerprint_of(s.peer_kem_key());  // proven, not claimed
         if (req.user.empty()) req.user = "(no username)";
+        /* ONLINE VIEW never joins (plaza §5c): a join hands over the room key
+         * and the files, and an online viewer must never hold either. Until
+         * the live view is served, such a person is turned away here, before
+         * the host is even asked. */
+        if (hormiga::plaza::join_right(job.book, req.kem, job.db_file, job.held) ==
+            hormiga::plaza::Right::online_view) {
+            s.send(dump({{"t", "denied"},
+                         {"why", "the host's Plaza gives you online view only, which is read from a station, "
+                                 "never copied to your device"}}));
+            say(rt, "info", req.user + " may only view online, so they were not given a copy");
+            continue;
+        }
 
         auto pend = std::make_shared<LanRuntime::Pending>();
         pend->req = req;
@@ -89,10 +102,22 @@ void host_loop(HostJob job) {
             files.push_back({{"kind", x.kind}, {"rel", x.rel}, {"bytes", x.bytes}});
             sending.push_back(x);
         }
+        /* THE JOINER'S RIGHT, decided here on the sharer's device (2026-12-09):
+         * what this device's Plaza book opens to their PROVEN post-quantum pin
+         * (req.kem, from the handshake, never claimed), else share (a join
+         * approved by its code is today's full membership), never more than
+         * this device holds. Below share, the vault stays here: the database's
+         * API keys are for those who may pass it on. */
+        namespace pz = hormiga::plaza;
+        const pz::Right right = pz::join_right(job.book, req.kem, job.db_file, job.held);
         json welcome = job.welcome;
         welcome["t"] = "welcome";
         welcome["files"] = files;
-        welcome["vault"] = job.plan.vault;
+        welcome["right"] = pz::right_name(right);
+        welcome["vault"] = right == pz::Right::share ? json(job.plan.vault) : json::object();
+        if (right != pz::Right::share)
+            say(rt, "info", req.user + " joins with " + pz::right_name(right) +
+                                ": the database's vault stays on this device");
         s.set_timeout_ms(60000);
         if (!s.send(dump(welcome), &err)) {
             say(rt, "error", "sending to " + req.user + " failed: " + err);
@@ -250,6 +275,7 @@ void join_loop(JoinJob job) {
     std::lock_guard<std::mutex> lk(rt.mu);
     rt.joined_miga = job.dest / from_u8(miga);
     rt.joined_vault.clear();
+    rt.joined_right = jstr(welcome, "right");
     if (welcome.contains("vault") && welcome["vault"].is_object())
         for (auto it = welcome["vault"].begin(); it != welcome["vault"].end(); ++it)
             if (it.value().is_string()) rt.joined_vault[it.key()] = it.value().get<std::string>();

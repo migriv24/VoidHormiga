@@ -45,7 +45,10 @@ has stopped being the organization's data.
 The corollary the author already stated and which this page holds to: editing
 the website, managing the database, and producing the site all work with the
 network unplugged. Hosting buys the *website's* reliability. It buys the
-application nothing, and must cost it nothing.
+application nothing, and must cost it nothing. (**2026-12-03:** a station that
+members in different states sync through does buy the application something:
+collaboration at a distance. It must still cost nothing when the network is
+unplugged; see [network posture](/concepts/foundation/network-posture.md).)
 
 # 2. The rule: a plane never becomes another plane
 

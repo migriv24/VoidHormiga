@@ -117,7 +117,7 @@ int run_farm_cli(const maiz::HostApp& app, const std::filesystem::path& state, c
     const std::filesystem::path vault_file = base / "org.miga";
     const hormiga::profile::Profile me = hormiga::profile::load_or_create();
     if (hormiga::Vault::exists(vault_file.string()))
-        vault.unlock(vault_file.string(), hormiga::profile::credentials_key(me));
+        hormiga::profile::unlock_credentials(vault, vault_file.string(), me);
     hormiga::farmhost::Device dev;
     dev.me = me.username;
     dev.also = {ship};

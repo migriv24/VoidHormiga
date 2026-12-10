@@ -30,10 +30,18 @@ construction, not by a sync between apps.
 
 | app | home | screens it offers | default bar |
 |---|---|---|---|
-| **Hormiga** (full) | Data | all ten | Data · Map · Calendar · Migos |
+| **Hormiga** (full) | Data | all eleven | Data · Map · Calendar · Migos |
 | **Hormiga Calendar** | Month | its own layout since 2026-12-04: a top bar and a drawer ([calendar-app](/concepts/sections/calendar-app.md)); Tasks, Sharing, Databases, Settings, Profile | none: the drawer |
 | **Hormiga Maps** | Map | Map, Notes, Migos, Migas, Settings, Profile | Map · Migas · Migos |
 | **Hormiga Notes** | Notes | Notes, Calendar, Tasks, Migos, Migas, Settings, Profile | Notes · Calendar · Migos |
+| **Hormiga Plaza** (2026-12-10) | Plaza | Plaza, Migos, Migas, Settings, Profile | Plaza · Migos · Migas |
+
+**Hormiga Plaza** is the sharing hub ([plaza](/concepts/sections/plaza.md)):
+its home is the Plaza screen (my pin and its pattern, the tags I give, who
+holds each and what it opens, the tags given to me), and it has no data
+screens of its own. The full app has the Plaza screen too (Q181: *"the base
+hormiga application can do what plaza can do"*). Its icon is a coral diamond,
+a box on its corner.
 
 Every flavour keeps **Migos** (sharing, LAN, members) and **Migas** (the
 databases), so each app joins, shares and opens a `.miga` on its own. Notes
@@ -49,27 +57,27 @@ underneath it is still the same core, dispatcher and sync. Maps and Notes keep
 the phone Hormiga's chrome until the author's feedback on them.
 
 `src/phone/flavor.hpp` is the whole mechanism: `Flavor`, its keys
-(`full|calendar|maps|notes`), its names, its screens, its bar and its home. The
+(`full|calendar|maps|notes|plaza`), its names, its screens, its bar and its home. The
 gallery, Back, the bar and the bar-arranger read it. Each flavour keeps **its
 own arranged bar** on a device (`app_settings` `app_nav`), so arranging the
 Calendar's bar never rearranges Hormiga's.
 
 # How each is built
 
-- **Desktop.** `voidhormiga-calendar`, `-maps` and `-notes` are the full
-  `voidhormiga` binary **copied under three names** (`hormiga_sibling_apps` in
+- **Desktop.** `voidhormiga-calendar`, `-maps`, `-notes` and `-plaza` (since
+  2026-12-10) are the full `voidhormiga` binary **copied under other names** (`hormiga_sibling_apps` in
   `CMakeLists.txt`); the flavour is read from the name it was started as, and
-  `--app calendar|maps|notes|full` overrides it on any of them. Maps and Notes
-  start in phone mode; **Hormiga Calendar opens a desktop window of its own
+  `--app calendar|maps|notes|plaza|full` overrides it on any of them. Maps,
+  Notes and Plaza start in phone mode; **Hormiga Calendar opens a desktop window of its own
   since 2026-12-07** ([calendar-desktop](/concepts/sections/calendar-desktop.md)),
   and `--phone` still plays the phone's. (They were first written as three
   executables compiled with a define; that compiled the whole application four
   times for one string.)
 - **Android.** One library per flavour (`HORMIGA_BUILD_FLAVORS=ON`, the
   `HORMIGA_APP_FLAVOR` define, `android/hormiga_android.cmake`), and
-  `build_apk.ps1 -Flavor calendar|maps|notes` packages it as its own app —
+  `build_apk.ps1 -Flavor calendar|maps|notes|plaza` packages it as its own app —
   its own application id (`org.voidhormiga.calendar`, …), label and APK name,
-  signed with the one release key, so all four install side by side (Q147,
+  signed with the one release key, so all five install side by side (Q147,
   decided 2026-12-03: these ids stay).
 - **iOS.** Still gated on the portable app shell; the flavour code is
   platform-free.
@@ -174,7 +182,9 @@ Android activity.
 
 # What each app is becoming
 
-**Notes** is furthest along: see [notes](/concepts/sections/notes.md) —
+**Notes becomes Hormiga Pagina** (the author, 2026-12-07; proposed in
+[pagina](/concepts/sections/pagina.md)): a document editor that is the first
+flavour with a desktop layout of its own rather than a phone's. Until then, **Notes** is furthest along: see [notes](/concepts/sections/notes.md) —
 `[[links]]` that are real edges, daily notes, templates and to-dos, on the
 desktop's Notes tab, the phone's Notes screen and the `note` verb alike.
 
@@ -204,6 +214,16 @@ them is the *flow*: a place you step into, Back to step out, and the errand
 done where you stand, as the way into their own things too, notes and map
 layers, when those apps get their own layouts as the Calendar did. Several
 databases open at once, as layers, is [Q162](/developer_questions.md).
+
+**Hormiga Plaza** (opened 2026-12-09, [plaza](/concepts/sections/plaza.md))
+is a Hormiga app, not a product of its own (Q181, answered 2026-12-09): the
+base application does everything Plaza does, and Plaza replaces the sharing
+screens of every face. People nearby on an open plaza, tags given person to
+person instead of friending, and a page mapping tags to whole databases with a
+right. The phone's Migos becomes Plaza; Migas moving in is Q194. Its book of
+tags and grants is built and on the CLI (`voidhormiga-cli plaza`), and so is
+the first enforcement of a right (a device holding less than share will not
+pass a database on); its screens and its radio are not.
 
 **Hormiga Server** is unchanged by the split: every flavour is a member like
 any other device, so the relay in `plans/hormiga-server-design.md` serves them

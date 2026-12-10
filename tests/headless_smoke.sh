@@ -1842,6 +1842,80 @@ grep -q 'class="menu-btn"' "$P" && grep -q 'class="totop"' "$P"
 check $? "every multi-page site has a phone menu and a back-to-top"
 grep -q 'clamp(2.1rem,1.2rem + 3.6vw,4rem)' site/style.css
 check $? "CSS math has spaces around + (without them the browser drops the size)"
+
+# ── MOTION, LAYERS AND SYMBOLS (2026-12-05, okf/concepts/website/motion.md) ──
+# Every effect is a word the renderer writes; a word it does not know, and a
+# length that is not a length, never reach the page. A layered row places its
+# blocks; a block answers another by name; a moving heading is one sentence.
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' > dot.svg
+cat > motion.txt <<'EOF'
+mantle new msite
+use msite
+rune new hero mhero
+set mhero title_en 'Made [well / slowly]'
+set mhero motion rotate-words
+rune new narrative mwin
+set mwin row 1
+set mwin heading_en 'In front'
+set mwin text_en 'Open :clock: daily, 10:30:00 sharp'
+set mwin band_layout stack
+set mwin band_height '10px;color:red'
+set mwin layer_x 5
+set mwin layer_y 20
+set mwin layer_w 40
+set mwin layer_z 3
+rune new picture mpic
+set mpic row 1
+set mpic image dot.svg
+set mpic loop explode
+set mpic layer_x 60
+set mpic depth 1.5
+rune new link mbtn
+set mbtn row 1
+set mbtn label_en 'Touch me'
+set mbtn target '#'
+rune new icon mcat
+set mcat row 1
+set mcat icon cat
+set mcat react_to mbtn
+set mcat reaction jump
+rune new icon mlost
+set mlost row 2
+set mlost icon star
+set mlost react_to nobody-here
+set mlost reaction spin
+rune new stat mnum
+set mnum row 3
+set mnum number '1,200+'
+set mnum count on
+config set msite:theme.motion '2'
+EOF
+"$CLI" --script motion.txt >/dev/null 2>&1
+check $? "a site with motion, layers and symbols applies"
+"$CLI" --allow-effects=render-site effect render-site en msite > mrender.txt 2>&1
+P=site/index-en.html
+grep -q 'class="wrow stack has-art"' "$P" && grep -q -- '--lx:5%;--ly:20%;--lyn:20;--lw:40%' "$P"
+check $? "layers: a stack row places its blocks in percent of the frame"
+! grep -q 'color:red' "$P"
+check $? "...and a band_height that is not a length never reaches a style attribute"
+grep -q 'data-react-to="b-mbtn" data-react-on="hover" data-reaction="jump"' "$P" && grep -q 'id="b-mbtn"' "$P"
+check $? "reactions: a block names its trigger, and the trigger is given an id to be found by"
+! grep -q 'b-nobody-here' "$P" && grep -q "react_to 'nobody-here' is not a block on this page" mrender.txt
+check $? "...and a react_to naming no block on the page is dropped and said"
+! grep -q 'explode' "$P" && grep -q 'data-depth="1"' "$P"
+check $? "an unknown loop word is dropped; a known depth is kept"
+grep -q 'aria-label="Made well"' "$P" && grep -q 'data-words="well|slowly"' "$P"
+check $? "a moving heading is announced as one sentence, its options in the markup"
+grep -q '<title>Made well' "$P" && ! grep -q '<title>Made \[' "$P"
+check $? "...and the page's <title> prints the sentence, not the marks"
+grep -q 'alt="" width="10" height="10" loading="lazy"' "$P" && [ -f site/assets/dot.svg ]
+check $? "picture: no alt means decorative, an SVG is staged, and its viewBox gives it a size before it loads"
+grep -q 'class="ico ico-inline"' "$P" && grep -q '10:30:00 sharp' "$P"
+check $? "symbols: :clock: in text is drawn, and a time is left as written"
+grep -q 'data-count="1200"' "$P" && grep -q '>1,200+<' "$P"
+check $? "count-up: the number is parsed, and its final text stays in the page"
+grep -q '<body class="[^"]*expressive' "$P" && grep -q '@view-transition{navigation:auto}' site/style.css
+check $? "theme.motion 2: an expressive body, and pages cross-fade"
 cd ..
 
 # A failed command must exit non-zero: a shell and an agent both branch on it.

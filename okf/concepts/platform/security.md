@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Security
-description: "E2EE as a pillar: libsodium as the one crypto dependency, passphrase-sealed registry and at-rest encryption, privacy enforced at the render seam, three E2EE collaboration modes over the command log, signed releases."
+description: "E2EE as a pillar: libsodium as the crypto dependency, plus mldsa-native for post-quantum signatures, passphrase-sealed registry and at-rest encryption, privacy enforced at the render seam, three E2EE collaboration modes over the command log, signed releases."
 tags: [status:current, audience:all, confidence:asserted]
 timestamp: 2026-07-16T00:00:00Z
 ---
@@ -16,7 +16,10 @@ ordered by when they bite:
 Vendored, audited, misuse-resistant. No home-rolled primitives, no OpenSSL
 sprawl. The suite: **argon2id** (passphrase KDF), **XChaCha20-Poly1305
 secretstream** (files/blobs), **Ed25519** (signatures), **X25519** (key
-agreement).
+agreement), and since 2026-12-08 **X-Wing** (ML-KEM-768 + X25519, the
+post-quantum KEM), which authenticates the sync handshake (§4a), with the
+elliptic curves kept as padding. Vendored as **source** (1.0.22, its signature
+checked) and built by our own CMake on every platform (Q67).
 
 # 2. At rest (v1)
 
@@ -138,14 +141,85 @@ bootstrap) is the CRDT-adjacent starting point.
   [collaboration](/concepts/platform/collaboration.md) §4 says why), X25519 and a
   short authentication string compared on both screens, `secretstream` for the
   channel. Joining a shared database, presence and private data ride the same
-  primitives ([LAN sharing](/concepts/platform/lan-sharing.md)). No server at all.
+  primitives ([LAN sharing](/concepts/platform/lan-sharing.md)). It needs no
+  server.
+- **Station mode** — **designed 2026-12-03, not built.** Members in different
+  states sync through a peer that never sleeps and has an address, over the same
+  sealed session ([network posture](/concepts/foundation/network-posture.md)).
+  A station the organization runs may hold a readable copy **by the
+  organization's explicit choice** ([Q148](/developer_questions.md)), or only
+  sealed data (below). It is a peer, never the only path to being correct.
 - **Login mode** — a shared relay for distributed teams that stores and
   forwards **ciphertext only**. The server is dumb by design: running one is
-  not a position of power over the org's data.
+  not a position of power over the org's data. This stays the rule for any
+  relay or store the organization does *not* run.
 - **Mesh mode** — the MeshDB path, when multi-editor demand is real.
 
 Conflict UX is a declared hard problem — localized behind the seam, not
 solved on paper here.
+
+## 4a. Elliptic curves are padding (the ruling of 2026-12-08)
+
+The author, on Hormiga Server facing the internet: *"assume for RSA and ECC
+based cryptography to not be very secure anymore. we can still use them, but
+let's assume that its just like, extra padding layer."* So every secret and
+every authentication Hormiga relies on must hold **without** X25519 or Ed25519,
+and they stay only as a second lock. Symmetric primitives (XChaCha20-Poly1305,
+BLAKE2b, HMAC, Argon2id) are unaffected: 256-bit keys keep a wide margin
+against a quantum computer.
+
+**The sync handshake, protocol 3** (`src/sync/peer.cpp`), is the first piece
+built to it. Protocol 1 was `crypto_kx` between the two devices' long-term
+X25519 keys: no forward secrecy, nothing post-quantum, and a short code that
+was a function of the two public keys. Protocol 3:
+
+- **X-Wing** (ML-KEM-768 + X25519, libsodium 1.0.22's `crypto_kem_*`) for
+  every key. Each device has an X-Wing key **drawn on its own**, never derived
+  from its X25519 key (a seed that follows from an elliptic-curve secret falls
+  with it): `profile.kem` beside `profile.key`, and the third 32 bytes of a
+  `.peerkey`.
+- **Authentication by decapsulation, KEMTLS-style.** libsodium has no
+  post-quantum signature, so a device proves who it is by opening a challenge
+  sealed to its X-Wing key. Five messages; identities travel sealed. Where a
+  signature is the only answer (who wrote a change, a report, a station line,
+  a release), **mldsa-native** is vendored (Q191, answered 2026-12-09):
+  ML-DSA-65 with Ed25519 as padding, both must verify, through
+  `src/sync/sign.hpp` only, never liboqs ([Q191](/developer_questions.md),
+  [plaza](/concepts/sections/plaza.md) §10). Each profile has a signing seed;
+  nothing signs yet.
+- **Forward secrecy** from an ephemeral X-Wing key per connection.
+- **X25519 as padding**: a DH of the two long-term X25519 keys is mixed into
+  the key schedule, so breaking ML-KEM alone is not enough either.
+- **The short code** is a hash of the transcript and of two nonces, one
+  committed before the other is seen (MANA-IV, as Bluetooth's numeric
+  comparison): a man in the middle gets one blind guess in 31^6, not a search.
+- **A channel binding** (32 bytes per session) is what the room proof is
+  bound to now. It was bound to the code, a function of two public keys, so a
+  recorded proof could be replayed for ever.
+- **Who a peer is** is the X-Wing key it proved. A member row gains `kem`, its
+  32-hex fingerprint, written at the join from the key the joiner *proved*; a
+  station line gains `pq=`. A link whose proven key differs from the pin is
+  refused. Rows from before have no pin and are admitted as before, by the room
+  proof (Q180).
+- **Protocol 1 is refused** (Q150), with a message an older Hormiga prints as
+  "a different sync protocol".
+
+Tested in `tests/sync_smoke.cpp`: a full man in the middle (different codes,
+and each side proves the middle's key), a bit flipped in each of the five
+messages, a device claiming another's X-Wing key, protocol 1, and fresh codes
+between the same two devices. **Not yet reviewed outside this project (Q152).**
+
+**Still classical, and in the open list:**
+
+- the **Reticulum path** (Palabra's links, X25519 and AES): the X-Wing inner
+  seal is designed in Palabra, not built;
+- the **room key**, which never rotates (Q80).
+
+**`credentials_key`** (the key that seals saved logins) was derived from the
+X25519 secret alone, so whoever could compute that secret from the public key
+could open them. Since 2026-12-08 it comes from both secrets, the X-Wing seed
+and the X25519 one. A vault sealed the old way opens once with the old key and
+is resealed at once (`profile::unlock_credentials`).
 
 # 5. Trust topology
 
@@ -157,6 +231,7 @@ a real trade; recovery codes at org creation are the mitigation lean.
 
 # 6. Releases are signed
 
-Ed25519 signatures on release artifacts; the self-updater verifies before it
+Ed25519 signatures on release artifacts (under the 2026-12-08 ruling that is
+padding; a post-quantum release signature can now use `sync/sign.hpp`, not yet wired); the self-updater verifies before it
 swaps anything, keeps N-1 as rollback, and the update is a visible, logged
 event like everything else. No silent updates.

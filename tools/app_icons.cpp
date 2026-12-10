@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
         int px;
     } kDensities[] = {{"mdpi", 48}, {"hdpi", 72}, {"xhdpi", 96}, {"xxhdpi", 144}, {"xxxhdpi", 192}};
     int wrote = 0;
-    for (const char* key : {"full", "calendar", "maps", "notes"})
+    for (const char* key : {"full", "calendar", "maps", "notes", "plaza"})
         for (const auto& d : kDensities) {
             const auto dir = root / key / (std::string("mipmap-") + d.dpi);
             std::filesystem::create_directories(dir);

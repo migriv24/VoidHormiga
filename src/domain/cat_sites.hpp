@@ -229,7 +229,29 @@ inline std::vector<std::string> seed_cat_sites_transcript() {
           "set sp-word text_en " + q("I do not chase the dot. The dot comes to me."),
           "set sp-it1 image " + q("demo-assets/cat-04.jpg"),
           "set sp-it2 image " + q("demo-assets/cat-12.jpg"),
-          "set sp-foot text_en " + q("A fictional cat, for testing Void Hormiga.")}}};
+          "set sp-foot text_en " + q("A fictional cat, for testing Void Hormiga.")}},
+        // the store: cut-outs with transparent backgrounds (demo-assets/shapes, original)
+        {"cat-store", site_templates::storefront(),
+         {"set sf-win heading_en " + q("Good things for [cats / kittens / old souls] and their people."),
+          "set sf-win heading_es " + q("Cosas buenas para [gatos / gatitos / almas viejas] y su gente."),
+          "set sf-win-shape image " + q("demo-assets/shapes/blob-a.svg"),
+          "set sf-win-a image " + q("demo-assets/shapes/mug.svg"),
+          "set sf-win-a alt_en " + q("A teal mug with cat ears"),
+          "set sf-win-b image " + q("demo-assets/shapes/yarn.svg"),
+          "set sf-win-b alt_en " + q("A ball of orange yarn"),
+          "set sf-n2 label_en " + q("Makers in the colony"),
+          // one more layer than the template has: a bed under the jumping cat
+          "rune new picture sf-hello-bed", "set sf-hello-bed row " + q("9"),
+          "set sf-hello-bed image " + q("demo-assets/shapes/cat-bed.svg"),
+          "set sf-hello-bed shadow " + q("drop"), "set sf-hello-bed layer_x " + q("58"),
+          "set sf-hello-bed layer_y " + q("52"), "set sf-hello-bed layer_w " + q("32"),
+          "set sf-hello-bed layer_z " + q("1"),
+          "rune new picture sf-win-paw", "set sf-win-paw row " + q("0"),
+          "set sf-win-paw image " + q("demo-assets/shapes/paw.svg"), "set sf-win-paw loop " + q("wiggle"),
+          "set sf-win-paw depth " + q("3"), "set sf-win-paw layer_x " + q("88"),
+          "set sf-win-paw layer_y " + q("14"), "set sf-win-paw layer_w " + q("7"),
+          "set sf-win-paw layer_z " + q("4"),
+          "set sf-foot text_en " + q("A fictional shop, for testing Void Hormiga.")}}};
     for (const Site& s : sites) {
         c.push_back(std::string("mantle new ") + s.doc);
         c.push_back(std::string("use ") + s.doc);

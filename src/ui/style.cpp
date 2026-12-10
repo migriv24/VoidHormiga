@@ -248,6 +248,29 @@ void HormigaApp::draw_style_tab() {
             labeled("Texture");
             int_combo("##texture", theme_texture, textures, 4, "theme.texture");
 
+            /* MOTION, the whole site's (2026-12-05, website/motion.md). One
+             * setting for how much moves; each block can still ask for its own
+             * entrance, loop or reaction in the Builder's inspector. A visitor
+             * who asks their computer for less motion gets none, whatever this
+             * says. */
+            ImGui::SeparatorText("Motion");
+            const char* motions[] = {"Still (nothing moves)", "Gentle (blocks fade in)",
+                                     "Expressive (headings, numbers, depth)"};
+            labeled("How much moves");
+            int_combo("##motion", theme_motion, motions, 3, "theme.motion");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Expressive gives every heading, number and picture its own\n"
+                                  "entrance; Still turns off every entrance and loop, including\n"
+                                  "the ones a block asked for. Pages also cross-fade between\n"
+                                  "each other unless this is Still.");
+            const char* cursors[] = {"The visitor's own pointer", "A soft dot that follows",
+                                     "A ring that follows", "A blending disc"};
+            labeled("Pointer");
+            int_combo("##cursor", theme_cursor, cursors, 4, "theme.cursor");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("a companion that trails the mouse on a computer; never on a\n"
+                                  "phone, and never for a visitor who asks for less motion");
+
             /* ── SPACING AND ALIGNMENT, the design-tool axis ─────────────────
              * One spacing STEP for the whole page rather than a literal per
              * component: that is what a design tool's scale is for, and it is
