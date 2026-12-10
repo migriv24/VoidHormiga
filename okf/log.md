@@ -9747,3 +9747,11 @@ CI on the 0.6.0 commit was red on two of three legs, so the tag waited.
   OpenGL headers); it failed on the unfixed file and passed after. *Lean*:
   make it a tool the release runs before the push.
 - macOS CI got no runner on the second try ("not acquired… capacity").
+- **The licences travel with the binary**: mldsa-native was missing from
+  `THIRD-PARTY-NOTICES.md` (added). The Windows installer had carried only
+  the MIT `LICENSE` since 0.1.0; `void.json` now ships the notices and each
+  vendored library's licence text at the path the notices name, and the
+  Linux archive copies the same files, read from that list.
+- **The author, the same day: macOS is not needed for this release**;
+  Windows, Linux and the APKs are. The macOS legs stay in the workflows and
+  cancel themselves when GitHub has no runner.

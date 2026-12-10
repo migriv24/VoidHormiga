@@ -244,8 +244,18 @@
       "okf/audits/",
       "okf/discussion/",
       "vendor/fonts/",
-      "demo-assets/"
+      "demo-assets/",
+      "THIRD-PARTY-NOTICES.md",
+      "vendor/sqlite/LICENSE.md",
+      "vendor/libsodium/LICENSE",
+      "vendor/mldsa-native/LICENSE",
+      "vendor/json/LICENSE.md",
+      "vendor/stb/LICENSE.md",
+      "vendor/blake3/LICENSE-CC0.txt",
+      "vendor/icons/LICENSE-lucide.txt",
+      "vendor/qrcodegen/LICENSE.txt"
     ],
+    "_ships_licences_note": "THIRD-PARTY-NOTICES.md and the licence text of each vendored library, at the paths the notices name, since 0.6.0 (2026-12-10). Before that the Windows installer carried only the MIT LICENSE, and the libraries' own notices, which their licences ask to travel with copies, stayed in the repository.",
     "_ships_note": "The OKF is listed by its parts, never as okf/, so that a folder left on disk beside them (okf/reports/ shipped in every release from 0.1.0 to 0.2.2 with a client's and a person's details in it) can never reach an installer. okf/concepts/foundation/what-may-be-public.md."
   },
   "data": {

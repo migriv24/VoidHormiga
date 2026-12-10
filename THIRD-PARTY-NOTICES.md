@@ -9,6 +9,7 @@ code it covers. This file is an index; those license texts are authoritative.
 |---|---|---|
 | SQLite (amalgamation) | `vendor/sqlite/` | public domain — `LICENSE.md` |
 | libsodium | `vendor/libsodium/` | ISC — `LICENSE` |
+| mldsa-native (ML-DSA-65 post-quantum signatures) | `vendor/mldsa-native/` | Apache-2.0 OR ISC OR MIT — `LICENSE` |
 | nlohmann/json | `vendor/json/` | MIT — `LICENSE.md` |
 | stb single-file libraries | `vendor/stb/` | MIT / public domain — `LICENSE.md` |
 | BLAKE3 | `vendor/blake3/` | CC0 — `LICENSE-CC0.txt` |
