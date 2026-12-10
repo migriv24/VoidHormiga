@@ -284,9 +284,9 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
         std::vector<Step> all = steps;
         if (!ship_dir.empty() && fs::exists(ship_dir / "voidhormiga-cli"))
             all.insert(all.begin() + 1, Step{"binaries: " + dst.generic_string() + ", and current pointing at it",
-                                             {"mkdir -p " + q(dst.generic_string()),
-                                              "cp -a " + q(ship_dir.generic_string()) + "/. " + q(dst.generic_string()) + "/",
-                                              "ln -sfn " + q(ver) + " " + q((L.opt() / "current").generic_string())},
+                                             {"mkdir -p " + shell_quote(dst.generic_string()),
+                                              "cp -a " + shell_quote(ship_dir.generic_string()) + "/. " + shell_quote(dst.generic_string()) + "/",
+                                              "ln -sfn " + shell_quote(ver) + " " + shell_quote((L.opt() / "current").generic_string())},
                                              {},
                                              false});
         int n = 0;
@@ -294,7 +294,7 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
             std::cerr << ++n << ". " << s.what << "\n";
             for (const auto& [p, text] : s.files) {
                 std::cerr << "     write " << p.generic_string() << "\n";
-                if (!write_atomic(p, text, err)) return fail(err, js);
+                if (!write_file_atomic(p, text, err)) return fail(err, js);
             }
             for (const auto& cmd : s.commands) {
                 std::cerr << "     $ " << cmd << "\n";

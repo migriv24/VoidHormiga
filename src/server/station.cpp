@@ -392,6 +392,11 @@ std::string q(const std::string& s) {  // single-quoted for /bin/sh
 }
 }  // namespace
 
+std::string shell_quote(const std::string& s) { return q(s); }
+bool write_file_atomic(const fs::path& p, const std::string& text, std::string& error) {
+    return write_atomic(p, text, error);
+}
+
 std::vector<Step> install_plan(const Layout& L, const Config& c, bool apt) {
     std::vector<Step> steps;
     const std::string etc = L.etc().generic_string(), st = L.state().generic_string(), www = L.www().generic_string();

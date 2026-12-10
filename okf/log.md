@@ -9734,3 +9734,16 @@ CI on the 0.6.0 commit was red on two of three legs, so the tag waited.
   so CI tests the oldest glibc the archive promises.
 - The workflow commits went out with a token with `workflow` scope, which the
   author supplied for those pushes only.
+- **Linux and Android did not compile either**: `server install`, in
+  `server/station_cli.cpp` (split from `station.cpp` the day before), called
+  `q` and `write_atomic`, private to `station.cpp`, inside `#ifdef __linux__`.
+  Android defines `__linux__`, so the first APK build of the release failed
+  the same way. The station now exposes `shell_quote` and
+  `write_file_atomic`. See
+  [the discussion](/discussion/2026-12-10-a-release-checked-on-windows-only.md).
+- **A POSIX check without a Linux box**: the Android NDK's clang with
+  `-fsyntax-only` and the APK build's include folders compiled every changed
+  file with platform branches (all but `desktop.cpp`, which needs desktop
+  OpenGL headers); it failed on the unfixed file and passed after. *Lean*:
+  make it a tool the release runs before the push.
+- macOS CI got no runner on the second try ("not acquired… capacity").

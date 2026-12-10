@@ -150,6 +150,10 @@ struct Step {
     bool needs_person = false;           // refused unless a person is at a terminal
 };
 std::vector<Step> install_plan(const Layout& L, const Config& c, bool apt);
+/* For `install` itself (Linux only): a word quoted for /bin/sh, and a Step's
+ * file written beside its destination and renamed over it. */
+std::string shell_quote(const std::string& s);
+bool write_file_atomic(const std::filesystem::path& p, const std::string& text, std::string& error);
 
 /* ── sites: releases and an atomic swap ────────────────────────────────────── */
 

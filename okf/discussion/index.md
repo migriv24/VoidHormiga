@@ -100,3 +100,7 @@ entry itself stays as it was written.
   Hormiga Maps and Notes from the Windows Start menu played a simulated phone
   in the version's install folder, a different person from Void Hormiga on the
   same computer. Found when Hormiga Plaza showed a stranger's pin. Fixed.
+- [2026-12-10 — a release checked on Windows only](/discussion/2026-12-10-a-release-checked-on-windows-only.md):
+  the 0.6.0 commit passed every local check and did not compile on Linux,
+  macOS or Android: POSIX branches are never built on Windows. Found by CI
+  and the APK build before the tag. Fixed.
