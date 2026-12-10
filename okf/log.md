@@ -9716,3 +9716,21 @@ Void Mago before any final decision.
 - **Hormiga Pagina is not an app yet**: its chips, export and the document
   giver ship inside the core, and Hormiga Notes remains the notes app. Its
   editor is in Void Maiz, unpublished.
+
+# 0.6.0, before the tag: CI found a macOS compile error and a Linux image without packages (2026-12-10)
+
+CI on the 0.6.0 commit was red on two of three legs, so the tag waited.
+
+- **macOS did not compile**: two socket timeouts new in 0.6.0
+  (`sync/peer.cpp`, accepting with a deadline; `sync/handshake.cpp`,
+  `recv_timeout`) built a `timeval` in braces from `long` values. `tv_usec`
+  is an `int` on macOS, and clang refuses the narrowing. Both now set the
+  fields one by one, each cast to its own type. Windows never compiles that
+  branch, which is why the local tests passed.
+- **Linux CI found no Ubuntu packages**: `ubuntu-latest` became Ubuntu 26.04
+  that day, and its image's `apt` saw only Microsoft's repository
+  (`Unable to locate package xorg-dev`). CI's Linux leg is now pinned to
+  `ubuntu-22.04`, the same image the release archive is built on (issue #4),
+  so CI tests the oldest glibc the archive promises.
+- The workflow commits went out with a token with `workflow` scope, which the
+  author supplied for those pushes only.

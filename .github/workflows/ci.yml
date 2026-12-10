@@ -47,7 +47,10 @@ jobs:
         include:
           - os: windows-latest
           - os: macos-latest
-          - os: ubuntu-latest
+          # The oldest Linux the release archive promises (release.yml builds on
+          # 22.04 for glibc 2.35). Also: on 2026-12-10 `ubuntu-latest` became
+          # 26.04, whose image found no Ubuntu packages at all.
+          - os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     steps:
       # The family is SIBLINGS on disk — our CMake defaults are `../VoidMaiz`
@@ -100,7 +103,7 @@ jobs:
       # most likely to be missing, and it is a system-package prerequisite
       # rather than anything wrong with the source. Void Maiz hit it first.
       - name: Linux window-system headers (GLFW build dependency)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           # X11 only: Void Maiz's vendored GLFW has no Wayland protocol XML, so
@@ -165,5 +168,5 @@ jobs:
           case "${{ matrix.os }}" in
             windows-latest) echo "$out" | grep -q "windows-x64" ;;
             macos-latest)   echo "$out" | grep -qE "macos-(arm64|x64)" ;;
-            ubuntu-latest)  echo "$out" | grep -q "linux-x64" ;;
+            ubuntu-22.04)   echo "$out" | grep -q "linux-x64" ;;
           esac

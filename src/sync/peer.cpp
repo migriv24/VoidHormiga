@@ -713,7 +713,9 @@ bool Listener::wait(Accepted& out, int timeout_ms, std::string* error) {
         fd_set fds;
         FD_ZERO(&fds);
         FD_SET(p_->sock, &fds);
-        timeval tv{(long)(left / 1000), (long)((left % 1000) * 1000)};
+        timeval tv{};  // by field: tv_usec is an int on macOS, a long on Linux
+        tv.tv_sec = (decltype(tv.tv_sec))(left / 1000);
+        tv.tv_usec = (decltype(tv.tv_usec))((left % 1000) * 1000);
         const int r = select((int)p_->sock + 1, &fds, nullptr, nullptr, &tv);
         if (r == 0) return false;
         if (r < 0) {

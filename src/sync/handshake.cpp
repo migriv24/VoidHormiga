@@ -53,7 +53,9 @@ void recv_timeout(socket_t s, long long ms) {
     DWORD tv = (DWORD)(ms < 1 ? 1 : ms);
 #else
     if (ms < 1) ms = 1;
-    timeval tv{(long)(ms / 1000), (long)((ms % 1000) * 1000)};
+    timeval tv{};  // by field: tv_usec is an int on macOS, a long on Linux
+    tv.tv_sec = (decltype(tv.tv_sec))(ms / 1000);
+    tv.tv_usec = (decltype(tv.tv_usec))((ms % 1000) * 1000);
 #endif
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
 }
