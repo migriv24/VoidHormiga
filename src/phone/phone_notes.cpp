@@ -28,7 +28,9 @@
 #include "domain/date_query.hpp" // today_days
 #include "domain/notes.hpp"
 
+#include <algorithm>
 #include <cfloat>
+#include <cstring>
 
 using namespace hormiga::phone;
 namespace nt = hormiga::notes;
@@ -124,13 +126,17 @@ void HormigaApp::PhoneUi::flush_note(HormigaApp& app, PhoneUi& ph) {
 
 /* Replace the note's text in the editor's buffer and commit it this frame. */
 void HormigaApp::PhoneUi::set_note_text(PhoneUi& ph, const std::string& text) {
-    std::snprintf(ph.note_buf.data(), ph.note_buf.size(), "%s", text.c_str());
+    ph.note_buf.assign(std::max<std::size_t>(16384, text.size() + 16384), 0);
+    std::memcpy(ph.note_buf.data(), text.data(), text.size());
     ph.note_dirty = true;
     ph.note_frame = -1;
 }
 
 /* ── ONE NOTE ────────────────────────────────────────────────────────────── */
 void HormigaApp::PhoneUi::note_page(HormigaApp& app, PhoneUi& ph, Frame& f, const std::string& name) {
+    // the note left behind is written FIRST: the write projects the scene again, so
+    // a node found before it would be the old scene's (found by the release audit)
+    if (ph.note_for != name) flush_note(app, ph);
     const maiz::SceneNode* n = app.scene.find(name);
     if (!n || n->glyph != "note") {
         maiz::dim_wrapped("This note was removed, here or on another device.");
@@ -140,11 +146,23 @@ void HormigaApp::PhoneUi::note_page(HormigaApp& app, PhoneUi& ph, Frame& f, cons
     const std::string priv = private_tag(app.core);
     app.ed.selection = {name}; // presence: the note on my screen
     bool write_now = false;    // a note that arrives empty is opened to be written in
+    /* Back on a note after a while away, with nothing unwritten here: its
+     * text may have changed meanwhile (a sync, a task ticked elsewhere), and an
+     * edit to the old copy would put the old text back over it. */
+    const bool returned = ph.note_for == name && !ph.note_dirty && ph.note_frame >= 0 &&
+                          ph.note_frame < ImGui::GetFrameCount() - 1 &&
+                          hormiga::temper::field_value(*n, "text") != ph.note_buf.data();
+    if (returned) ph.note_for.clear();
     if (ph.note_for != name) { // stage its text once, then the box owns it
         write_now = hormiga::temper::field_value(*n, "text").empty();
         flush_note(app, ph);
         ph.note_for = name;
-        std::snprintf(ph.note_buf.data(), ph.note_buf.size(), "%s", hormiga::temper::field_value(*n, "text").c_str());
+        /* The box holds the whole note and room to write: a fixed 16 KB would
+         * have cut a longer note, and the first keystroke committed the cut
+         * (release review, 2026-12-18). */
+        const std::string& whole = hormiga::temper::field_value(*n, "text");
+        ph.note_buf.assign(std::max<std::size_t>(16384, whole.size() + 16384), 0);
+        std::memcpy(ph.note_buf.data(), whole.data(), whole.size());
         ph.note_dirty = false;
         ph.note_read = !write_now && !nt::tasks_in(ph.note_buf.data()).empty(); // a to-do list opens tickable
         ph.link_live = false;
@@ -241,6 +259,8 @@ void HormigaApp::PhoneUi::note_page(HormigaApp& app, PhoneUi& ph, Frame& f, cons
         const float h = std::max(ImGui::GetFontSize() * 8.0f,
                                  ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 7.0f);
         if (write_now) ImGui::SetKeyboardFocusHere();
+        if (const std::size_t used = std::strlen(ph.note_buf.data()); used + 8192 > ph.note_buf.size())
+            ph.note_buf.resize(ph.note_buf.size() * 2, 0); // keep room ahead of the writing
         if (ImGui::InputTextMultiline("##note", ph.note_buf.data(), ph.note_buf.size(), ImVec2(-FLT_MIN, h),
                                       ImGuiInputTextFlags_CallbackAlways, caret_callback, &ph))
             ph.note_dirty = true;
@@ -307,8 +327,12 @@ void HormigaApp::PhoneUi::note_page(HormigaApp& app, PhoneUi& ph, Frame& f, cons
             if (const maiz::SceneNode* t = nt::resolve(app.scene, l.target, &app.note_titles())) {
                 const std::string row = std::string(kind_icon(t->glyph)) + "  " + title_of(*t);
                 if (ImGui::Selectable(row.c_str(), false, 0, ImVec2(0, ImGui::GetFrameHeight()))) {
+                    // the route first: the flush dispatches, the scene is projected again, and `t` dies with it
+                    const std::string to = (t->glyph == "note" ? "note:" : "detail:") + t->name;
                     flush_note(app, ph);
-                    open_rune(f, *t);
+                    f.stack->push(to);
+                    ImGui::PopID();
+                    return; // the note (`n`) is the old scene's too
                 }
             } else {
                 /* NOT YET A RUNE: Obsidian's "click to create". The new note is
@@ -342,8 +366,11 @@ void HormigaApp::PhoneUi::note_page(HormigaApp& app, PhoneUi& ph, Frame& f, cons
         ImGui::PushID(b.from.c_str());
         const std::string row = std::string(kind_icon(from->glyph)) + "  " + title_of(*from);
         if (ImGui::Selectable(row.c_str(), false, 0, ImVec2(0, ImGui::GetFrameHeight()))) {
+            const std::string to = (from->glyph == "note" ? "note:" : "detail:") + from->name; // before the flush frees it
             flush_note(app, ph);
-            open_rune(f, *from);
+            f.stack->push(to);
+            ImGui::PopID();
+            return; // `from` and `back` belong to the scene the flush replaced
         }
         if (b.relation != nt::kMentions) {
             ImGui::SameLine();

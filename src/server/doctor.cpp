@@ -102,6 +102,16 @@ std::vector<Check> doctor(const Layout& L, const Config& c) {
                 add(t.name + ".service", st == "active", t.name + ": service " + unit + " is " + (st.empty() ? "unknown" : st),
                     "sudo systemctl enable --now " + unit + "   then: journalctl -u " + unit + " -n 50");
             }
+#ifdef _WIN32
+            if (L.root.empty()) { // its Windows service (station_windows.cpp)
+                const std::string svc = service_name(t.name), st = capture("sc.exe query " + svc + " 2>nul");
+                const bool running = st.find("RUNNING") != std::string::npos;
+                add(t.name + ".service", running,
+                    t.name + ": service " + svc + (running ? " is running" : st.empty() ? " is not installed" : " is not running"),
+                    st.empty() ? "voidhormiga-cli server install   (in an administrator terminal)"
+                               : "sc.exe start " + svc + "   then, in Event Viewer: Windows Logs > System");
+            }
+#endif
         }
         for (const auto& s : t.sites) {
             const fs::path cur = L.site_dir(t.name, s.name) / "current";
@@ -128,6 +138,13 @@ std::vector<Check> doctor(const Layout& L, const Config& c) {
             "free space: old releases go first (voidhormiga-cli server set site.<tenant>/<site>.keep 2)", free_pct >= 5.0);
     }
 
+#ifdef _WIN32
+    if (L.root.empty()) {
+        const std::string want = caddy_file(L, c), have = slurp(L.caddy() / "voidhormiga.caddy");
+        add("caddy.config", want == have, "Caddy's site list matches station.json",
+            "voidhormiga-cli server install   (in an administrator terminal; then reload Caddy)");
+    }
+#endif
     if (on_linux() && L.root.empty()) {
         const bool caddy = !capture("command -v caddy 2>/dev/null").empty();
         add("caddy.installed", caddy, "Caddy is installed", "sudo apt-get install -y caddy");

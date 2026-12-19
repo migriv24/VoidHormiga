@@ -1396,7 +1396,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
                 }
                 job_row("phone", field_value(dn, "contact_phone"));
                 if (jdetail != "title" && jdetail != "line") {
-                    std::string desc = field_value(dn, "description");
+                    std::string desc = lang_text(dn, "description", lang);
                     // the honest version of a clip is a clip plus somewhere to
                     // read the rest — Phase 3's detail view is that somewhere
                     if (jdetail != "full") desc = clip(desc, 260);
@@ -1475,7 +1475,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
                     h << "<span>" << html_escape(t) << "</span></p>";
                 };
                 const std::string fd = field_value(*ev, "date").empty()
-                                           ? field_value(*ev, "days")
+                                           ? lang_text(*ev, "days", lang)
                                            : human_date_span(field_value(*ev, "date"), field_value(*ev, "end_date"), lang);
                 frow("calendar", fd);
                 const std::string fst = field_value(*ev, "start_time");
@@ -1569,7 +1569,7 @@ std::string HormigaApp::render_site(std::string_view lang) {
                         h << "<span>" << html_escape(t) << "</span></p>";
                     };
                     const std::string xd = field_value(*ev, "date").empty()
-                                               ? field_value(*ev, "days")
+                                               ? lang_text(*ev, "days", lang)
                                                : human_date_span(field_value(*ev, "date"), field_value(*ev, "end_date"), lang);
                     xrow("calendar", xd);
                     const std::string xst = field_value(*ev, "start_time");

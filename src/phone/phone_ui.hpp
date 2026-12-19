@@ -30,7 +30,7 @@
 namespace hormiga::phone {
 
 // appended, never reordered: a screen's number is an index, its key (kInfo) is what is saved
-enum Screen { kData, kCalendar, kMap, kNotes, kMigos, kMigas, kProfile, kSettings, kAntfarm, kTasks, kPlaza, kScreens };
+enum Screen { kData, kCalendar, kMap, kNotes, kMigos, kMigas, kProfile, kSettings, kAntfarm, kTasks, kPlaza, kPagina, kScreens };
 inline constexpr int kHome = 100; // the Hormiga button's gallery: not a screen, not on the bar
 
 struct ScreenInfo {
@@ -66,6 +66,7 @@ enum DocRequest { kDocPhoto = 1, kDocImportMiga = 2, kDocExportMiga = 3, kDocOpe
 struct HormigaApp::PhoneUi {
     hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full; // full, calendar, maps or notes
     int screen = hormiga::phone::kData;
+    int plaza_tab = 0;                // Plaza: 0 people, 1 databases (Migas), 2 sharing (Migos)
     int before_home = hormiga::phone::kData; // where the Hormiga button was pressed
     hormiga::phone::Stack stacks[hormiga::phone::kScreens];
     std::vector<int> bar;             // the navigation bar's slots (screen ids)
@@ -183,6 +184,8 @@ struct HormigaApp::PhoneUi {
     /* Is this rune a kind that may sit on the map? */
     static bool map_placeable(const maiz::SceneNode& n);
     static void notes(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_notes.cpp
+    static void pagina(HormigaApp& app, PhoneUi& ph, Frame& f);    // phone_pagina.cpp
+    static void pagina_add(HormigaApp& app, PhoneUi& ph, Frame& f); // the +: a document from a template
     static void tasks(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_tasks.cpp
     /* The switches on one rune: a task, done, on the calendar, who may see it
      * (domain/tasks.hpp). The detail screen draws them; phone_tasks.cpp. */

@@ -22,9 +22,8 @@ namespace hormiga::station {
 namespace rns = voidpalabra::reticulum;
 
 int run_transit(const TransitTarget& t) {
-    static std::atomic<bool> stop{false};
-    std::signal(SIGTERM, [](int) { stop = true; });
-    std::signal(SIGINT, [](int) { stop = true; });
+    std::atomic<bool>& stop = stop_flag();  // SIGTERM, SIGINT, or the Windows service's Stop
+    catch_stop_signals();
 
     std::error_code ec;
     std::filesystem::create_directories(t.dir / "rns", ec);
@@ -114,6 +113,7 @@ int run_transit(const TransitTarget& t) {
     station::notify("STOPPING=1");
     tcp.close();
     std::cerr << "  transit: stopped\n";
+    service_stopped(0);
     return 0;
 }
 

@@ -220,7 +220,10 @@ as a **box figure**, a cube with a face that its owner may customize, and never
 as a person. A station is usually far away, so it does not stand in the
 square: it has its own row, *servers you reach*. Its card shows its tier
 (§9), which of my databases it carries and with what right, how it is reached
-now (LAN, tunnel, Reticulum), and its pq pin as a pattern. Not built.
+now (LAN, tunnel, Reticulum), and its pq pin as a pattern. The card and the
+row are not built; the box is (2026-12-18, `render/avatar.hpp`): a crate on a
+rounded square, its proportions, vents, mast and light grown from the
+station's fingerprint, and the Sharing tab draws it.
 
 # 4. Giving a tag: one moment, face to face (designed, not built)
 
@@ -706,7 +709,8 @@ is not built and is not needed: deriving is enough.
 | view (5a): the book decides a joiner's right, the vault stays below share, the right is recorded, hosting, granting and *Send a copy* refuse below share | **built 2026-12-09**, `app/plaza_device.cpp`, `tests/plaza_join_e2e.sh` |
 | the open plaza on Bluetooth (Android) | designed (§3); needs a Plaza service in `MaizRadio.java` (Void Maiz) and the radio holiday (Void Hammer) |
 | the plaza on iOS | designed; needs the CoreBluetooth radio (Void Maiz, Void Hammer) |
-| stations on the plaza, as box figures | designed (§3) |
+| stations as box figures | **built 2026-12-18** as a drawn crate on a rounded square, grown from the station's fingerprint (`render/avatar.hpp`); Sharing lists a database's stations and draws a station member as one. On the plaza itself, designed (§3) |
+| a person's avatar | **built 2026-12-18**: without a picture, an ant on their colour, grown from their name and colour (`render/avatar.hpp`, `tests/avatar_smoke.cpp`); the avatar maker (parts chosen by hand) is designed (§8) |
 | the giving moment over protocol 3 | designed (§4); the handshake and its code exist |
 | grants acting on their own (the join by policy) | designed (§5) |
 | edit at the first hop; then signed changes | designed (5b); signatures wait on Q191 |
@@ -716,7 +720,8 @@ is not built and is not needed: deriving is enough.
 | **Hormiga Plaza, the app** (its own APK and desktop entry) and the **Plaza screen** in every Hormiga: my pin as text and pattern, tags I give (who holds each, what it opens, give by pin, take back, open and close), tags given to me | **built 2026-12-10**, `phone/phone_plaza.cpp`, the `plaza` flavour; changes go through `plaza::change_book`, the same commands as the CLI |
 | online view as a right | **built 2026-12-10** as a right (none < online view < view < edit < share); a joiner with only online view is turned away until the live view is served |
 | post-quantum signatures | **built 2026-12-10** (§10); nothing signs yet |
-| the rest of the pages, and the move from Migos | designed (§1, §8): Migos and Migas keep their screens beside Plaza for now |
+| Plaza as the hub of the device | **built 2026-12-18**: the Plaza screen's People, Databases and Sharing tabs; Databases is the Migas screen and Sharing the Migos screen, drawn in Plaza (the screens stay for routes that name them); Plaza's bar is Plaza, Profile, Settings. Per-database facts beyond Migas's (where it came from, who gave it, which app opened it) are designed (§8) |
+| `*` and databases made later (Q190) | **built 2026-12-18**: "every database" is written as the names here now (`plaza::freeze`); `*` stays only with "and any database made later" (`--and-new`) |
 | backends, tunnel, provisioning | designed (§9, Q193) |
 | the policy as Allomone | designed (§11) |
 | Plaza as the hub on Apple | designed (§13); nothing built or tested on Apple |

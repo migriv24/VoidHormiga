@@ -396,7 +396,7 @@ struct LanRuntime {
     static void draw_discover_body(HormigaApp& app);  // also the phone's Together screen
     static void draw_profile_body(HormigaApp& app);   // also the phone's Me screen
     static void draw_request(HormigaApp& app);
-    /* A person's picture or, without one, their initial on their colour. */
+    /* A person's picture or, without one, their ant on their colour (ui/avatar_draw.hpp). */
     static void draw_avatar(HormigaApp& app, const std::string& png_path, const std::string& name,
                             const std::string& color, float x, float y, float size);
     /* Highlighting (lan-sharing.md §6): marks on the last-drawn list row, and

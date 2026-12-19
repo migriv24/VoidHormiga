@@ -16,6 +16,15 @@
 
 namespace hormiga {
 
+namespace {
+/* `--service <name>`: the Windows service this run is (station_windows.cpp). */
+std::string service_arg(int argc, char** argv) {
+    for (int i = 1; i + 1 < argc; ++i)
+        if (std::string_view(argv[i]) == "--service") return argv[i + 1];
+    return {};
+}
+}  // namespace
+
 int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship_dir) {
     /* Kept alive after the return: the rewritten argv points into them. */
     static std::vector<std::string> station_argv;
@@ -45,6 +54,7 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
             {
                 std::ofstream out(state.string() + ".writing", std::ios::binary | std::ios::trunc);
                 out << r.state;
+                out.close(); // the last flush can fail too: seen before the rename
                 if (!out) {
                     std::cerr << "  [error] cannot write " << state.string() << '\n';
                     return 1;
@@ -99,6 +109,13 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
                 }
                 return 0;
             }
+            if (const std::string svc = service_arg(argc, argv); !svc.empty()) {
+                std::string why;
+                if (!hormiga::station::become_service(svc, why)) {
+                    std::cerr << "  [error] " << why << '\n';
+                    return 1;
+                }
+            }
             return hormiga::station::run_transit(tt);
         }
         if (argc < 3 || std::string_view(argv[2]) != "run")
@@ -107,6 +124,27 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
         if (!t.ok) {
             std::cerr << "  [error] " << t.error << '\n';
             return 1;
+        }
+        /* `--service <name>` (Windows, 2026-12-18): the Service Control
+         * Manager started this, and nothing set the environment systemd's
+         * unit sets on Linux, so it is set here from station.json. */
+        if (const std::string svc = service_arg(argc, argv); !svc.empty()) {
+            std::string why;
+            if (!hormiga::station::become_service(svc, why)) {
+                std::cerr << "  [error] " << why << '\n';
+                return 1;
+            }
+            auto set_default = [](const char* k, const std::string& v) {
+                if (std::getenv(k) || v.empty()) return;
+#ifdef _WIN32
+                _putenv_s(k, v.c_str());
+#else
+                setenv(k, v.c_str(), 0);
+#endif
+            };
+            set_default("HORMIGA_PROFILE_DIR", (t.dir / "profile").string());
+            if (t.handshakes > 0) set_default("HORMIGA_HANDSHAKES", std::to_string(t.handshakes));
+            if (t.links > 0) set_default("HORMIGA_LINKS", std::to_string(t.links));
         }
         if (!std::getenv("HORMIGA_SYNC_PORT") && t.port > 0) {
             const std::string port = std::to_string(t.port);
@@ -129,6 +167,7 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
         }
         station_argv = {argv[0], "--state", t.state.string(), "--allow-effects=station-run", "effect", "station-run", t.state.string(),
                         t.admit, t.host};
+        station_ptrs.clear(); // only this call's pointers: an earlier call's strings are gone
         for (auto& a : station_argv) station_ptrs.push_back(a.data());
         argc = (int)station_ptrs.size();
         argv = station_ptrs.data();

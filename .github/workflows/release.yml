@@ -10,7 +10,9 @@
 # rather than a cross-compiled guess.
 #
 # WHAT THIS PUBLISHES. Archives, not installers: Void Mago's `wizard` emits NSIS
-# and nothing else, so there is no `.dmg` and no AppImage. Since Mago 0.1.8 the
+# and nothing else, so there is no `.dmg`. Since 2026-12-18 the Linux leg also
+# makes AppImages of the apps with a desktop of their own (Hormiga, Calendar,
+# Pagina: tools/make_appimage.sh), beside the archive. Since Mago 0.1.8 the
 # feed names these archives (`VoidHormiga-<version>-<platform>.tar.gz`), and the
 # update client unpacks one beside the running install -- so the archives must be
 # on disk in `mago feed --artifacts` BEFORE the feed is written, or a platform's
@@ -191,10 +193,32 @@ jobs:
           shasum -a 256 ./*.tar.gz > "SHA256SUMS-${{ matrix.platform }}.txt"
           ls -la
 
+      # APPIMAGES (2026-12-18): Void Hormiga, Hormiga Calendar and Hormiga
+      # Pagina -- the apps with a desktop of their own -- each as one file a
+      # person downloads, marks executable and runs. Built from the archive's
+      # own folder (tools/make_appimage.sh). The tool and the runtime it embeds
+      # are PINNED releases, checked by sha256 before they run: a moving
+      # "continuous" build would make two runs of one tag differ.
+      - name: AppImages
+        if: matrix.os == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          set -eux
+          curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -sSL -o runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c -
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64" | sha256sum -c -
+          chmod +x appimagetool
+          bash VoidHormiga/tools/make_appimage.sh "dist/VoidHormiga-${VERSION}-linux-x64" "$VERSION" \
+            dist/appimage "$PWD/appimagetool" "$PWD/runtime-x86_64"
+          (cd dist/appimage && sha256sum ./*.AppImage > ../SHA256SUMS-appimage.txt)
+
       - uses: actions/upload-artifact@v4
         with:
           name: VoidHormiga-${{ matrix.platform }}
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/appimage/*.AppImage
 
       # Attaches to the tag that triggered this, or to the one given by hand.
       # `--clobber` so a re-run replaces rather than fails.
@@ -212,3 +236,7 @@ jobs:
                  --notes "Windows and Linux have been run by a person. The macOS archives are untested: they compiled on a runner with no display, so nobody has confirmed a window opens. Published so they can be tried."
           gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
             ./*.tar.gz "SHA256SUMS-${{ matrix.platform }}.txt"
+          if [ -d appimage ]; then
+            gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
+              appimage/*.AppImage SHA256SUMS-appimage.txt
+          fi

@@ -192,7 +192,7 @@ void event_grid(std::ostream& h, const maiz::SceneNode& n, const Ctx& c) {
         h << "<h3>" << html_escape(c.title_of(dn)) << "</h3>";
         /* THREE FACTS, THREE ROWS (2026-08-20): a date, a time and a place are
          * different kinds of fact; each its own line and its own mark. */
-        const std::string date_s = field_value(dn, "date").empty() ? field_value(dn, "days") : field_value(dn, "date");
+        const std::string date_s = field_value(dn, "date").empty() ? lang_text(dn, "days", c.lang) : field_value(dn, "date");
         auto row = [&](const char* icon, const std::string& text, const char* cls = "") {
             if (text.empty()) return;
             h << "<p class=\"meta-row " << cls << "\">" << c.icon(icon) << "<span>" << html_escape(text)

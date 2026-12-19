@@ -10,6 +10,7 @@
 #include "domain/date_query.hpp" // today_days
 #include "domain/naming.hpp"
 #include "domain/notes.hpp" // day_from_days, iso, parse_iso
+#include "domain/priority.hpp"
 #include "domain/tasks.hpp"
 
 #include <set>
@@ -108,7 +109,7 @@ bool HormigaApp::try_task_verb(const std::string& cmd) {
     if (tok.empty() || tok[0] != "task") return false;
     const char* usage = "task new <title> [--date YYYY-MM-DD] | done|undone|on|off|convert <name> | "
                         "date <name> <YYYY-MM-DD>|none | phase <name> new|started|rethinking|done | "
-                        "split <name> <part>... | list";
+                        "split <name> <part>... | priority <name> top|bottom|none|above <x>|below <x> | list";
     auto fail = [&](const std::string& why) {
         log.push_back({"error", "task", why});
         return true;
@@ -181,6 +182,49 @@ bool HormigaApp::try_task_verb(const std::string& cmd) {
     if (sub == "convert") {
         if (!tk::convertible(*n)) return fail(n->name + " is a " + n->glyph + ": only an event and a task convert");
         return ran(task_convert_batch(*n), n->name);
+    }
+    /* PRIORITY (2026-12-18, domain/priority.hpp): the same edges Order mode
+     * writes, so a script orders as a finger does. Among the open tasks, in
+     * priority order: to the top or the bottom, just above or below another,
+     * or out of the order (`none`: the edge removed). */
+    if (sub == "priority" && tok.size() >= 4) {
+        namespace pr = hormiga::priority;
+        if (tok[3] == "none") {
+            if (!pr::weight_of(scene, n->name)) return fail(n->name + " has no priority");
+            return ran(pr::unlink_command(n->name), n->name);
+        }
+        std::vector<const maiz::SceneNode*> open;
+        for (const maiz::SceneNode* t : task_list())
+            if (!tk::is_done(*t)) open.push_back(t);
+        pr::sort(scene, open);
+        std::vector<std::string> names;
+        for (const auto* t : open) names.push_back(t->name);
+        const auto at = std::find(names.begin(), names.end(), n->name);
+        if (at == names.end()) return fail(n->name + " is not an open task");
+        const std::size_t from = (std::size_t)(at - names.begin());
+        std::vector<std::string> rest = names;
+        rest.erase(rest.begin() + (std::ptrdiff_t)from);
+        std::size_t to = 0;
+        if (tok[3] == "top") to = 0;
+        else if (tok[3] == "bottom") to = rest.size();
+        else if ((tok[3] == "above" || tok[3] == "below") && tok.size() == 5) {
+            const maiz::SceneNode* other = nt::resolve(scene, tok[4], &note_titles());
+            const auto o = other ? std::find(rest.begin(), rest.end(), other->name) : rest.end();
+            if (o == rest.end()) return fail("no other open task named or titled " + tok[4]);
+            to = (std::size_t)(o - rest.begin()) + (tok[3] == "below" ? 1 : 0);
+        } else {
+            return fail("task priority <name> top|bottom|none|above <other>|below <other>");
+        }
+        to = std::min(to, names.size() - 1);
+        // already in place: numbered as it stands if it is not ordered yet, else nothing to do
+        const auto cmds = to != from ? pr::move_commands(scene, names, from, to)
+                          : pr::weight_of(scene, n->name) ? std::vector<std::string>{}
+                                                          : pr::number_commands(scene, names);
+        if (cmds.empty()) {
+            log.push_back({">", "task", n->name + " is already there"});
+            return true;
+        }
+        return ran(cmds.size() == 1 ? cmds.front() : maiz::compile_commit(cmds), n->name);
     }
     return fail(std::string("usage: ") + usage);
 }

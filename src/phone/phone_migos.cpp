@@ -27,6 +27,7 @@
 #include "phone/phone_ui.hpp"
 
 #include "app/lan_internal.hpp" // lan_detail::now_seconds: the link threads' clock
+#include "ui/avatar_draw.hpp"     // a station is a box
 #include "voidmaiz/radio.hpp"      // RadioAccess, for the switches
 
 #include <cfloat>
@@ -153,8 +154,14 @@ void HormigaApp::PhoneUi::migos(HormigaApp& app, PhoneUi& ph, Frame&) {
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float sz = ImGui::GetFontSize() * 2.2f;
         auto av = rt.member_avatar.find(fp);
-        LanRuntime::draw_avatar(app, av != rt.member_avatar.end() ? av->second : "", a.user,
-                                LanRuntime::color_of(rt, fp), at.x, at.y, sz);
+        bool is_station = false;
+        for (const auto& st : rt.stations) is_station = is_station || st.fingerprint == fp;
+        if (is_station) // a box, never an ant: a station is told from a person at a glance
+            hormiga::avatar::draw_station(ImGui::GetWindowDrawList(), at.x, at.y, sz,
+                                          hormiga::avatar::color_of_hex(LanRuntime::color_of(rt, fp)), fp);
+        else
+            LanRuntime::draw_avatar(app, av != rt.member_avatar.end() ? av->second : "", a.user,
+                                    LanRuntime::color_of(rt, fp), at.x, at.y, sz);
         ImGui::Dummy(ImVec2(sz, sz));
         ImGui::SameLine();
         ImGui::BeginGroup();
@@ -187,6 +194,26 @@ void HormigaApp::PhoneUi::migos(HormigaApp& app, PhoneUi& ph, Frame&) {
     if (!rt.present.empty())
         maiz::dim_wrapped("Signal: how many of a member's announcements arrive (one every 3 s). Ping: the last "
                           "connection's round trip, when this phone made it.");
+
+    // ── the stations this database reaches: boxes, so they are never taken for people
+    if (!rt.stations.empty()) {
+        ImGui::SeparatorText("Stations");
+        for (const auto& st : rt.stations) {
+            ImGui::PushID(st.fingerprint.c_str());
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float sz = ImGui::GetFontSize() * 2.2f;
+            hormiga::avatar::draw_station(ImGui::GetWindowDrawList(), at.x, at.y, sz,
+                                          hormiga::avatar::color_of_hex(LanRuntime::color_of(rt, st.fingerprint)),
+                                          st.fingerprint);
+            ImGui::Dummy(ImVec2(sz, sz));
+            ImGui::SameLine();
+            ImGui::BeginGroup();
+            ImGui::Text("%s:%d", st.host.c_str(), st.port);
+            ImGui::TextDisabled("%s", rt.present.count(st.fingerprint) ? "reached now" : "not reached right now");
+            ImGui::EndGroup();
+            ImGui::PopID();
+        }
+    }
 
     // ── what is moving ───────────────────────────────────────────────────────
     ImGui::SeparatorText("Transfers");
@@ -247,18 +274,21 @@ void HormigaApp::PhoneUi::migos(HormigaApp& app, PhoneUi& ph, Frame&) {
     // ── leaving for good (Q121): only for a database this phone is in ───────
     if (rt.room_key.empty()) return;
     ImGui::SeparatorText("Leave this database");
-    static bool confirm = false;
+    /* Armed for ONE room, the one on screen: a flag that outlived the screen
+     * would have left another database on one tap (release audit, 2026-12-18). */
+    static std::string armed_for;
+    bool confirm = armed_for == rt.room_key;
     maiz::dim_wrapped(confirm ? "This phone stops syncing this database for good. Its room key is deleted, and only "
                                 "a new invitation brings it back. The data stays on this phone."
                               : "Stop syncing this database on this phone, for good.");
     if (!confirm) {
-        if (ImGui::Button(ICON_FA_RIGHT_FROM_BRACKET "  Leave this database...", ImVec2(-FLT_MIN, 0))) confirm = true;
+        if (ImGui::Button(ICON_FA_RIGHT_FROM_BRACKET "  Leave this database...", ImVec2(-FLT_MIN, 0))) armed_for = rt.room_key;
         return;
     }
     if (ImGui::Button("Leave", ImVec2(-FLT_MIN, 0))) {
         std::string err;
+        armed_for.clear();
         maiz::show_snackbar(ph.snack, LanRuntime::leave_for_good(app, err) ? "Left this database on this phone" : err);
-        confirm = false;
     }
-    if (ImGui::Button("Cancel", ImVec2(-FLT_MIN, 0))) confirm = false;
+    if (ImGui::Button("Cancel", ImVec2(-FLT_MIN, 0))) armed_for.clear();
 }

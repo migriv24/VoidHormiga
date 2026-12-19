@@ -12,7 +12,7 @@
 # android\README.md.
 param(
     [switch]$Install,
-    [ValidateSet('calendar', 'maps', 'notes', 'plaza')]
+    [ValidateSet('calendar', 'maps', 'notes', 'plaza', 'pagina')]
     [string]$Flavor = ''
 )
 # Native tools print progress to stderr (keytool does), and Windows PowerShell 5.1
@@ -43,6 +43,7 @@ $flavors = @{
     'maps'     = @{ lib = 'voidhormiga-maps';     pkg = 'org.voidhormiga.maps';     label = 'Hormiga Maps';    apk = "HormigaMaps-$version.apk" }
     'notes'    = @{ lib = 'voidhormiga-notes';    pkg = 'org.voidhormiga.notes';    label = 'Hormiga Notes';   apk = "HormigaNotes-$version.apk" }
     'plaza'    = @{ lib = 'voidhormiga-plaza';    pkg = 'org.voidhormiga.plaza';    label = 'Hormiga Plaza';   apk = "HormigaPlaza-$version.apk" }
+    'pagina'   = @{ lib = 'voidhormiga-pagina';   pkg = 'org.voidhormiga.pagina';   label = 'Hormiga Pagina';  apk = "HormigaPagina-$version.apk" }
 }
 $app = $flavors[$Flavor]
 

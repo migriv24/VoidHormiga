@@ -103,8 +103,16 @@ void HormigaApp::note_miga_seen() {
         miga_seen.size = s.size;
         miga_seen.state = fingerprint(core.export_state());
     }
-    std::ofstream out(seen_file(*this), std::ios::trunc);
-    out << miga_seen.path << "\n" << miga_seen.mtime << "\n" << miga_seen.size << "\n" << miga_seen.state << "\n";
+    // written beside and renamed over: Android may end the process mid-write
+    const fs::path f = seen_file(*this), tmp = f.string() + ".writing";
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        out << miga_seen.path << "\n" << miga_seen.mtime << "\n" << miga_seen.size << "\n" << miga_seen.state << "\n";
+        out.close();
+        if (!out) return;
+    }
+    std::error_code ec;
+    fs::rename(tmp, f, ec);
 }
 
 /* Leaving the front, on a phone: the .miga gets this app's changes, so the
@@ -122,6 +130,27 @@ void HormigaApp::pause_into_file() {
     }
     if (matched && fingerprint(core.export_state()) == miga_seen.state) return; // nothing new here
     save_database(false); // wc_matched -> note_miga_seen
+}
+
+/* TAKING TURNS ON A DESKTOP (2026-12-18). Hormiga's apps open side by side
+ * on one .miga, each in a Void Rancho cache of its own. Leaving the front, an
+ * app writes what changed here into the file, unless another app changed the
+ * file meanwhile (coming back merges first); coming back, it reads the file
+ * again, or merges. Hormiga Calendar and Pagina had their own copies of this;
+ * the phone-shaped apps on a desktop (Maps, Notes, Plaza) had none, and wrote
+ * the .miga only when they closed (found by the release audit). */
+void HormigaApp::take_turns(bool focused, bool& was_focused) {
+    if (focused == was_focused) return;
+    was_focused = focused;
+    if (focused) {
+        resumed(); // the next frame reads or merges what another app wrote (frame_prelude)
+        return;
+    }
+    if (pagina.st.dirty && !pagina_commit()) return; // a page being written is written first
+    if (cur_miga.empty() || wc.cache.empty() || !wc.ahead || busy.running()) return;
+    const rancho::CacheState st = rancho::cache_state(wc.cache);
+    if (st == rancho::CacheState::Stale || st == rancho::CacheState::Diverged) return; // coming back merges first
+    save_database(true);
 }
 
 std::string HormigaApp::move_database_to(const fs::path& folder) {

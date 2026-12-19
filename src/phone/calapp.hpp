@@ -198,9 +198,10 @@ struct HormigaApp::PhoneUi::CalUi {
     int evo_phase = 1;
     std::set<std::string> evo_drop;       // parts to drop (to the trash)
     bool trash_confirm_empty = false;
-    char task_quick[200] = {};
-    int task_when = 0;                    // 0 someday, 1 today, 2 tomorrow
+    char task_quick[200] = {};            // a new task has no day unless given one (the author, 2026-12-18)
     bool task_show_done = false;
+    std::set<std::string> task_exclude;   // ...and carries none of these: a tag's second tap hides it
+    bool task_order = false;              // Order mode: tasks move up and down in priority
 
     // ── the shell (calapp.cpp) ───────────────────────────────────────────────
     static void frame(HormigaApp& app, PhoneUi& ph, CalUi& c);
@@ -284,4 +285,22 @@ struct HormigaApp::PhoneUi::CalUi {
      * tags, from x along a line at y, clipped at x_max. */
     static void tag_pills(ImDrawList* dl, const std::vector<hormiga::phone::cal::Layer>& ls,
                           const maiz::SceneNode& n, float x, float y, float x_max, float dp);
+
+    // ── Tasks' filter, order and priority, one for the phone's list and the
+    // desktop's pane (calapp_tasks.cpp, 2026-12-18) ──────────────────────────
+    /* Order and Filter, on the line it is called on, at its right end. */
+    static void task_tools(CalUi& c);
+    /* The filter's chips: the layers and tags the tasks carry. A tap shows only
+     * what carries it, a second hides what carries it, a third lets it go. */
+    static void task_filter_chips(CalUi& c, const std::vector<hormiga::phone::cal::Layer>& ls,
+                                  const std::vector<const maiz::SceneNode*>& all, bool small, const char* none);
+    static bool task_passes(const CalUi& c, const maiz::SceneNode& n);
+    /* The tasks that pass, by bucket; each open bucket in priority order
+     * (domain/priority.hpp), the unordered after, by day and time. */
+    static void task_buckets(const HormigaApp& app, const CalUi& c, const std::vector<const maiz::SceneNode*>& all,
+                             long long today, std::vector<const maiz::SceneNode*> (&by)[5]);
+    /* A row in Order mode: its title and day, and arrows that move it up or
+     * down `list` (one batch, domain/priority.hpp). `h` is its height. */
+    static void order_row(HormigaApp& app, Frame& f, const std::vector<const maiz::SceneNode*>& list, std::size_t i,
+                          float h, float dp, bool phone);
 };

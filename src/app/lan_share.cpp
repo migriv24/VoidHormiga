@@ -450,6 +450,11 @@ void LanRuntime::stop_sharing(HormigaApp& app) {
 }
 
 void LanRuntime::leave_database(HormigaApp& app) {
+    /* EVERY PATH THAT REPLACES THE OPEN DATABASE PASSES HERE (new, open, join,
+     * another identity), so a Pagina page being written is written here, into
+     * the database it was typed in, before that database goes (review swarm,
+     * 2026-12-18: the databases window could switch past an unwritten page). */
+    if (app.pagina.st.dirty) app.pagina_commit();
     if (!app.lan) return;
     LanRuntime& rt = *app.lan;
     const bool was_in = rt.sharing || !rt.present.empty() || rt.replica

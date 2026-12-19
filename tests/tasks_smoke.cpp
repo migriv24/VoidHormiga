@@ -121,6 +121,12 @@ int main() {
         CHECK(back.glyph == "event");
         CHECK(value(back, "title_en") == "\"Call \\\"the\\\" venue\"");
         CHECK(value(back, "summary_en") == "\"ask about chairs\"");
+
+        // its private log moves AS a field, never into the event's public summary (2026-12-18)
+        field(t, "history", "2026-12-03 10:00|made|");
+        const tk::Converted logged = tk::convert(t);
+        CHECK(value(logged, "history") == "\"2026-12-03 10:00|made|\"");
+        CHECK(value(logged, "summary_en").find("made") == std::string::npos);
     }
 
     if (failures) {

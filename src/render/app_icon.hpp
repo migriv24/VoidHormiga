@@ -25,12 +25,13 @@
 
 namespace hormiga::app_icon {
 
-// the flavours' keys (phone/flavor.hpp): "full", "calendar", "maps", "notes", "plaza"
+// the flavours' keys (phone/flavor.hpp): "full", "calendar", "maps", "notes", "plaza", "pagina"
 inline std::uint32_t colour_of(const std::string& key) {
     if (key == "calendar") return 0x2f7fd8;
     if (key == "maps") return 0x2e9e5b;
     if (key == "notes") return 0x8a5cd1;
     if (key == "plaza") return 0xe0533d; // coral (2026-12-10)
+    if (key == "pagina") return 0x1f8a8a; // teal (2026-12-18)
     return 0xd4a017; // Hormiga's amber (theme.accent's default)
 }
 
@@ -111,6 +112,15 @@ inline std::vector<std::uint8_t> render(const std::string& key, int size) {
                 const double k = std::sqrt(0.5);
                 const V q{c.x + (p.x - c.x + p.y - c.y) * k, c.y + (p.y - c.y - (p.x - c.x)) * k};
                 shape = sd_round_box(q, c, half * 0.70, S * 0.06);
+            } else if (key == "pagina") {
+                /* A page standing up, with three lines of writing (2026-12-18). */
+                const double hx = half * 0.70, hy = half * 0.94, r = S * 0.06;
+                const double qx = std::fabs(p.x - c.x) - hx + r, qy = std::fabs(p.y - c.y) - hy + r;
+                shape = len({std::max(qx, 0.0), std::max(qy, 0.0)}) + std::min(std::max(qx, qy), 0.0) - r;
+                const double t = S * 0.035, x0 = c.x - hx * 0.55, x1 = c.x + hx * 0.55;
+                ink = std::min({sd_segment(p, {x0, c.y - hy * 0.45}, {x1, c.y - hy * 0.45}, t),
+                                sd_segment(p, {x0, c.y}, {x1, c.y}, t),
+                                sd_segment(p, {x0, c.y + hy * 0.45}, {c.x + hx * 0.15, c.y + hy * 0.45}, t)});
             } else if (key == "notes") {
                 const double h = half * 1.62, w = h / std::sqrt(3.0); // equilateral, point up
                 const double top = c.y - h * 0.55;                     // its weight on the centre

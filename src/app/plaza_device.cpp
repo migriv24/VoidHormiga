@@ -58,7 +58,12 @@ Book load_book() {
 }
 
 Right held(const std::string& database_id) {
-    if (!plain_id(database_id)) return Right::share;
+    /* No id: a database of this device's own, never shared or joined, which it
+     * holds whole. An id no right can be filed under (a path character in it)
+     * came from somewhere else, and hold() refused it: held at view, never
+     * raised to share by the refusal (release review, 2026-12-18). */
+    if (database_id.empty()) return Right::share;
+    if (!plain_id(database_id)) return Right::view;
     const fs::path f = ring(database_id) / "right";
     std::error_code ec;
     const bool exists = fs::exists(f, ec);
@@ -76,12 +81,15 @@ bool hold(const std::string& database_id, Right r, std::string& error) {
     {
         std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
         o << right_name(r) << "\n";
+        o.close(); // a write that fails on its last flush is seen here, not after the rename
         if (!o) {
             error = "cannot write " + tmp.string();
             return false;
         }
     }
-    fs::remove(f, ec);
+    /* Renamed OVER the old one, never removed first: no file means share, so a
+     * crash between a remove and the rename would have raised a view-only
+     * device to share (release audit, 2026-12-18). */
     fs::rename(tmp, f, ec);
     if (ec) {
         error = "cannot write " + f.string() + " (" + ec.message() + ")";
@@ -121,6 +129,7 @@ bool change_book(maiz::Core& book, const Commands& cmds, std::string& error) {
     {
         std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
         o << book.export_state();
+        o.close(); // seen before the rename puts a short book over the good one
         if (!o) {
             error = "cannot write " + tmp.string();
             return false;

@@ -156,10 +156,52 @@ A tap opens its page.
 Since round three (2026-12-06) the Edit sheet's tags are the Calendar's tag
 field (chips, given tags in their layer's colour, suggestions as you type; kept
 until Save, one batch). A row's subtitle carries its layers and tags as small
-pills, and **Filter**, beside Someday / Today / Tomorrow, keeps the tasks that
-carry every picked layer or tag ([the Calendar's round
+pills, and **Filter** keeps the tasks that carry every picked layer or tag (and,
+since 2026-12-18, none of the hidden ones) ([the Calendar's round
 three](/concepts/sections/calendar-app.md)). A held task on the hour views
 moves like an event.
+
+# Priority, Order mode, and filters that hide (2026-12-18)
+
+The author: *"remove the 'someday' and 'today' [chips] ... filters are the most
+useful. Also being able to include 'negate' filters"*, *"being able to ORDER
+tasks ... a small button ... and then i go into 'order' mode, where i can move
+tasks up and down in priority"*, and, for the model: *"instead of just storing
+an integer, we are actually connecting the task rune to a rune concept of
+priority, and the weight of that priority (the weighted edge) is the actual
+priority ... even when creating linear concepts like queues, priorities, and
+time based tasks, we always maintain our rune/mantle/holiday structure."*
+
+- **A priority is a rune; a task's place in it is an edge.** One rune named
+  `priority`, glyph `priority`, **Void Core kind `measure`** (the first measure
+  Hormiga declares), made the first time anything is ordered. A task is linked
+  to it, relation `priority`, and the edge's **weight is the task's priority**:
+  Void Core SPEC §3.7.1 reads an edge to a measure rune as an attribute
+  assertion. Higher is listed first; a task with no edge has none and is listed
+  after the ones that do, by day and time as before. Withheld from every public
+  output by kind. `src/domain/priority.hpp`, `hormiga_priority_smoke`.
+- **A move is one command.** Moving a task between two ordered neighbours
+  writes only its own edge, at the midpoint of theirs, so two devices that each
+  move a different task merge without touching each other's edges. A list is
+  renumbered (one batch, one undo) only when a neighbour has no edge yet, or the
+  gap has worn too thin to halve; the test wears one out on purpose.
+- **One queue now, several later** (the author's choice): every function takes
+  the queue's name, so a "work" or "home" ordering is another rune of the same
+  glyph and no new model.
+- **Order mode**: the **Order** button beside Filter (a sort icon, not a
+  settings one). Each row becomes a card with up and down arrows (a finger's
+  width on a phone); a move stays within its group (Overdue, Today, Upcoming,
+  Someday). **Done** leaves it. The same code draws the phone's list and the
+  desktop's pane (`CalUi::order_row`).
+- **Filters that hide**: a filter chip has three states. A tap shows only the
+  tasks carrying it, a second hides the tasks carrying it, a third lets it go;
+  on a desktop a right-click hides at once. A chip stays while it filters, even
+  when no task carries it any more, so it can always be let go.
+- **The add line has no chips**: a new task has no day until it is given one
+  (its page, a right-click, or dragging it onto the calendar). The groups stay
+  (the author kept them; it was the chips that went).
+- **Swiping days** in Day, 3 days and Week already worked in the phone harness;
+  see the [log](/log.md) for what was changed so it is felt.
 
 # Where
 

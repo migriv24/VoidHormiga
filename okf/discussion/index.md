@@ -104,3 +104,11 @@ entry itself stays as it was written.
   the 0.6.0 commit passed every local check and did not compile on Linux,
   macOS or Android: POSIX branches are never built on Windows. Found by CI
   and the APK build before the tag. Fixed.
+- [2026-12-18 — the test nothing ran](/discussion/2026-12-18-the-test-nothing-ran.md):
+  Pagina's model test shipped in 0.6.0 unregistered and not compiling; another
+  session had seen it unregistered and said nothing. Fixed, and a lint now
+  fails on any test source CMake does not name.
+- [2026-12-18 — the release that lost its assets](/discussion/2026-12-18-the-release-that-lost-its-assets.md):
+  0.5.5 and 0.6.0 went out with the Linux and macOS archives only; no Windows
+  installer, no APK, no update feed, so every update check answered 404. Found
+  by a release audit. A release check now fails on any missing asset.

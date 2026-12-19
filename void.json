@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -280,35 +280,35 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.6.0",
-    "previous": "0.5.5",
-    "change": "breaking",
-    "date": "2026-12-10",
-    "summary": "Hormiga Plaza: give people tags instead of friending them, and let a tag open databases; post-quantum sharing; a hardened Hormiga Server",
+    "version": "0.7.0",
+    "previous": "0.6.0",
+    "change": "minor",
+    "date": "2026-12-19",
+    "summary": "Hormiga Pagina, a sixth app; Plaza becomes the hub for your databases and people; Calendar orders tasks by priority; Hormiga Server installs on Windows",
     "adds": [
-      "Hormiga Plaza, a fifth app (its own Android app, and a Start menu entry on Windows): your pin, the tags you give people, who holds each one and which databases it opens, with which right. The full Hormiga has the same Plaza screen",
-      "Rights: online view, view, edit and share. Someone who joined with view or edit can open the database, but Hormiga will not send it on for them (hosting it, a grant, Send a copy). The database's API keys stay with those who may share it",
-      "Sharing between devices now uses post-quantum cryptography (ML-KEM with X25519 as padding), and every profile gains a post-quantum signing key (ML-DSA-65 with Ed25519) for what comes next",
-      "Hormiga Server: `server doctor` checks the machine around the station (firewall, SSH passwords, security updates, unexpected open ports) and says plainly what the Reticulum transit keeps about other people's traffic: nothing but totals",
-      "voidhormiga-cli plaza: me, tag, give, take-back, grant, ungrant, access, databases"
+      "Hormiga Pagina, a sixth app (Windows, Linux AppImage, Android): pages written in a prose editor whose words can point at your events, people and places, printed or exported as plain text",
+      "Hormiga Plaza is now the hub: one screen with People (your card and the tags you give), Databases (what is on this device) and Sharing (who you share with, nearby devices and stations)",
+      "A tag that opens every database now means the ones you have today; tick \"and any database made later\" to include future ones",
+      "Avatars: anyone without a picture is drawn as an ant grown from their name and colour, the same on every device; servers are drawn as boxes",
+      "Hormiga Calendar: an Order button moves tasks up and down, kept as a priority in the database; filters can hide as well as show",
+      "Hormiga Notes: the daily note belongs to the same day the Calendar shows",
+      "Hormiga Server on Windows: `server install` (as administrator) runs each organization as its own Windows service; `server doctor` checks it",
+      "Every app gets a Linux AppImage; Maps, Notes and Plaza on a desktop hand the database back and forth with the other open apps"
     ],
     "behavior_changes": [
       {
-        "what": "EVERY DEVICE THAT SHARES A DATABASE MUST RUN 0.6.0. The new post-quantum handshake refuses the old one, so a 0.6.0 device and a 0.5.x device no longer sync with each other. The older one is told to update.",
-        "who_is_affected": "Everyone who shares a database between devices: update every computer and phone (Void Hormiga, Calendar, Maps, Notes) together. Databases and memberships are kept: once both sides are on 0.6.0 they sync as before, with no new join."
+        "what": "A NOTE LONGER THAN 16 KB WAS CUT SHORT ON A PHONE, and the first keystroke saved the cut version. Long notes are now kept whole.",
+        "who_is_affected": "Anyone who wrote very long notes in Hormiga Notes on a phone: check them against another device."
       },
       {
-        "what": "SOMEONE WHO JOINS A DATABASE YOU SHARE GETS THE RIGHT YOUR PLAZA TAGS GIVE THEM, or share when your tags say nothing about them, which is what every join gave before. Below share, the database's vault (its deploy tokens and API keys) is not sent to them.",
-        "who_is_affected": "Only people who make tags in Plaza and choose what they open. Without tags, a join is what it was."
-      },
-      {
-        "what": "A person whose only right is online view is turned away when they try to join, because a join hands over a copy, and reading live from a station is not built yet.",
-        "who_is_affected": "Anyone who grants online view in Plaza."
+        "what": "TURNING A TASK INTO AN EVENT NO LONGER COPIES THE TASK'S PRIVATE HISTORY into the event's public summary.",
+        "who_is_affected": "Anyone who published events that began as tasks: their summaries may hold task notes; check them."
       }
     ],
     "read_more": [
       "okf/concepts/sections/plaza.md",
-      "okf/concepts/platform/security.md"
+      "okf/concepts/sections/pagina.md",
+      "okf/concepts/platform/station.md"
     ]
   },
   "update": {

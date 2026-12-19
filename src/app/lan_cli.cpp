@@ -110,9 +110,8 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
         rt.headless = true;
         rt.station_mode = true;
         rt.admit_by_room = arg(1) != "registry";
-        static std::atomic<bool> stop{false};
-        std::signal(SIGTERM, [](int) { stop = true; });
-        std::signal(SIGINT, [](int) { stop = true; });
+        std::atomic<bool>& stop = hormiga::station::stop_flag(); // SIGTERM, SIGINT, or the Windows service's Stop
+        hormiga::station::catch_stop_signals();
 
         std::string key_hex;
         for (unsigned char ch : rt.me.public_key) {
@@ -171,6 +170,7 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
         if (rt.spliced != written) write_now();
         rt.listening = false;
         std::cerr << "  station: stopped\n";
+        hormiga::station::service_stopped(0);
         value = app.core.export_state();
         return 0;
     }

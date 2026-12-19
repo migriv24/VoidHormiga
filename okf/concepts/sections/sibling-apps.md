@@ -192,7 +192,12 @@ desktop's Notes tab, the phone's Notes screen and the `note` verb alike.
 [calendar-desktop](/concepts/sections/calendar-desktop.md)): the phone's layout
 translated for a mouse, with Tasks beside the calendar, over the same `CalUi`;
 on one `.miga` beside the full Hormiga it works in a cache of its own and takes
-turns through the file. **Calendar** doubles as a tasks app ([tasks](/concepts/sections/tasks.md),
+turns through the file. **So do Maps, Notes and Plaza on a desktop**
+(2026-12-18): started as themselves they are phone-shaped windows, each with
+a Rancho cache of its own (`hormiga-<app>`) that writes the `.miga` when the
+window loses focus and reads it when it gets focus back (`take_turns`,
+`app/folder_sync.cpp`), and with no window layout file of their own. Every
+app has an AppImage (`tools/make_appimage.sh`). **Calendar** doubles as a tasks app ([tasks](/concepts/sections/tasks.md),
 2026-12-03): any entry can be a task, a task need not be on a day, and a
 private task becomes the organization's event and back. Since 2026-12-04 it
 has **its own layout** ([calendar-app](/concepts/sections/calendar-app.md)):

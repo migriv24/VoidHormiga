@@ -11,6 +11,20 @@ fold into concepts and clear from here.
 
 # Open
 
+- **Q196 — should CI build the Windows installer and the APKs?** (Opened
+  2026-12-18, [distribution](/concepts/platform/distribution.md) §4b.) 0.5.5
+  and 0.6.0 shipped with only what the runner builds (the Linux and macOS
+  archives): the installer and the APKs are made by hand, and both releases
+  went out without them, and without the update feed, so every installed copy's
+  update check fails. `tools/check_release.py` now says so before anyone
+  announces a release, but it cannot make the missing assets. **Lean: yes.** A
+  Windows leg that runs `mago stage` and `makensis`, and an Android leg that
+  runs `build_apk.ps1` for all six apps, with the signing key as a repository
+  secret; the feed made last, from the runner's own assets. Two things only the
+  author can give: the Android signing key as a secret (it never enters the
+  repository), and a token with workflow scope to push the workflow. Until
+  then, the hand-made order in distribution §4b, ending with the check.
+
 - **Q183 — who sees a gift?** (Opened 2026-12-09, plaza §4.) **Lean: the
   receiver sees the giver's label** (the author's own flow: "Mark sees he was
   bestowed 'trusted'"), the colour and the giver's card; **nobody else sees
@@ -105,7 +119,11 @@ fold into concepts and clear from here.
   working; `voidhormiga-pagina` on the desktop; a new id
   `org.voidhormiga.pagina`, and the Notes APK retired once Pagina reads notes.**
   Unlike every other flavour, Pagina on the desktop is not a phone (§1 of the
-  concept): `--phone` gives its phone screens.
+  concept): `--phone` gives its phone screens. **Partly built 2026-12-18**, when
+  the author asked for Pagina as a releasable app (an AppImage, an `.exe`, an
+  APK): the key `pagina`, `voidhormiga-pagina`, `org.voidhormiga.pagina` and the
+  desktop that is not a phone. Still open: `notes` as its alias and retiring
+  the Notes APK, which wait for Pagina to read notes (Q169).
 
 - **Q169 — does Pagina reverse "a note is markdown in one field"?** (Opened
   2026-12-07.) The notes brainstorm (2026-11-24) settled that a note's richness

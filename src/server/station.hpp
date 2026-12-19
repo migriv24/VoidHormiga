@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -150,6 +151,10 @@ struct Step {
     bool needs_person = false;           // refused unless a person is at a terminal
 };
 std::vector<Step> install_plan(const Layout& L, const Config& c, bool apt);
+/* The same on Windows (station_windows.cpp): one service per organization,
+ * `exe` being the voidhormiga-cli.exe the services run. Compiles everywhere. */
+std::vector<Step> install_plan_windows(const Layout& L, const Config& c, const std::filesystem::path& exe);
+std::string service_name(const std::string& tenant);  // voidhormiga-<tenant>
 /* For `install` itself (Linux only): a word quoted for /bin/sh, and a Step's
  * file written beside its destination and renamed over it. */
 std::string shell_quote(const std::string& s);
@@ -207,6 +212,8 @@ struct RunTarget {
     std::string tenant;
     std::string host;  // the station's name, for the line members add
     int rns_port = 0;  // the station's transit, which the tenant dials on loopback; 0 = none
+    std::filesystem::path dir;     // its folder: the profile lives in dir/profile
+    int handshakes = 0, links = 0; // its profile's limits (systemd's drop-in sets them on Linux)
 };
 RunTarget run_target(int argc, char** argv);
 
@@ -220,5 +227,17 @@ struct TransitTarget {
 };
 TransitTarget transit_target(int argc, char** argv);
 std::string transit_unit();  // voidhormiga-transit.service
+
+/* ── stopping, and the supervisor (station_windows.cpp) ─────────────────────
+ * Every long-running station loop watches stop_flag(). SIGTERM and SIGINT set
+ * it (catch_stop_signals), and so does the Service Control Manager's Stop on
+ * Windows. notify() speaks to systemd on Linux and to the SCM on Windows. */
+std::atomic<bool>& stop_flag();
+void catch_stop_signals();
+/* Windows: hand this process to the SCM as service `name` (`--service`).
+ * False, with why, when the SCM did not start it, and always elsewhere. */
+bool become_service(const std::string& name, std::string& why);
+void service_report(const std::string& line);  // notify()'s Windows half
+void service_stopped(int exit_code);           // the last report: the SCM may restart on an error
 
 }  // namespace hormiga::station

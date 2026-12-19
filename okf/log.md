@@ -9755,3 +9755,291 @@ CI on the 0.6.0 commit was red on two of three legs, so the tag waited.
 - **The author, the same day: macOS is not needed for this release**;
   Windows, Linux and the APKs are. The macOS legs stay in the workflows and
   cancel themselves when GitHub has no runner.
+
+# Hormiga Pagina on the desktop: the page in the prose editor, through one batch (2026-12-18)
+
+The author: continue Pagina, identify what changed (Hormiga Plaza, 0.6.0),
+read the GitHub issues, and use Void Fruta.
+
+- **What changed since 2026-12-10.** 0.6.0 shipped Plaza, post-quantum
+  sharing, the hardened Server, and Pagina's core pieces (the model, chips,
+  the export, the document giver). None of Plaza touches Pagina: a Plaza tag
+  bestows on runes in a database, and its book is a separate document that no
+  `.miga` can write. **Issues:** #3 (workflows and screens carried in the
+  `.miga`) and #5 (database-defined screens on the phone) are about the
+  application as data. Pagina's templates are still compiled
+  (`page_templates.hpp`). Carrying templates in the `.miga` would be #3's
+  pattern; not opened as a question yet. #1, #2, #4 and #6 do not touch Pagina.
+- **The model's test had never run** ([the
+  discussion](/discussion/2026-12-18-the-test-nothing-ran.md)).
+  `tests/pagina_smoke.cpp` was not in `CMakeLists.txt` and did not compile.
+  It is fixed and registered, and it passes. `tools/lint_tests_registered.py`
+  (CTest `hormiga_tests_registered`) now fails on any `tests/*.cpp` that CMake
+  does not name.
+- **The bridge** (`domain/pagina_prose.hpp`): a document's paragraphs as the
+  prose editor's blocks, and the editor's commit as one batch of commands.
+  Set writes only what changed; New gets an order key walking the page top to
+  bottom; a removed paragraph is `rm`; a paragraph an undo brings back is
+  made again under its own name; the `mentions` edges follow by difference
+  over the whole document; a to-do that is a task's chip ticks the task. The
+  same file has a new document from a template, and a word-prefix index for
+  `[[`, built once per model change. `tests/pagina_prose_smoke.cpp` runs the
+  app's own loop against a real Void Core, including a 600-step random walk
+  that commits as it goes. It is mutation-checked six ways. One ordering
+  mistake was fixed before the test ran: a new paragraph beside a returning
+  one took its upper bound from a paragraph not yet placed.
+- **The glyphs** `pagina` and `para` are registered (`seed.hpp`), and **both
+  are withheld by kind** (`kinds::withheld`, `on_public_map`) in the same
+  change. A paragraph carries `type:para`, which a website block could
+  otherwise publish. A test tags both `clearance:public` and checks they are
+  still withheld.
+- **The desktop window** (`ui/pagina_tab.cpp`): the rail of documents, a new
+  document from a template, the title, the roles as header lines with a picker,
+  the page in the prose editor with live chips (a click selects the rune),
+  *Copy as text* (private, plain), and a page that follows the store when it
+  has nothing unwritten. It is a window of the full application, closed until
+  opened from Windows ("Pagina (documents, preview)"), while Q168 is open.
+  Its state is `hormiga::PaginaUi` (`app/pagina_ui.hpp`), so `app.hpp`
+  grew four lines; its budget in `tools/find_long.py` went from 1401 to 1405,
+  with the reason beside it. `pagina` and `para` join `SKIP_GLYPHS` in
+  `tools/lint_glyph_fields.py`: their fields are written by the bridge,
+  never typed into the Data tab's form. The window was driven with the
+  desktop script harness on a demo database (open, type, `[[` completion,
+  commit), with the settings folders pointed at scratch space; the commit
+  was one undo step, and the document's `mentions` edge was kept.
+- **A Fruta review of the bridge, the chip gate and the export** (one fly,
+  four calls, seven findings admitted by the quote check). Four were real
+  and are fixed with a pinned test each: a chip to a task already done,
+  typed into an open to-do, reopened the task (the box now acts only when
+  it differs from what the store says, and the page follows the store after
+  a commit); a new to-do holding a task chip also wrote its own `checked`; a
+  paragraph refused (its name taken) still made `mentions` edges; and the
+  pick scan was not bounded by its limit. One was a misreading: the chip
+  filter does not narrow the interactive screen, by design, as `chips_smoke`
+  says. The fix was reverted, and a comment on `Options::filter` now says
+  so. Two were not defects (the paragraphs are already sorted; each role
+  edge passes the gate on its own). The test caught four more deliberate
+  mutations aimed at those fixes.
+- **A second Fruta review, of the window** (one call, seven findings
+  admitted). Four were real and are fixed. Clicking another document
+  committed the page, which rebuilt the list the rail was walking and moved
+  the scene under a reference to it; the switch now happens after the
+  list. A commit the core refused still switched documents and dropped the
+  page's edits; the page now stays open with its error. Two people with
+  one name shared an ImGui ID in the role picker. The rail drew every
+  document each frame; it is now filtered once per search or model change
+  and clipped to the rows in view. A fifth pointed at a better design: a
+  paragraph an undo brought back whose name was taken was refused, and its
+  text vanished when the page then followed the store. It is now made again
+  under a fresh name (`Commit::renamed`), and `pagina::committed` carries
+  the new name into the editor and its undo history, so a second commit
+  does not make it twice; the pinned test drives that through the editor.
+  Two were not defects: a rune's name is one token and a relation is a
+  constant, so the link commands need no quoting, and the title is written
+  on the press that leaves it, before the release that switches documents
+  (it is now also written on leaving, which costs one comparison).
+- **The toolbar** of styles (text, three headings, two lists, to-do, quote,
+  code), marks (bold, italic, strike, code) and indent, showing what the
+  caret's paragraph and marks are. A button takes the focus, so the typing
+  is written first and the button's change is its own step; Void Maiz's new
+  `ProseEditorState::want_focus` gives the caret back.
+- **Void Maiz** gained `ProseEditorOptions::marks`, the marks a host keeps
+  (Pagina keeps no underline), and a review of the editor by a Fruta swarm on
+  2026-12-10 (recorded in Void Maiz's log).
+- **The order this must ship in:** Void Maiz's prose editor first (it is
+  uncommitted there), then Hormiga. The release builds against Void Maiz's
+  published tree, which does not have `prose.hpp` yet.
+
+# Hormiga Pagina as an app: a desktop, a phone, an APK and an AppImage (2026-12-18)
+
+The author: continue, and get Pagina to where it can be released as an
+application; an AppImage, an `.exe` and an APK are the ones that matter, and
+macOS not yet.
+
+- **The flavour** (Q168, the key, binary and id of its lean): `Flavor::Pagina`,
+  key `pagina`, "Hormiga Pagina", screens Pagina, Tasks, Calendar, Migos,
+  Migas, Settings and Profile, a bar of Pagina, Tasks and Migos. Teal
+  (`0x1f8a8a`), and an icon of a page with three lines (`render/app_icon.hpp`;
+  `android/res/pagina` written by `app_icons`, the other icons unchanged byte
+  for byte). `voidhormiga-pagina` is staged beside the other siblings, and
+  `libvoidhormiga-pagina.so` is built for `build_apk.ps1 -Flavor pagina`
+  (`HormigaPagina-<version>.apk`, `org.voidhormiga.pagina`). `notes` is NOT
+  its alias yet: Notes keeps working as its own app until Pagina reads notes
+  (Q169).
+- **The desktop app** (`desk/deskpagina.cpp`): as Hormiga Calendar's, a frame
+  of its own with the database in its menu, its own cache and window layout,
+  and taking turns through the `.miga`. Every menu item that opens, replaces,
+  saves or closes the database writes the page first and stops if the core
+  refuses it; Ctrl+S works while typing. `shutdown` writes a page being
+  written, so closing any app (or a phone pausing) keeps it.
+- **One page, two screens.** `draw_pagina_body` is now the rail plus
+  `draw_pagina_page(phone)`, which the phone screen (`phone/phone_pagina.cpp`)
+  draws too. The indexes, the rail's filter and the list of templates moved
+  to `app/pagina_ui.hpp` and `pagina::document_templates()`, and
+  `pagina_new` makes a document for both. On the phone a tap on a chip or a
+  role opens its card, the toolbar is shorter, and the title and roles fold
+  away while the keyboard is up.
+- **The phone's keyboard in the prose editor** (Void Maiz,
+  `text_input_custom`): without it the APK would have drawn a page no
+  keyboard could type into, because the keyboard holiday bound only to
+  ImGui's InputText. Recorded in Void Maiz's log, with a headless test.
+- **AppImages** (`tools/make_appimage.sh`; `release.yml`'s Linux leg): one per
+  app with a desktop of its own (Void Hormiga, Hormiga Calendar, Hormiga
+  Pagina), each the archive's own folder with only its binary kept, started
+  by that binary's name. The tool and the runtime are pinned releases
+  (appimagetool 1.9.1, type2-runtime 20251108), checked by sha256 before they
+  run. An AppImage cannot update itself in place: its update offer opens the
+  release page instead of unpacking beside a read-only image
+  (`ui/updates.cpp`). **Pushing `release.yml` needs a token with workflow
+  scope** (the usual one has none).
+- **Releasing Pagina, beyond the usual steps:** Void Maiz first (its prose
+  editor, `want_focus` and `text_input_custom` are not on its `main` yet);
+  `build_apk.ps1 -Flavor pagina` beside the other four APKs; a "Hormiga
+  Pagina" Start-menu shortcut (`voidhormiga-pagina.exe`, or `--app pagina`)
+  added to the `.nsi` by hand with the other three; the AppImages come from
+  the runner.
+- **A Fruta review of the new parts** (four calls; nothing in the AppImage
+  script). Fixed: a database switched from the databases window, by joining
+  or by a new identity went past an unwritten page, so the page is now
+  written in `LanRuntime::leave_database`, which every path that replaces
+  the open database passes; the phone opened another document or a card past
+  a commit the core refused (it now stays, with the error); in Void Maiz a
+  declared cursor could fall inside a UTF-8 character, and the keyboard shown
+  again after the platform's Back kept a stale copy of the text. Not changed:
+  Save not checking whether another app changed the `.miga` (the apps take
+  turns through the file as the window's focus moves, as Calendar's Save
+  does); a LAN change arriving while a page is unwritten (a commit sets only
+  the paragraphs it changed, Q171); the keyboard's one-frame lag behind a
+  widget that lets go, which the glue cannot avoid because it runs before
+  the widgets draw (said in a comment).
+
+# Before the next release: the apps checked against each other; priority as a measure; Plaza as the hub; a station on Windows (2026-12-18)
+
+The author asked for every app to reach a "complete" form before anything is
+pushed: each with a release for Linux, Windows and Android (the server for
+Linux and Windows only), able to talk to the others, with Plaza presentable
+and the server ready, using Void Fruta widely.
+
+- **Void Fruta, three swarms** (DeepSeek; audits by app, reviews per changed
+  file, then designs for Plaza's hub, the avatars and the Windows server; about
+  2.1M tokens). What the audits said, checked by hand before acting: Plaza
+  was not presentable (Migas and Migos beside it, no avatars, `*` meaning
+  later databases against Q190); the server did not run on Windows (paths
+  under `C:\etc`, install refused, no service); the release was broken (0.5.5
+  and 0.6.0 carry only the Linux and macOS archives, and
+  `releases/latest/download/void-updates.json` is a 404, so every installed
+  copy's update check fails); Notes' daily note was not on the day rune.
+  Several findings were false and were not acted on (a shell injection through
+  tenant names, which are validated; `weekday_letter` out of range; an
+  unlocked `present`, which only the UI thread touches; a sideways scroll from
+  the order row). The core audit's "tasks and notes have no verbs" was false
+  too: `task` and `note` exist.
+- **Priority is a measure, not an integer** (the author: "connecting the task
+  rune to a rune concept of priority, and the weight of that priority (the
+  weighted edge) is the actual priority"; and asked: one queue now, several
+  later). A `priority` glyph of kind `measure` (`domain/seed.hpp`), one rune
+  `priority` per database, and an edge `task -[priority, weight w]-> priority`
+  per ordered task (Void Core SPEC §3.7.1, an attribute assertion). Higher is
+  first. A move is one `link --weight` to the midpoint of its neighbours;
+  the list is numbered n..1 only when a neighbour has no edge or the gap is
+  worn below 1e-9 (`domain/priority.hpp`, `tests/priority_smoke.cpp` through
+  the real core). The rune is withheld and never on the public map. Every
+  function takes the queue's name, so several queues need no new shape.
+- **Hormiga Calendar's tasks** (the author's list): the Someday/Today/Tomorrow
+  chips beside the add line are gone (a task is added with no day; the
+  Overdue/Today/Upcoming/Someday/Done sections stay); filters have three
+  states, off, show only and hide (a right-click hides on the desktop), and a
+  hidden tag shows with a ban icon; an Order button turns the list into rows
+  with a grip and up/down arrows (44 dp on a phone) that move a task in its
+  section by priority. `voidhormiga-cli task priority <name>
+  top|bottom|none|above <x>|below <x>` does the same headless. The Day view's
+  swipe was already there (64 dp, mostly sideways); it is unchanged.
+- **A task's history stayed private when it became an event**
+  (`domain/tasks.hpp`): `convert()` pasted it into the event's public
+  summary; it now moves as the same field. Mutation-checked.
+- **Notes:** the daily note links to the day rune (`day-YYYY-MM-DD`, relation
+  `on_day`), making the rune if the Calendar has not, so a day's note, events
+  and tasks are one place. A note's page flushes the previous note before it
+  reads the next (a pointer kept across a commit could dangle).
+- **The phone-shaped desktop apps take turns too.** Maps, Notes and Plaza
+  started as themselves on a desktop now have their own Rancho cache
+  (`hormiga-<app>`) and, as Calendar and Pagina do, write the `.miga` when
+  they lose focus and read it when they get it back (`take_turns`,
+  `app/folder_sync.cpp`). A named database is opened as named, a scripted run
+  never opens the person's own, and these apps keep no `imgui.ini` (a review
+  found they would have overwritten Hormiga's docks).
+- **Plaza is the hub.** Its screen has three tabs: People (the card, the tags,
+  what was given), Databases (the Migas screen) and Sharing (the Migos
+  screen, with discovery on while it is open). Plaza's own bar is Plaza,
+  Profile and Settings; Migas and Migos stay reachable for routes that name
+  them. **`*` follows Q190:** "every database" is written as the names here
+  now (`plaza::freeze`), and `*` stays in the book only when the person ticks
+  "and any database made later" (`plaza grant ... --and-new`). Books with an
+  older `*` keep it: the screen said "and any made later" when they were made.
+  Adding a database to a `*` grant now removes it from the exceptions (before,
+  it stayed excepted).
+- **Avatars: an ant per person, a box per station** (`render/avatar.hpp`,
+  pure; `ui/avatar_draw.hpp`). A person without a picture is an ant on a disc
+  of their colour, its proportions (head, waist of one or two nodes, legs,
+  antennae, mandibles, stripes, a slight turn) grown from their name and
+  colour, which travel with presence, so they look the same on every device.
+  A station is a crate on a rounded square (never round), from its
+  fingerprint; Sharing lists the stations a database has, and draws a station
+  member as one. Under 18 px the initial stays. Tested for purity, a thousand
+  distinct looks, and staying inside the square.
+- **A station on Windows** (`server/station_windows.cpp`). The paths are
+  `%ProgramData%\voidhormiga` (configuration, `state`, `www`, `caddy`); under
+  `--root` the Linux tree, everywhere. `server install` runs in an
+  administrator terminal: each organization that holds a database is a
+  service `voidhormiga-<name>` running as LocalService with its own service
+  SID, let into its own folder only; the SCM restarts it on failure; a
+  firewall rule opens its sync port. The configuration and websites folders
+  are readable by all and written by administrators; the state, by
+  administrators only. `server run --service <name>` hands the process to the
+  SCM, `notify()` reports to it as it reports to systemd, and the SCM's Stop
+  sets the stop flag SIGTERM sets (one flag now, `station::stop_flag`, in the
+  station loop and the transit). Caddy on Windows is the person's to install;
+  the doctor checks the services and Caddy's file. `server plan --for
+  windows` prints the Windows plan from any machine, and the station test
+  checks it. **Not run under a real SCM yet**: creating a service needs an
+  elevated terminal, which no session here has.
+- **Plaza and server fixes from the reviews:** the device's right file is
+  renamed over, never removed first (a crash between the two left no file,
+  which reads as share); `give` checks its tag; `grant`/`ungrant` and `set
+  tenant.X.profile` validate before they write; a copied `.miga` arrives as a
+  part file renamed into place; leaving a database asks again for a
+  different one; a profile changed here is pushed before one there is taken.
+  Later in the day: a database whose id no right can be filed under is held
+  at view, not share (`plaza_device.cpp`, `held()`); a phone note longer than
+  16 KB was cut when opened and the cut committed at the first keystroke (the
+  box now holds the whole note and grows); two identical task lines split
+  from one could name a rune the database already had; `miga-seen.txt` and
+  the station's files are written whole before they are renamed into place.
+  The audit's "the desktop Calendar and Pagina skip the profile sync" was
+  false: on a desktop every app reads one profile folder, and the folder sync
+  is for phones, where each app has its own.
+- **A fourth swarm reviewed today's files** (12 calls, 337k tokens; a Pro
+  reviewer for the Windows service, Plaza's grants and the server verbs).
+  Fixed: the Windows `ServiceMain` now stays until the station reports its
+  stop, as the SCM expects; a tenant folder's grant reaches what is already
+  inside it (`icacls /T`); `server adopt` checks its write before renaming; a
+  phone note opened again after its text changed elsewhere is read again
+  rather than edited from the old copy. Not changed, with reasons: calling
+  the service dispatcher off the main thread (it must be called within 30 s
+  of start, which it is; the main thread keeps the station loop as under
+  systemd; unproven until the first real install), keeping `*` when a database
+  is added to an "and new ones" grant (that is what the grant already says),
+  and the repeated claims answered above (names are single tokens, tenant
+  names are validated, presence is the UI thread's).
+- **Question opened:** Q196, CI building the installer and the APKs.
+- **The release check** (`tools/check_release.py <tag>`): the 32 assets a
+  release must carry (installer, archives, AppImages and APKs for six apps,
+  sums, the feed) and that `releases/latest/download/void-updates.json`
+  names the latest tag. Against 0.6.0: 3 of 32 present. The release order
+  (distribution §4b) now ends with it. `tools/make_appimage.sh` makes
+  AppImages for Maps, Notes and Plaza too. See the discussion entry
+  [the release that lost its assets](/discussion/2026-12-18-the-release-that-lost-its-assets.md).
+- **Two failing tests that are not this work:** `hormiga_public` (a
+  `seed.hpp` comment from another session names a private term) and
+  `reduce_conformance` 17-20 (box-splice fixtures ahead of the reducer this
+  build links).

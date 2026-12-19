@@ -526,6 +526,7 @@ AppPalette app_palette(maiz::Core& core, hormiga::phone::Flavor f) {
     const unsigned dflt = f == hormiga::phone::Flavor::Calendar ? 0x2f7fd8u
                           : f == hormiga::phone::Flavor::Maps   ? 0x2e9e5bu
                           : f == hormiga::phone::Flavor::Plaza  ? 0xe0533du
+                          : f == hormiga::phone::Flavor::Pagina ? 0x1f8a8au
                                                                 : 0x8a5cd1u;
     unsigned rgb = dflt;
     const std::string key = std::string("config get app.") + hormiga::phone::flavor_key(f);
@@ -1824,6 +1825,7 @@ void HormigaApp::init() {
         else if (s2 == "map") switch_section(Map);
         else if (s2 == "calendar") boot_focus_cal = true; // a window, not a section
         else if (s2 == "notes") boot_focus_notes = true;  // a window, not a section
+        else if (s2 == "pagina") win_pagina = true;        // a window, closed by default
         else if (s2 == "allomone") boot_focus_allomone = win_allomone = true; // a window, off by default
 #if HORMIGA_LEGACY_ALLOMONE
         else if (s2 == "allodev") boot_focus_allodev = true;   // a window
@@ -1901,6 +1903,7 @@ void HormigaApp::shutdown() {
     /* CLOSING SAVES THE .miga (2026-11-18): the person handles the .miga, so what
      * they did is in it when the window closes. A database with no file yet stays
      * in its cache, and is kept among the backups when it is left. */
+    if (pagina.st.dirty) pagina_commit(); // a page being written (Pagina) is written first
     if (!wc.cache.empty() && !cur_miga.empty() && wc.ahead) save_database(false);
     pause_into_file(); // a phone's: its .miga is how the other Hormiga apps see its changes
     do_save();
@@ -2554,6 +2557,10 @@ void HormigaApp::frame() {
         desk_cal_frame();
         return;
     }
+    if (desk_pagina) { // Hormiga Pagina's (desk/deskpagina.cpp)
+        desk_pagina_frame();
+        return;
+    }
 
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {
@@ -2667,6 +2674,7 @@ void HormigaApp::frame() {
             ImGui::MenuItem("Publish", nullptr, &win_publish);
             ImGui::MenuItem("Calendar", nullptr, &win_calendar);
             ImGui::MenuItem("Notes", nullptr, &win_notes);
+            ImGui::MenuItem("Pagina (documents, preview)", nullptr, &win_pagina);
             ImGui::MenuItem("Civic Record", nullptr, &win_civic);
             ImGui::MenuItem("Allomone", nullptr, &win_allomone);
 #if HORMIGA_LEGACY_ALLOMONE // unshipped 2026-08-11 — see the note in app.cpp
@@ -2777,6 +2785,7 @@ void HormigaApp::frame() {
         ImGui::DockBuilderDockWindow("Publish", center);
         ImGui::DockBuilderDockWindow("Calendar", center);
         ImGui::DockBuilderDockWindow("Notes", center);
+        ImGui::DockBuilderDockWindow("Pagina", center);
         ImGui::DockBuilderDockWindow("Allomone", center);
         ImGui::DockBuilderDockWindow("Allo Dev", center);
         ImGui::DockBuilderDockWindow("Settings", center);
@@ -2854,6 +2863,15 @@ void HormigaApp::frame() {
         if (boot_focus_notes && boot_focus_frames > 0) ImGui::SetNextWindowFocus();
         if (ImGui::Begin("Notes", &win_notes)) draw_notes_body();
         ImGui::End();
+    }
+    if (win_pagina) { // Hormiga Pagina, a window until it is an app (ui/pagina_tab.cpp)
+        ImGui::SetNextWindowSize(ImVec2(900, 640), ImGuiCond_FirstUseEver);
+        if (boot_focus_frames > 0)
+            if (const char* sec = std::getenv("HORMIGA_SECTION"); sec && std::string(sec) == "pagina")
+                ImGui::SetNextWindowFocus();
+        if (ImGui::Begin("Pagina", &win_pagina)) draw_pagina_body();
+        ImGui::End();
+        if (!win_pagina && pagina.st.dirty) pagina_commit(); // closing writes the page
     }
     if (win_civic) {
         ImGui::SetNextWindowSize(ImVec2(760, 520), ImGuiCond_FirstUseEver);

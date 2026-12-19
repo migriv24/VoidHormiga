@@ -560,7 +560,7 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                  * colour, the title, and how much of the summary to show. */
                 const bool own = dn.glyph != "event"; // a database's dated kind: name, date and line only
                 std::string when = human_date(hormiga::kinds::grid_date(dn), lang);
-                if (when.empty() && !own) when = field_value(dn, "days");
+                if (when.empty() && !own) when = lang_text(dn, "days", lang);
                 const std::string st = field_value(dn, "start_time");
                 const std::string etime = field_value(dn, "end_time");
                 std::string bar = field_value(dn, "color");
@@ -755,7 +755,7 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                          << "\" style=\"color:" << acc << "\">" << html_escape(ce)
                          << "</a>";
                 if (jdetail != "title") {
-                    std::string desc = field_value(dn, "description");
+                    std::string desc = lang_text(dn, "description", lang);
                     if (jdetail != "full") desc = clip(desc, 260);
                     if (!desc.empty()) html << "<br>" << prose(desc);
                 }
@@ -839,7 +839,7 @@ std::string HormigaApp::render_preview(std::string_view lang) {
                 html << et.card_open(et.card, acc, "14px 0", "12px 14px")
                      << et.feature_b_open() << html_escape(title_of(*ev)) << "</b>";
                 std::string line = human_date_span(field_value(*ev, "date"), field_value(*ev, "end_date"), lang);
-                if (line.empty()) line = field_value(*ev, "days");
+                if (line.empty()) line = lang_text(*ev, "days", lang);
                 const std::string st = field_value(*ev, "start_time");
                 if (!st.empty()) {
                     line += (line.empty() ? "" : " \xc2\xb7 ") + st;

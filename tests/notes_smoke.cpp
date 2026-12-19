@@ -176,6 +176,11 @@ int main() {
         CHECK(leap.y == 2024 && leap.m == 2 && leap.d == 29);
         // the daily name is the slug of the daily title, so the name never moves
         CHECK(hormiga::naming::slug("Daily " + nt::iso(d)) == nt::daily_name(d));
+        // the day itself: one rune every device names the same, made only when missing (2026-12-18)
+        CHECK(nt::day_rune(d) == "day-2026-11-30");
+        CHECK(nt::day_rune_commands(d, true).empty());
+        const auto made = nt::day_rune_commands(d, false);
+        CHECK(made.size() == 4 && made[0] == "rune new day day-2026-11-30" && made[3] == "tag day-2026-11-30 +type:day");
     }
     {
         maiz::SceneNode daily = node("daily-2026-11-30", "note");

@@ -445,23 +445,92 @@ Q20.
 
 ## The surfaces
 
-- **Desktop** (`src/pagina/`, `PaginaUi`): a page of text with a title, a
-  caret and a toolbar; a quiet left rail of documents and tabs; the template's
-  fields inline at the top of the page, as a document's own header lines
-  (*"Chair: [chip] · Note-taker: [chip]"*), never a form above it. It is not the
-  Builder: no canvas, no grid, no palette.
+- **Desktop** (`ui/pagina_tab.cpp`, its state `hormiga::PaginaUi` in
+  `app/pagina_ui.hpp`; **built
+  2026-12-18** as a window of the full application, closed until opened from
+  Windows, while Q168 is open): a quiet left rail of documents with a search
+  and *New document* (a title and a template); the page, with its title, the
+  template's roles as the document's own header lines (*"Chair: Ana Ruiz ×  +"*,
+  each an edge, with a picker that searches by any word of a title), never a
+  form above it; then the paragraphs in the prose editor. A chip is drawn from
+  its rune every frame (its title, its kind's colour, *"(gone)"* when nothing
+  has that name), and clicking it selects the rune for the inspector. The page
+  is written when you click away, press Ctrl+Enter, open another document or
+  close the window, as **one batch** (`domain/pagina_prose.hpp`). A page with
+  nothing unwritten follows the store when someone else changes it. *Copy as
+  text* is the export for this person (private, plain). A toolbar shows the
+  caret's style and marks and changes them (the keys do the same: Ctrl+B,
+  Ctrl+I, Ctrl+Shift+X, Ctrl+E, Tab); a button's change is written as its own
+  step and the caret goes back to the page. Leaving a page (another document,
+  a new one) writes it first, and a page the core refused stays open with its
+  error. It is not the Builder: no canvas, no grid, no palette. **Not yet:**
+  tabs, the export screen, and trashing a document.
+- **The bridge** (`domain/pagina_prose.hpp`, `tests/pagina_prose_smoke.cpp`):
+  - A paragraph is a block whose id is the `para` rune's name. A chip is an
+    atom `chip` whose value is the rune, or `rune|hint`, and a URL is an atom
+    `url`.
+  - A commit maps onto commands one for one. Set writes only the fields that
+    changed. A to-do that is a task's chip shows the task's status, and its
+    box acts only when it differs from that status (a chip to a task already
+    done never reopens it); after a commit the page follows the store. New
+    makes the `para` rune, with order keys given top to bottom between the
+    paragraph before it and the next one the scene holds. A removed paragraph
+    is `rm`: deleting while you write is an edit, not something to put in the
+    trash. A paragraph an undo brings back is made again under its own name,
+    or under a fresh one when that name was taken meanwhile; the editor's
+    block, and its undo history, take the name it was written under.
+  - The `mentions` edges follow, by difference over the whole document.
+  - `[[` offers every rune by any word of its title, through an index built
+    once per model change, never a pass per keystroke. Paragraphs and the
+    trash are not offered; the open document is never offered to itself.
+  - The test runs the app's loop against a real Void Core (load, edit in the
+    editor's model, commit, apply, project, compare), with a 600-step random
+    walk of edits and commits. It is mutation-checked ten ways: keys between
+    neighbours, the edges, returning paragraphs, ticking a task, removing,
+    indenting, and the four fixes a Fruta review found on 2026-12-18 (the
+    box against the task's status, a refused paragraph making no edges,
+    titles before words in a pick, the pick limit).
+- **Both kinds are withheld by kind** (`kinds::withheld`, 2026-12-18): a
+  document is the internal-notes class, and a paragraph carries `type:para`,
+  which a website block's tag query could otherwise match. `clearance:public`
+  does not release either. Out of the application, a document goes only
+  through `render/pagina_html.hpp` and the chip gate. Registering the glyphs
+  (`seed.hpp`) and withholding them landed in the same change. Paragraphs are
+  listed in the Data tab as runes, as trash receipts are; grouping them by
+  document is Q167's stated cost, still to pay.
 - **The editor** (Q173) is a component that owns its layout, as
   `maiz::CodeEditor` does: proportional text, wrapping, mixed sizes and marks,
   and inline chips drawn by the same `kind -> renderer` binding. It belongs in
   Void Maiz, beside `code.hpp`, so the next host gets it.
-- **Phone**: read a document, edit a paragraph's text, tick a todo, tap a chip
-  for its card, add a paragraph at the end. No toolbar of marks, no tables.
+- **Its own app** (Q168, 2026-12-18): **Hormiga Pagina**, the flavour key
+  `pagina`. On the desktop `voidhormiga-pagina` (or `--app pagina`) opens
+  `desk/deskpagina.cpp`: the rail and the page filling the window under a menu
+  that holds the database (new, open, recent, save, save to folder, a copy,
+  sharing), its own cache and window layout, taking turns with the other apps
+  through the `.miga` as Hormiga Calendar does. Nothing replaces or closes the
+  database before the page is written; a page the core refuses keeps it open.
+  On Android it is `org.voidhormiga.pagina` (`build_apk.ps1 -Flavor pagina`),
+  and on Linux an AppImage (`tools/make_appimage.sh`). Its colour is teal and
+  its icon a page with three lines. Notes stays its own app until Pagina reads
+  notes (Q169); the `notes` alias of Q168's lean waits for that.
+- **Phone** (`phone/phone_pagina.cpp`, built 2026-12-18; the full app's phone
+  gallery has it too): the documents, searched by title, and a + that makes one
+  from a template; a document is the SAME page the desktop draws
+  (`draw_pagina_page(true)`), in the same prose editor, typed into with the
+  phone's own keyboard (Void Maiz's `text_input_custom`). A tap on a chip or
+  a role opens its card; a shorter toolbar (text, heading, list, to-do, bold,
+  italic); the title and roles fold away while the keyboard is up. Leaving the
+  page (Back, a card, another screen, the app going to the background) writes
+  it. No tables.
 
 ## The first milestone, revised
 
 1. The model behind tests, no UI: `pagina` and `para` glyphs, `runs`, the order
    key, chip edges by difference, the template registry
-   (`tests/pagina_smoke.cpp`).
+   (`tests/pagina_smoke.cpp`). **Built 2026-12-08, shipped in 0.6.0, and its
+   test first run on 2026-12-18**: it had never been registered and did not
+   compile ([the discussion](/discussion/2026-12-18-the-test-nothing-ran.md)).
+   It passes now, and the glyphs are registered (`seed.hpp`).
 2. The document giver behind tests (the five bestow fixes are in; `spine_smoke`,
    the calendar's and a new giver test). **Built 2026-12-08** (`tests/doc_giver_smoke.cpp`;
    `spine_smoke` and `trash_smoke` still pass over the changed `bestow.hpp`).
@@ -478,10 +547,13 @@ Q20.
    fuzzed test. A commit is a list of changes (set a paragraph, make one
    between two kept ones, remove one), and that list maps onto this page's
    commands: set the `para` rune's `runs`, make a `para` with an order key
-   between its neighbours, trash one. The handshake that names the paragraphs
-   Hormiga made keeps undo across a commit from making one twice. **Not yet:**
-   the desktop Pagina that hosts it (it waits on item 1's `pagina.hpp`), and
-   the phone's keyboard for a whole document.
+   between its neighbours, remove one (`rm`; see the bridge above). The
+   handshake that names the paragraphs Hormiga made keeps undo across a
+   commit from making one twice. **The desktop Pagina is built 2026-12-18**
+   (see the surfaces), with `prose` and `meeting-notes` and the rest of the
+   templates, and `[[` chips. It depends on the prose editor, so a Hormiga
+   that includes it needs a Void Maiz that has published `prose.hpp`.
+   **Not yet:** tabs, and the phone's keyboard for a whole document.
 5. Export to HTML (and print, per Q175) with chips as snapshots. **The
    renderer is built 2026-12-08** (`render/pagina_html.hpp`,
    `tests/pagina_html_smoke.cpp`): one HTML file with a print stylesheet (the

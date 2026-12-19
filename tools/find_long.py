@@ -315,7 +315,10 @@ BUDGET = {
     # the Style tab, and the Builder's motion and band sections (ui/builder_motion.cpp).
     # 1398 -> 1401 (2026-12-07): Hormiga Calendar's desktop window: the DeskCal
     # member and its two entry points (desk/deskcal.hpp documents it, not here).
-    'src/app/app.hpp': 1401,
+    # 1401 -> 1405 (2026-12-18): Hormiga Pagina's desktop window: its include,
+    # its flag and state, and three entry points (app/pagina_ui.hpp holds the
+    # state; ui/pagina_tab.cpp documents it, not here).
+    'src/app/app.hpp': 1405,
     'src/domain/hormiga_allomone.cpp': 900,
     # NEW ENTRY 2026-08-28 (was on the 1000 default): two effects the field
     # report asked for -- `query`, which is `ls --tag` plus the clock because

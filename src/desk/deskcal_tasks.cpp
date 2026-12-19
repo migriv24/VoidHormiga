@@ -76,8 +76,8 @@ void DeskCal::tasks_pane(HormigaApp& app, DeskCal& d, Frame& f) {
     ImGui::PopStyleColor();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Hide Tasks  (Ctrl+T)");
 
-    // one line adds one: to the day the chips say, on the selected layers
-    static const char* kWhen[] = {"Someday", "Today", "Tomorrow"};
+    // one line adds one, on the selected layers, with no day (the chips went, 2026-12-18): drag it onto the
+    // calendar, or right-click it, to give it one
     const float add_w = ImGui::CalcTextSize("Add").x + ImGui::GetStyle().FramePadding.x * 2;
     ImGui::SetNextItemWidth(-add_w - ImGui::GetStyle().ItemSpacing.x);
     const bool go_add = ImGui::InputTextWithHint("##task-quick", ICON_FA_PLUS "  Add a task, Enter to keep it", c.task_quick,
@@ -85,79 +85,23 @@ void DeskCal::tasks_pane(HormigaApp& app, DeskCal& d, Frame& f) {
     if (go_add) ImGui::SetKeyboardFocusHere(-1); // stay in the line: the next one is typed straight after
     ImGui::SameLine();
     if ((ImGui::Button("Add") || go_add) && c.task_quick[0]) {
-        const long long day = c.task_when == 0 ? -1 : today + (c.task_when == 2 ? 1 : 0);
-        if (!CalUi::make(app, c, true, day, -1, -1, c.task_quick, c.into).empty()) {
+        if (!CalUi::make(app, c, true, -1, -1, -1, c.task_quick, c.into).empty()) {
             c.task_quick[0] = 0;
             c.fresh.clear(); // titled: it stays
         }
-    }
-    for (int i = 0; i < 3; ++i) {
-        if (i) ImGui::SameLine(0, 4);
-        const bool on = c.task_when == i;
-        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::SmallButton(kWhen[i])) c.task_when = i;
-        if (on) ImGui::PopStyleColor();
     }
     /* READ AFTER THE ADD: adding dispatches at once (CalUi::make), the scene is
      * reprojected, and a list of its nodes taken before would point at freed
      * ones (found driving it: the second task typed crashed the app). */
     const auto ls = CalUi::layers(app, c);
     const std::vector<const maiz::SceneNode*>& all = app.task_list();
-    // FILTER: the layers and tags the tasks carry, as the phone's Tasks has (round three)
-    {
-        const std::string label = c.task_filter.empty() ? std::string(ICON_FA_FILTER "  Filter")
-                                                        : std::string(ICON_FA_FILTER "  Filter \xc2\xb7 ") + std::to_string(c.task_filter.size());
-        const float w = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - w));
-        const bool lit = c.filter_open || !c.task_filter.empty();
-        if (lit) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::SmallButton(label.c_str())) c.filter_open = !c.filter_open;
-        if (lit) ImGui::PopStyleColor();
-    }
-    if (c.filter_open) {
-        std::map<std::string, int> count;
-        for (const maiz::SceneNode* n : all)
-            for (const auto& t : n->tags) ++count[t];
-        const ImGuiStyle& st = ImGui::GetStyle();
-        const float right = ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x;
-        bool first = true;
-        auto option = [&](const std::string& tag, const std::string& label, ImU32 col) {
-            const bool on = c.task_filter.count(tag) > 0;
-            const std::string text = (on ? ICON_FA_CHECK "  " : "") + label;
-            const float w = ImGui::CalcTextSize(text.c_str()).x + st.FramePadding.x * 2;
-            if (!first && ImGui::GetItemRectMax().x + st.ItemSpacing.x + w < right) ImGui::SameLine();
-            first = false;
-            ImGui::PushStyleColor(ImGuiCol_Button, on ? (col ? col : ImGui::GetColorU32(ImGuiCol_CheckMark)) : ImGui::GetColorU32(ImGuiCol_FrameBg));
-            ImGui::PushStyleColor(ImGuiCol_Text, on ? IM_COL32_WHITE : col ? col : ImGui::GetColorU32(ImGuiCol_Text));
-            ImGui::PushID(tag.c_str());
-            if (ImGui::SmallButton(text.c_str())) {
-                if (on) c.task_filter.erase(tag);
-                else c.task_filter.insert(tag);
-            }
-            ImGui::PopID();
-            ImGui::PopStyleColor(2);
-        };
-        for (const auto& L : ls)
-            if (hormiga::phone::cal::simple_tag(L.filter) && count.count(L.filter)) option(L.filter, L.title, L.col);
-        for (const auto& [t, k] : count)
-            if (CalUi::shown_tag(ls, t)) option(t, t + "  " + std::to_string(k), 0);
-        if (first) maiz::dim_wrapped("No task has a tag yet. Open one to give it some.");
-        else if (!c.task_filter.empty() && ImGui::SmallButton(ICON_FA_XMARK "  Clear the filter")) c.task_filter.clear();
-    }
-    auto passes = [&](const maiz::SceneNode& n) {
-        for (const auto& t : c.task_filter)
-            if (!tk::tagged(n, t.c_str())) return false;
-        return true;
-    };
+    // ORDER and FILTER: the phone's, shared (calapp_tasks.cpp; negate filters and Order mode, 2026-12-18)
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", c.task_order ? "Move them up and down" : "");
+    CalUi::task_tools(c);
+    if (c.filter_open) CalUi::task_filter_chips(c, ls, all, true, "No task has a tag yet. Open one to give it some.");
     std::vector<const maiz::SceneNode*> by[5];
-    for (const maiz::SceneNode* n : all)
-        if (passes(*n)) by[(int)tk::bucket(*n, today)].push_back(n);
-    for (auto& list : by)
-        std::stable_sort(list.begin(), list.end(), [](const maiz::SceneNode* a, const maiz::SceneNode* b) {
-            const std::string da = field(*a, "date"), db = field(*b, "date");
-            if (da != db) return da < db;
-            return field(*a, "start_time") < field(*b, "start_time");
-        });
+    CalUi::task_buckets(app, c, all, today, by);
     ImGui::Separator();
 
     // ── the list ─────────────────────────────────────────────────────────────
@@ -293,10 +237,18 @@ void DeskCal::tasks_pane(HormigaApp& app, DeskCal& d, Frame& f) {
         if (list.empty()) continue;
         any = true;
         ImGui::SeparatorText((std::string(tk::bucket_label(b)) + "  " + std::to_string(list.size())).c_str());
-        for (const maiz::SceneNode* n : list) row(*n);
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (c.task_order) CalUi::order_row(app, f, list, i, rh + 2.0f, 1.0f, false);
+            else row(*list[i]);
+        }
     }
     if (!any)
-        maiz::dim_wrapped("Nothing to do. Add a task above, or press Shift+C. Any event can become a task from its page.");
+        maiz::dim_wrapped(c.task_filter.empty() && c.task_exclude.empty()
+                              ? "Nothing to do. Add a task above, or press Shift+C. Any event can become a task from its page."
+                              : "No task passes the filter.");
+    else if (c.task_order)
+        maiz::dim_wrapped("The arrows move a task within its group. The order is kept in the database, so every device "
+                          "sees it. Press Done when it is right.");
     const auto& done = by[(int)tk::Bucket::Done];
     ImGui::Spacing();
     if (!done.empty() &&

@@ -363,7 +363,20 @@ void HormigaApp::draw_update_modal() {
         return;
     }
 
-    if (ImGui::Button("Download it", ImVec2(140, 0))) updates_install();
+    /* AN APPIMAGE (2026-12-18) runs from a read-only image, and its new version
+     * is a new AppImage, not the archive the feed names: unpacking "beside"
+     * would land in the image's temporary mount. So it opens the release page,
+     * where the person takes the new AppImage as they took this one. */
+    const char* appimage = std::getenv("APPIMAGE");
+    if (appimage && *appimage) {
+        ImGui::TextWrapped("This copy is an AppImage: the new version is a new AppImage, on the release page. "
+                           "This one keeps working until you delete it.");
+        if (ImGui::Button("Open the download page", ImVec2(200, 0)) && ImGui::GetPlatformIO().Platform_OpenInShellFn)
+            ImGui::GetPlatformIO().Platform_OpenInShellFn(ImGui::GetCurrentContext(),
+                                                          "https://github.com/migriv24/VoidHormiga/releases/latest");
+    } else if (ImGui::Button("Download it", ImVec2(140, 0))) {
+        updates_install();
+    }
     ImGui::SameLine();
     if (ImGui::Button("Not now", ImVec2(100, 0))) update_modal = UpdateModal::None;
     ImGui::SameLine();

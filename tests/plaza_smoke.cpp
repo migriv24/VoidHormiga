@@ -179,6 +179,24 @@ static void test_refusals() {
     CHECK(!pz::grant(pz::book_of(c), "trusted", {}, {}, pz::Right::view).ok());
     CHECK(!pz::grant(pz::book_of(c), "trusted", {"*"}, {"*"}, pz::Right::view).ok());
     CHECK(!pz::grant(pz::book_of(c), "trusted", {"*"}, {}, pz::Right::none).ok());
+    { // Q190: "every database" is the ones here now; a later one is nobody's until chosen
+        const std::vector<std::string> here = {"a.miga", "b.miga", "c.miga"};
+        CHECK((pz::freeze({"*"}, {"b.miga"}, here) == std::vector<std::string>{"a.miga", "c.miga"}));
+        CHECK((pz::freeze({"c.miga", "*"}, {}, here) == std::vector<std::string>{"c.miga", "a.miga", "b.miga"}));
+        CHECK((pz::freeze({"x.miga"}, {}, here) == std::vector<std::string>{"x.miga"}));
+        CHECK(pz::freeze({"*"}, {}, {}).empty());
+        const std::vector<std::string> frozen = pz::freeze({"*"}, {}, here);
+        pz::Book f;
+        f.tags.push_back({});
+        f.tags[0].id = "t", f.tags[0].label = "kin";
+        f.gifts.push_back({"", "t", PIN_COUSIN, "", "2026-12-09", false});
+        f.grants.push_back({});
+        f.grants[0].tag_id = "t", f.grants[0].databases = frozen, f.grants[0].right = pz::Right::view;
+        const std::vector<std::string> later = {"a.miga", "b.miga", "c.miga", "new.miga"};
+        CHECK(pz::resolve(f, PIN_COUSIN, later).size() == 3 && !pz::resolve(f, PIN_COUSIN, later).count("new.miga"));
+        f.grants[0].databases = {"*"}; // the option kept: "and new ones"
+        CHECK(pz::resolve(f, PIN_COUSIN, later).count("new.miga"));
+    }
     CHECK(!pz::keep_given(pz::book_of(c), PIN_STRANGER, "", "x", "short", "d").ok());
     std::string err;
     CHECK(!pz::apply(c, pz::give(pz::book_of(c), "nobody", PIN_STRANGER, "", "d"), err) && !err.empty());

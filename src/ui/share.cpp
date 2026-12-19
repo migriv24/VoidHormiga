@@ -13,6 +13,7 @@
  * and not to worry about its polish yet, so it is plain on purpose.
  */
 #include "app/app_internal.hpp"
+#include "ui/avatar_draw.hpp"
 #include "app/lan_share.hpp"
 #include "app/paths.hpp"
 #include "platform/device_paths.hpp" // the device's databases folder
@@ -94,7 +95,10 @@ void LanRuntime::draw_avatar(HormigaApp& app, const std::string& png_path, const
     if (t.id) {
         dl->AddImageRounded((ImTextureID)(intptr_t)t.id, ImVec2(x, y), ImVec2(x + size, y + size),
                             ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, size * 0.5f);
-    } else {
+    } else if (size >= 18.0f) { // their ant, grown from what they show (render/avatar.hpp)
+        hormiga::avatar::draw_ant(dl, x, y, size, ImGui::ColorConvertFloat4ToU32(hex_color(color)),
+                                  hormiga::avatar::person_seed("", name, color));
+    } else { // too small for legs to read: the initial
         dl->AddCircleFilled(c, size * 0.5f, ImGui::ColorConvertFloat4ToU32(hex_color(color)));
         const std::string l = first_letter(name);
         ImFont* f = ImGui::GetFont();

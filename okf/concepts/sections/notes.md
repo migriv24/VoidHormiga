@@ -59,6 +59,12 @@ a shared database, so two phones that start the day's note offline mint two
 names, never one. The day **finds its note by its date** (indexed per change),
 the first by name winning, so every device opens the same one.
 
+**The daily note is on the day rune** (2026-12-18): `note daily` makes the
+day's `day-YYYY-MM-DD` rune if the Calendar has not (the same commands
+`ui/calendar.cpp` uses) and links the note to it with relation `on_day`. So a
+day's note, its events and its tasks are one place in the graph, whichever
+app made the day first.
+
 A dated note shows **beside its day and never among the calendar's entries**,
 because the entries are what the calendar exports (`.ics`) and publishes.
 

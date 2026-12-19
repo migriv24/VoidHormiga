@@ -131,6 +131,31 @@ and Linux Mint 22 (glibc 2.39), where the 0.4.0 archive built on `ubuntu-latest`
 (glibc 2.43) refused to start. The minimum is stated in the archive's
 `READ-ME-FIRST.txt` so nobody has to run the binary to discover it.
 
+# 4b. The release order, and the check that ends it (2026-12-18)
+
+What a release carries is the author's (2026-12-18): **every app on Windows
+(the installer), Linux (an AppImage each, and the archive) and Android (an APK
+each)**; Hormiga Server inside `voidhormiga-cli` on Windows and Linux; macOS
+optional. The order:
+
+1. Tag. The release workflow builds the Linux archive and the six AppImages
+   (`tools/make_appimage.sh`: Hormiga, Calendar, Pagina, Maps, Notes, Plaza)
+   and the macOS archives, and attaches them.
+2. On the author's Windows computer: the installer (`mago stage --platform
+   windows-x64`, the `ships_beside_binary` paths replaced from `git archive` of
+   the commit, the sibling apps' Start-menu shortcuts added to the `.nsi`, then
+   `makensis`), and one APK per app (`build_apk.ps1`, then `-Flavor calendar|
+   maps|notes|plaza|pagina`), each also under its version-free name.
+3. Download the Linux archive into the stage, then `mago feed voidhormiga
+   --artifacts … --base-url …/releases/latest/download --output …`, from Void
+   Mago's root.
+4. Upload the installer, the APKs, `SHA256SUMS.txt` and `void-updates.json`.
+5. **`python tools/check_release.py v<version>`**: it fails, naming what is
+   missing, until every asset is there and the feed (read as an installed copy
+   reads it) names this version. 0.5.5 and 0.6.0 stopped after step 1, and
+   every update check answered 404 for two releases
+   ([the discussion](/discussion/2026-12-18-the-release-that-lost-its-assets.md)).
+
 # 5. What is NOT proven yet
 
 Stated plainly, because a distribution story that overstates itself is worse

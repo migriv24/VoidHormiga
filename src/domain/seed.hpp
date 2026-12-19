@@ -182,7 +182,7 @@ inline void register_glyphs(maiz::Core& core,
 
     reg(with_channels(
         R"({"glyph":"event","label":"Event",)"
-        R"("fields":["title_en","title_es","date","end_date","days","start_time","end_time",)"
+        R"("fields":["title_en","title_es","date","end_date","days","days_en","days_es","start_time","end_time",)"
         R"("venue","virtual","summary_en","summary_es",)"
         R"("summary","email","color","icon_url","geo","ref","ref_off",)"
         R"("ext_uid","rrule","cost","ages","register","done_at","history"],)"
@@ -194,6 +194,7 @@ inline void register_glyphs(maiz::Core& core,
         R"__("title_es":"Titulo (espanol)","summary_en":"Summary (English)",)__"
         R"__("summary_es":"Resumen (espanol)",)__"
         R"__("date":"Date (one-off)","end_date":"Last day (a span of days)","days":"Days (recurring)",)__"
+        R"__("days_en":"Days, recurring (English; blank = Days)","days_es":"Dias, recurrentes (espanol)",)__"
         R"("start_time":"Starts","end_time":"Ends","venue":"Venue",)"
         R"__("virtual":"Virtual link","summary":"Summary","email":"Contact email",)__"
         R"__("geo":"Location (lat,lon)","ref":"Reference point (fan-out parent)",)__"
@@ -228,16 +229,22 @@ inline void register_glyphs(maiz::Core& core,
      * other published glyph declares and this one does not". */
     reg(
         R"({"glyph":"job","label":"Job",)"
+        /* A posting's description is most of its card, and the Spanish page
+         * printed it in English (2026-12-16). Same shape as `image`:
+         * `description_en`/`_es`, the legacy `description` last, read through
+         * `lang_text`, so a posting with only `description` is unchanged. */
         R"("fields":["title_en","title_es","org","pay","job_type","location",)"
-        R"("description",)"
+        R"("description_en","description_es","description",)"
         R"("availability","deadline","contact_name","contact_email","contact_phone"],)"
         R"("hints":{"color":"#5d7d3b","face":{"w":190,"h":52},"category":"Events",)"
         R"("editors":{"deadline":"date","description":"multiline:70",)"
+        R"("description_en":"multiline:70","description_es":"multiline:70",)"
         R"("job_type":"combo:full-time,part-time,contract,internship,volunteer",)"
         R"("availability":"combo:open,closed"},)"
         R"__("labels":{"title_en":"Title (English)","title_es":"Title (Spanish)",)__"
         R"("org":"Organization","pay":"Pay","job_type":"Type",)"
-        R"("location":"Location","description":"Description",)"
+        R"__("location":"Location","description":"Description (either language)",)__"
+        R"__("description_en":"Description (English)","description_es":"Description (Spanish)",)__"
         R"("availability":"Availability","deadline":"Closes",)"
         R"__("contact_name":"Contact name","contact_email":"Contact email",)__"
         R"__("contact_phone":"Contact phone"}}})__");
@@ -296,6 +303,16 @@ inline void register_glyphs(maiz::Core& core,
         R"__("labels":{"title":"Title","date":"Day (blank = someday)","end_date":"Last day","start_time":"Starts","end_time":"Ends","done_at":"Done at","history":"History (one line a moment)",)__"
         R"__("rrule":"Repeats (a recurrence rule)","details":"Details","venue":"Where",)__"
         R"__("geo":"Location (lat,lon)","ref":"Reference point (fan-out parent)"}}})__"));
+    // A PRIORITY (2026-12-18; domain/priority.hpp): an ordering as a rune, of
+    // Void Core kind `measure`, so a task's edge to it is an attribute
+    // assertion whose weight IS its priority (SPEC §3.7.1). The first glyph
+    // Hormiga declares a measure: a priority is read by rules (which task
+    // first), not only by renderers. Withheld from every public output by
+    // kind (kinds::withheld): it is a person's own ordering.
+    reg(R"({"glyph":"priority","label":"Priority","kind":"measure",)"
+        R"("fields":["title"],)"
+        R"("hints":{"color":"#d8892f","face":{"w":170,"h":48},"category":"Events",)"
+        R"("labels":{"title":"Title"}}})");
     // THE TRASH (2026-12-04; domain/trash.hpp): what a deleted event or task
     // was, and the commands that rebuild it. The thing itself is gone from
     // everything the moment it is trashed; this receipt is withheld from every
@@ -306,6 +323,20 @@ inline void register_glyphs(maiz::Core& core,
         R"("editors":{"restore":"hidden","history":"multiline:60"},)"
         R"__("labels":{"title":"What it was called","was":"Its kind","rune":"Its name","trashed_at":"Trashed at",)__"
         R"__("history":"Its history"}}})__");
+    // HORMIGA PAGINA (2026-12-10; domain/pagina.hpp, Q167's lean): a document is
+    // a `pagina` rune, its paragraphs `para` runes beside it, each naming its
+    // document (`doc`) and its place (`order`, a fractional key). Both are the
+    // internal-notes class: withheld from every public output by kind
+    // (kinds::withheld), as a note is. Pagina edits a paragraph's `runs`; the
+    // inspector shows the fields as they are stored.
+    reg(R"({"glyph":"pagina","label":"Document","fields":["title","template"],)"
+        R"("hints":{"color":"#7a6a9e","face":{"w":220,"h":60},"category":"Notes",)"
+        R"__("labels":{"title":"Title","template":"Made from (a template's key)"}}})__");
+    reg(R"({"glyph":"para","label":"Paragraph","fields":["doc","order","style","indent","checked","runs","tab"],)"
+        R"("hints":{"color":"#8f86a8","face":{"w":200,"h":48},"category":"Notes",)"
+        R"("editors":{"runs":"multiline:60"},)"
+        R"__("labels":{"doc":"Its document","order":"Its place (a sort key)","style":"Style","indent":"Indent",)__"
+        R"__("checked":"Ticked (a to-do)","runs":"Its words (JSON spans)","tab":"Tab"}}})__");
     // incidents are NOT events (author, 2026-07-22): dated occurrences —
     // road closures, safety alerts, emergencies — that belong on the map and,
     // when dated, on the calendar as a SEPARATE 'incident' entry, never mixed

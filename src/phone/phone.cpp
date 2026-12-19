@@ -53,6 +53,7 @@ const ScreenInfo kInfo[kScreens] = {
     {"antfarm", ICON_FA_DIAGRAM_PROJECT, "Antfarm", "The database's machinery: backends and devices"},
     {"tasks", ICON_FA_SQUARE_CHECK, "Tasks", "What to do: overdue, today, coming up and someday"},
     {"plaza", ICON_FA_TAGS, "Plaza", "Your pin, the tags you give, and what each one opens"},
+    {"pagina", ICON_FA_FILE_LINES, "Pagina", "Documents: meeting notes, research, anything written"},
 };
 
 } // namespace
@@ -74,6 +75,7 @@ const char* flavor_key(Flavor f) {
     case Flavor::Maps: return "maps";
     case Flavor::Notes: return "notes";
     case Flavor::Plaza: return "plaza";
+    case Flavor::Pagina: return "pagina";
     default: return "full";
     }
 }
@@ -84,6 +86,7 @@ const char* flavor_name(Flavor f) {
     case Flavor::Maps: return "Maps";
     case Flavor::Notes: return "Notes";
     case Flavor::Plaza: return "Plaza";
+    case Flavor::Pagina: return "Pagina";
     default: return "Hormiga";
     }
 }
@@ -94,6 +97,7 @@ const char* flavor_full_name(Flavor f) {
     case Flavor::Maps: return "Hormiga Maps";
     case Flavor::Notes: return "Hormiga Notes";
     case Flavor::Plaza: return "Hormiga Plaza";
+    case Flavor::Pagina: return "Hormiga Pagina";
     default: return "Void Hormiga";
     }
 }
@@ -103,6 +107,7 @@ Flavor flavor_from_key(const std::string& key) {
     if (key == "maps" || key == "map") return Flavor::Maps;
     if (key == "notes" || key == "note") return Flavor::Notes;
     if (key == "plaza") return Flavor::Plaza;
+    if (key == "pagina") return Flavor::Pagina; // Q168: its own key; `notes` stays Notes until Pagina reads notes
     return Flavor::Full;
 }
 
@@ -127,6 +132,7 @@ std::vector<int> flavor_screens(Flavor f) {
     case Flavor::Maps: return {kMap, kNotes, kMigos, kMigas, kSettings, kProfile};
     case Flavor::Notes: return {kNotes, kCalendar, kTasks, kMigos, kMigas, kSettings, kProfile};
     case Flavor::Plaza: return {kPlaza, kMigos, kMigas, kSettings, kProfile};
+    case Flavor::Pagina: return {kPagina, kTasks, kCalendar, kMigos, kMigas, kSettings, kProfile};
     default: {
         std::vector<int> all;
         for (int i = 0; i < kScreens; ++i) all.push_back(i);
@@ -140,7 +146,8 @@ std::vector<int> flavor_default_bar(Flavor f) {
     case Flavor::Calendar: return {kCalendar, kTasks, kMigos};
     case Flavor::Maps: return {kMap, kMigas, kMigos};
     case Flavor::Notes: return {kNotes, kCalendar, kMigos};
-    case Flavor::Plaza: return {kPlaza, kMigos, kMigas};
+    case Flavor::Plaza: return {kPlaza, kProfile, kSettings}; // its Databases and Sharing are tabs of Plaza
+    case Flavor::Pagina: return {kPagina, kTasks, kMigos};
     default: return default_bar();
     }
 }
@@ -290,7 +297,7 @@ void HormigaApp::phone_frame() {
         win_profile = false;
         ph.screen = kProfile;
     }
-    rt.discovering = (ph.screen == kMigos);
+    rt.discovering = ph.screen == kMigos || (ph.screen == kPlaza && ph.plaza_tab == 2); // Plaza's Sharing is Migos
     // the GPS follows only while the map is on screen: a battery nobody asked to spend
     if (ph.screen != kMap)
         if (maiz::LocationPlatform* loc = maiz::location(); loc && loc->following()) loc->stop();
@@ -342,10 +349,12 @@ void HormigaApp::phone_frame() {
     f.route = f.stack ? f.stack->top() : std::string("list");
     const bool is_detail = f.route.rfind("detail:", 0) == 0;
     const std::string rune = is_detail ? f.route.substr(7) : std::string();
+    // a Pagina page left (Back, another screen, a card): it is written now
+    if (pagina.st.dirty && !(ph.screen == kPagina && f.route.rfind("page:", 0) == 0)) pagina_commit();
 
     // Data, Calendar and Notes read the organization's mantle; the Antfarm its own
     const char* want = ph.screen == kData || ph.screen == kCalendar || ph.screen == kNotes || ph.screen == kMap ||
-                               ph.screen == kTasks
+                               ph.screen == kTasks || ph.screen == kPagina
                            ? kDataMantle
                        : ph.screen == kAntfarm                                             ? nullptr
                                                                                            : nullptr;
@@ -370,6 +379,8 @@ void HormigaApp::phone_frame() {
                               : f.route == "layers" ? std::string("Layers")
                               : f.route == "existing" ? std::string("Put something here")
                               : f.route.rfind("note:", 0) == 0 ? std::string("Note")
+                              : f.route.rfind("page:", 0) == 0
+                                  ? (scene.find(f.route.substr(5)) ? title_of(*scene.find(f.route.substr(5))) : std::string("Document"))
                                           : std::string(screen_info(ph.screen).label);
     if (hormiga::phone::begin_app_bar(title.c_str(), home_screen || (f.stack && f.stack->can_pop()))) {
         if (home_screen) ph.screen = ph.before_home;
@@ -442,6 +453,7 @@ void HormigaApp::phone_frame() {
         case kAntfarm: PhoneUi::antfarm(*this, ph, f); break;
         case kTasks: PhoneUi::tasks(*this, ph, f); break;
         case kPlaza: PhoneUi::plaza(*this, ph, f); break;
+        case kPagina: PhoneUi::pagina(*this, ph, f); break;
         default: break;
         }
     }
@@ -481,5 +493,7 @@ void HormigaApp::PhoneUi::add_button(HormigaApp& app, PhoneUi& ph, Frame& f) {
         }
     } else if (ph.screen == kNotes) {
         notes_add(app, ph, f); // a blank note, today's, or one from a template (phone_notes.cpp)
+    } else if (ph.screen == kPagina) {
+        pagina_add(app, ph, f); // a document from a template (phone_pagina.cpp)
     }
 }

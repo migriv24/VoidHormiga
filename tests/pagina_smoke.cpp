@@ -143,8 +143,7 @@ int main() {
         for (const char* typed : {"**a *b** c*", "*a **b* c**", "***x*** y", "~~a **b~~ c**", "`a **b` c**"}) {
             const pg::Runs r1 = pg::from_edit(typed, s, &ix);
             const pg::Runs r2 = pg::from_edit(pg::to_edit(r1, s, &ix), s, &ix, r1);
-            if (!(r1 == r2)) std::cerr << "  drifted: " << typed << "
-";
+            if (!(r1 == r2)) std::cerr << "  drifted: " << typed << "\n";
             CHECK(r1 == r2);
         }
         // ROUND TRIPS: committed unchanged, every one of these writes what it read

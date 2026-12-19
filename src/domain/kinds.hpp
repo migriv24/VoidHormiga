@@ -342,14 +342,21 @@ inline bool is_own(const maiz::SceneNode& dn) {
  * one public-output check says so rather than each block remembering. */
 /* A TASK TOO (2026-12-03): a person's own to-do or appointment, by kind
  * (domain/tasks.hpp); an event that is ALSO a task stays an event. */
+/* A PAGINA DOCUMENT AND ITS PARAGRAPHS TOO (2026-12-10): a document is the
+ * internal-notes class (Q167), and its paragraphs carry `type:para`, which a
+ * website block's tag query could otherwise match. Exporting a document is
+ * render/pagina_html.hpp, through the chip gate, never a block. */
 inline bool withheld(const maiz::SceneNode& dn) {
     if (dn.glyph == "note" || dn.glyph == "task" || dn.glyph == "trashed") return true; // and the trash's receipts
+    if (dn.glyph == "pagina" || dn.glyph == "para") return true;
+    if (dn.glyph == "priority") return true; // a person's own ordering (domain/priority.hpp)
     return is_own(dn) && !has_tag(dn, "clearance:public");
 }
 
 inline bool on_public_map(const maiz::SceneNode& dn) {
     if (dn.glyph == "contact" || dn.glyph == "map" || dn.glyph == "image" || dn.glyph == "note" ||
-        dn.glyph == "task" || dn.glyph == "trashed" || dn.glyph == "refpoint")
+        dn.glyph == "task" || dn.glyph == "trashed" || dn.glyph == "refpoint" || dn.glyph == "pagina" ||
+        dn.glyph == "para" || dn.glyph == "priority")
         return false;
     const Kind* k = current().find(dn.glyph);
     if (k && !k->builtin) return has_tag(dn, "clearance:public");

@@ -335,11 +335,23 @@ void HormigaApp::document_arrived(int request, const std::string& status, const 
         const fs::path dir = hormiga::device::get().databases;
         fs::create_directories(dir, ec);
         const fs::path dest = free_path(dir, fs::path(name.empty() ? path : name).stem().string());
-        fs::rename(path, dest, ec);
-        if (ec) { // across devices a rename fails: copy instead
+        /* A COPY, as the button says: only a file the picker made for us is moved.
+         * A desktop's picker or an "Open with" hands over the person's own file,
+         * which a rename took out of its folder (release audit, 2026-12-18). The
+         * copy is made beside the destination and renamed into place, so a copy
+         * cut short is never listed as a database. */
+        if (ours) fs::rename(path, dest, ec);
+        if (!ours || ec) { // not ours, or across devices, where a rename fails
             ec.clear();
-            fs::copy_file(path, dest, ec);
-            if (!ec && ours) fs::remove(path, ec);
+            const fs::path part = dest.string() + ".part";
+            fs::copy_file(path, part, fs::copy_options::overwrite_existing, ec);
+            if (!ec) fs::rename(part, dest, ec);
+            if (ec) {
+                std::error_code rm;
+                fs::remove(part, rm); // ec keeps the copy's own error, for the toast below
+            } else if (ours) {
+                fs::remove(path, ec);
+            }
         }
         if (ec) {
             toast("could not keep that database: " + ec.message(), true);

@@ -14,8 +14,8 @@
  *   Notes    — an Obsidian-shaped notes app: Notes first, with the Calendar for
  *              daily notes, plus the network, databases, profile and settings.
  *   Plaza    — the sharing hub (2026-12-10, okf/concepts/sections/plaza.md):
- *              the person and their tags first, then the people here, the
- *              databases, profile and settings. No data screens of its own.
+ *              one Plaza screen with People, Databases and Sharing tabs
+ *              (2026-12-18), then profile and settings. No data screens of its own.
  *
  * This header is deliberately tiny and dependency-free: app.hpp includes it for
  * the `Flavor` enum, and phone_ui.hpp includes it for the screen lists. The
@@ -28,11 +28,11 @@
 
 namespace hormiga::phone {
 
-enum class Flavor { Full, Calendar, Maps, Notes, Plaza };
+enum class Flavor { Full, Calendar, Maps, Notes, Plaza, Pagina };
 
 /* Stable keys: the binary's compile-time default (HORMIGA_APP_FLAVOR), the
  * `--app` flag, and any persisted setting all speak these. */
-const char* flavor_key(Flavor f);         // "full", "calendar", "maps", "notes", "plaza"
+const char* flavor_key(Flavor f);         // "full", "calendar", "maps", "notes", "plaza", "pagina"
 const char* flavor_name(Flavor f);        // "Hormiga", "Calendar", "Maps", "Notes"
 const char* flavor_full_name(Flavor f);   // "Void Hormiga", "Hormiga Calendar", …
 Flavor flavor_from_key(const std::string& key); // "calendar" → Calendar; unknown → Full

@@ -76,12 +76,35 @@ fs::path under(const fs::path& root, const char* abs) {
 }
 }  // namespace
 
-fs::path Layout::etc() const { return under(root, "/etc/voidhormiga"); }
-fs::path Layout::state() const { return under(root, "/var/lib/voidhormiga"); }
-fs::path Layout::www() const { return under(root, "/var/www/voidhormiga"); }
-fs::path Layout::opt() const { return under(root, "/opt/voidhormiga"); }
-fs::path Layout::systemd() const { return under(root, "/etc/systemd/system"); }
-fs::path Layout::caddy() const { return under(root, "/etc/caddy"); }
+/* On Windows the real filesystem is %ProgramData%\voidhormiga (2026-12-18):
+ * "/etc/voidhormiga" there is C:\etc, which no Windows machine has. Under a
+ * --root the layout is the Linux one on every machine, so a test reads the
+ * same tree everywhere. */
+#ifdef _WIN32
+namespace {
+fs::path windows_home() {
+    const char* pd = std::getenv("ProgramData");
+    return fs::path(pd && *pd ? pd : "C:\\ProgramData") / "voidhormiga";
+}
+}  // namespace
+#define HZ_WIN(sub) \
+    if (root.empty()) return windows_home() / sub
+#else
+#define HZ_WIN(sub)
+#endif
+
+fs::path Layout::etc() const {
+#ifdef _WIN32
+    if (root.empty()) return windows_home();
+#endif
+    return under(root, "/etc/voidhormiga");
+}
+fs::path Layout::state() const { HZ_WIN("state"); return under(root, "/var/lib/voidhormiga"); }
+fs::path Layout::www() const { HZ_WIN("www"); return under(root, "/var/www/voidhormiga"); }
+fs::path Layout::opt() const { HZ_WIN("bin"); return under(root, "/opt/voidhormiga"); }
+fs::path Layout::systemd() const { HZ_WIN("systemd"); return under(root, "/etc/systemd/system"); }
+fs::path Layout::caddy() const { HZ_WIN("caddy"); return under(root, "/etc/caddy"); }
+#undef HZ_WIN
 
 /* ── names: everything that reaches a shell or a path is checked here ─────── */
 
@@ -138,6 +161,7 @@ bool write_atomic(const fs::path& p, const std::string& text, std::string& error
     {
         std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
         o << text;
+        o.close(); // a full disk shows on the last flush: seen here, before the rename puts a short file in place
         if (!o) {
             error = "cannot write " + tmp.string();
             return false;
@@ -666,7 +690,7 @@ void notify(const std::string& line) {
     ::sendto(s, line.data(), line.size(), 0, (const sockaddr*)&a, len);
     ::close(s);
 #else
-    (void)line;
+    service_report(line); // the Service Control Manager, when this process is a service
 #endif
 }
 

@@ -342,13 +342,14 @@ int main(int argc, char** argv) {
     hormiga::phone::Flavor flavor = hormiga::phone::default_flavor();
     if (flavor == hormiga::phone::Flavor::Full && argc > 0) flavor = hormiga::phone::flavor_from_program(argv[0]);
     bool phone_mode = flavor != hormiga::phone::Flavor::Full;
-    bool touch_mode = false, asked_phone = false;
+    bool touch_mode = false, asked_phone = false, scripted_arg = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--phone") phone_mode = asked_phone = true;
         if (a == "--touch") phone_mode = touch_mode = asked_phone = true;
         if (a == "--phone-screen" || a == "--safe") phone_mode = asked_phone = true; // --script alone drives the desktop
         if (a == "--app" && i + 1 < argc) { flavor = hormiga::phone::flavor_from_key(argv[++i]); phone_mode = true; }
+        if (a == "--script") scripted_arg = true;
     }
     /* HORMIGA CALENDAR HAS A DESKTOP WINDOW (2026-12-07, desk/deskcal.hpp): the
      * phone's Calendar laid out for a mouse, a keyboard and a wide screen. So
@@ -356,7 +357,17 @@ int main(int argc, char** argv) {
      * screen) still plays the phone's Calendar, as before. Maps and Notes have
      * no desktop layout yet and stay phone-shaped. */
     const bool desk_calendar = flavor == hormiga::phone::Flavor::Calendar && !asked_phone;
-    if (desk_calendar) phone_mode = false;
+    // and Hormiga Pagina (2026-12-18, desk/deskpagina.cpp): a page wants a desk
+    const bool desk_pagina = flavor == hormiga::phone::Flavor::Pagina && !asked_phone;
+    if (desk_calendar || desk_pagina) phone_mode = false;
+    /* A PHONE-SHAPED APP ON A DESKTOP (Maps, Notes, Plaza started as themselves,
+     * 2026-12-18): this computer's person and databases (since 2026-12-10), and
+     * now this computer's way of holding them too: a Void Rancho cache of its
+     * own beside Hormiga's and Calendar's, and turns taken through the .miga on
+     * focus. Before, they all worked in one phone-style copy in the desktop's
+     * folder, and wrote the .miga only when they closed. */
+    // never a test's: a scripted run must not open or save the person's own database
+    const bool phone_shaped_desk = phone_mode && !asked_phone && !scripted_arg;
     // a phone's screen, density and safe area, and a script of taps (main/phone_harness.hpp)
     PhoneHarness sim;
     sim.finger = phone_mode;
@@ -367,8 +378,9 @@ int main(int argc, char** argv) {
     const std::string app_label = hormiga::phone::flavor_full_name(flavor);
     GLFWwindow* window = phone_mode
                              ? glfwCreateWindow(sim.window_w(), sim.window_h(), (app_label + " (phone)").c_str(), nullptr, nullptr)
-                             : glfwCreateWindow(desk_calendar ? 1320 : 1360, desk_calendar ? 840 : 800,
-                                                desk_calendar ? "Hormiga Calendar" : "Hormiga", nullptr, nullptr);
+                             : glfwCreateWindow(desk_calendar ? 1320 : desk_pagina ? 1180 : 1360, desk_calendar ? 840 : 800,
+                                                desk_calendar ? "Hormiga Calendar" : desk_pagina ? "Hormiga Pagina" : "Hormiga",
+                                                nullptr, nullptr);
     const float font_scale = phone_mode ? sim.density : 1.0f; // a phone's faces, at its density
     if (!window) { glfwTerminate(); return 1; }
     { // THE WINDOW WEARS ITS APPLICATION'S ICON (2026-12-03): the ant, or the
@@ -533,7 +545,8 @@ int main(int argc, char** argv) {
         }
     }
     app.on_title = [&](const std::string& t) { // "Hormiga - x.miga - folder", or the Calendar's own name
-        const std::string shown = desk_calendar && t.rfind("Hormiga", 0) == 0 ? "Hormiga Calendar" + t.substr(7) : t;
+        const char* own = desk_calendar ? "Hormiga Calendar" : desk_pagina ? "Hormiga Pagina" : nullptr;
+        const std::string shown = own && t.rfind("Hormiga", 0) == 0 ? own + t.substr(7) : t;
         glfwSetWindowTitle(window, shown.c_str());
     };
     app.on_quit = [&] { glfwSetWindowShouldClose(window, 1); };
@@ -608,6 +621,11 @@ int main(int argc, char** argv) {
         wc_cache_app() = "hormiga-calendar";
         app.enable_desk_calendar();
     }
+    if (desk_pagina) {
+        wc_cache_app() = "hormiga-pagina";
+        app.enable_desk_pagina();
+    }
+    if (phone_shaped_desk) wc_cache_app() = std::string("hormiga-") + hormiga::phone::flavor_key(flavor);
     const bool first_run = !std::filesystem::exists(app.base_dir / app.state_name); // before init makes it
     /* THE WORKING COPY IS A CACHE OF THE .miga (2026-11-18, app/working_copy.cpp;
      * Void Rancho's authority.md). A person's desktop works on the .miga it opens
@@ -620,7 +638,7 @@ int main(int argc, char** argv) {
     const bool scripted_run = !sim.script.empty();
     bool cached = false, fill = false;
     std::string boot_target;
-    if (!named_database && !phone_mode && (!scripted_run || !open_bundle_arg.empty())) {
+    if (!named_database && (!phone_mode || phone_shaped_desk) && (!scripted_run || !open_bundle_arg.empty())) {
         cached = true;
         std::error_code bec;
         boot_target = scripted_run ? std::filesystem::absolute(open_bundle_arg, bec).string()
@@ -632,13 +650,16 @@ int main(int argc, char** argv) {
          * One already there is carried over once. Read at the first frame. */
         static std::string ini;
         std::error_code iec;
+        if (!phone_mode) { // a phone-shaped app keeps no layout: Hormiga's docks are not its to rewrite
         const std::filesystem::path keep_ini =
-            rancho::keep_root("hormiga") / (desk_calendar ? "calendar-imgui.ini" : "imgui.ini"); // not Hormiga's docks
+            rancho::keep_root("hormiga") /
+            (desk_calendar ? "calendar-imgui.ini" : desk_pagina ? "pagina-imgui.ini" : "imgui.ini"); // not Hormiga's docks
         std::filesystem::create_directories(keep_ini.parent_path(), iec);
-        if (!desk_calendar && !std::filesystem::exists(keep_ini, iec) && std::filesystem::is_regular_file("imgui.ini", iec))
+        if (!desk_calendar && !desk_pagina && !std::filesystem::exists(keep_ini, iec) && std::filesystem::is_regular_file("imgui.ini", iec))
             std::filesystem::copy_file("imgui.ini", keep_ini, iec);
         ini = keep_ini.string();
         ImGui::GetIO().IniFilename = ini.c_str();
+        }
     }
     app.init();
     // Settings > Starting Hormiga: the default database, unless one was named
@@ -650,7 +671,7 @@ int main(int argc, char** argv) {
     } else if (!open_bundle_arg.empty()) {
         std::error_code oec;
         app.open_from_shell(std::filesystem::absolute(open_bundle_arg, oec).string());
-    } else if (!named_database || phone_mode) {
+    } else if (!named_database || (phone_mode && !phone_shaped_desk)) { // a phone reopens its last; a desktop app its named one
         app.open_default_database(phone_mode, first_run);
         if (phone_mode) app.resumed(); // as the Android shell: another app may have changed the file meanwhile
     }
@@ -688,6 +709,10 @@ int main(int argc, char** argv) {
         static const bool frame_timing = std::getenv("HORMIGA_FRAME_TIMING") != nullptr;
         const auto f0 = std::chrono::steady_clock::now();
         app.frame();
+        if (phone_shaped_desk) { // Calendar and Pagina take their turns in their own frames
+            static bool was_focused = true;
+            app.take_turns(!ImGui::GetIO().AppFocusLost, was_focused);
+        }
         if (frame_timing) {
             static double sum = 0, worst = 0;
             static int frames = 0;

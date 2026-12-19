@@ -33,6 +33,7 @@ namespace hormiga::notes { struct TitleIndex; } // domain/notes.hpp: [[links]] f
 #include "voidmaiz/action.hpp" // named canvas actions (Territory's vocabulary)
 #include "voidmaiz/canvas.hpp"
 #include "voidmaiz/code.hpp" // the from-scratch code editor that shipped with Allomone
+#include "app/pagina_ui.hpp" // Hormiga Pagina's window state: the page in the prose editor (2026-12-18)
 #include "voidmaiz/embed.hpp"
 #include "voidmaiz/face.hpp" // FaceRegistry is a member, not just a pointer
 #include "voidmaiz/presence.hpp" // Surfaces/Roster: networking is Void Maiz's
@@ -192,7 +193,7 @@ struct HormigaApp {
     void resume_from_file();
     struct MigaSeen { std::string path; long long mtime = 0; unsigned long long size = 0, state = 0; bool loaded = false; } miga_seen;
     void note_miga_seen();
-    void pause_into_file(); // the phone's pause: write cur_miga if this app changed it
+    void pause_into_file(); void take_turns(bool focused, bool& was_focused); // a phone's pause; a desktop app's focus (folder_sync.cpp)
     // decode + upload an image file to the GPU; id 0 = failed
     struct HostTexture {
         unsigned long long id = 0;
@@ -258,7 +259,7 @@ struct HormigaApp {
                       hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full);
     // HORMIGA CALENDAR ON A DESKTOP (src/desk/deskcal.hpp, 2026-12-07): its own window; null = not that app
     struct DeskCal;
-    std::shared_ptr<DeskCal> desk_cal; void enable_desk_calendar(); void desk_cal_frame();
+    std::shared_ptr<DeskCal> desk_cal; void enable_desk_calendar(); void desk_cal_frame(); void enable_desk_pagina(); // and Pagina's (desk/deskpagina.cpp)
     void frame_prelude();           // merges, jobs, deferred commands: both front-ends
     void open_default_database(bool reopen_last, bool first_run); // a shell given no database, after init (app/database.cpp)
     void phone_frame();
@@ -896,6 +897,9 @@ private:
     char notes_filter_expr[256] = {};  // compiled tag-grammar expression
     char notes_tag_input[64] = {};     // add-a-tag picker for the selected note
 
+    // ── HORMIGA PAGINA: a window of the full app, and its own app (Q168; ui/pagina_tab.cpp, desk/deskpagina.cpp, phone/phone_pagina.cpp)
+    bool win_pagina = false, desk_pagina = false; hormiga::PaginaUi pagina; void desk_pagina_frame();
+    void draw_pagina_body(); void draw_pagina_page(bool phone); void pagina_open(const std::string& doc); bool pagina_commit(); std::string pagina_new(const std::string& title, int tpl);
     // ── ALLOMONE — the rules engine (okf/concepts/allomone/). Since 2026-08-10
     // this is Void Maiz's language and composition engine, with Hormiga's
     // domain vocabulary in hormiga_allomone.hpp: several independent sources

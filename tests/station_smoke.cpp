@@ -120,6 +120,32 @@ static void test_config_and_plan(const fs::path& root) {
     ok(person, "holding a database is marked as a person's decision (Q148)");
     ok(user, "each organization gets its own system user");
     ok(!enable_neighbour, "a websites-only organization gets no sync service at all");
+    { // the same station on Windows (2026-12-18): a service per organization that holds a database
+        const auto win = install_plan_windows(L, c, "C:\\Program Files\\Void Hormiga\\voidhormiga-cli.exe");
+        bool w_person = false, w_create = false, w_neighbour = false, w_sid = false, w_acl = false, w_restart = false;
+        for (const auto& s : win) {
+            if (s.needs_person && s.what.find("ourorg") != std::string::npos) w_person = true;
+            for (const auto& cmd : s.commands) {
+                if (cmd.find("sc.exe create voidhormiga-ourorg") != std::string::npos &&
+                    cmd.find("--service voidhormiga-ourorg") != std::string::npos &&
+                    cmd.find("LocalService") != std::string::npos)
+                    w_create = true;
+                if (cmd.find("voidhormiga-neighbour") != std::string::npos) w_neighbour = true;
+                if (cmd.find("sidtype voidhormiga-ourorg unrestricted") != std::string::npos) w_sid = true;
+                if (cmd.find("NT SERVICE\\voidhormiga-ourorg") != std::string::npos &&
+                    cmd.find(fs::path(L.tenant_dir("ourorg")).make_preferred().string()) != std::string::npos)
+                    w_acl = true;
+                if (cmd.find("failure voidhormiga-ourorg") != std::string::npos) w_restart = true;
+            }
+        }
+        ok(w_person, "Windows: holding a database is a person's decision there too (Q148)");
+        ok(w_create, "Windows: the organization is a service running as LocalService");
+        ok(w_sid && w_acl, "Windows: its own service SID, let into its own folder only");
+        ok(w_restart, "Windows: the Service Control Manager restarts it on failure");
+        ok(!w_neighbour, "Windows: a websites-only organization gets no service");
+        ok(cli(root, {"plan", "--for", "windows"}) == 0 && cli(root, {"plan", "--for", "mac"}) != 0,
+           "plan --for windows reads the Windows plan from any machine; an unknown machine is refused");
+    }
     ok(cli(root, {"plan"}) == 0, "plan --json runs and changes nothing");
     ok(!fs::exists(L.systemd()), "plan wrote no unit");
 

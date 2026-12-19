@@ -484,8 +484,11 @@ inline Converted convert(const maiz::SceneNode& n) {
     Converted c;
     const bool to_task = n.glyph != kGlyph;
     c.glyph = to_task ? kGlyph : "event";
+    /* `history` both kinds keep under one name, so it moves AS a field: left to
+     * the prose below, a task's private log became the event's public summary
+     * (found by the release audit, 2026-12-18). */
     static const char* const kSame[] = {"date", "end_date", "start_time", "end_time", "rrule",
-                                        "venue", "geo", "ref", "ref_off", "done_at"};
+                                        "venue", "geo", "ref", "ref_off", "done_at", "history"};
     const std::string title_from = to_task ? "title_en" : "title", title_to = to_task ? "title" : "title_en";
     const std::string prose_from = to_task ? "summary_en" : "details", prose_to = to_task ? "details" : "summary_en";
     std::string prose, extra;

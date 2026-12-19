@@ -81,6 +81,33 @@ folder and the network and nothing else: `ProtectSystem=strict`,
 server.** Caddy is in Ubuntu's archive and fetches certificates by itself. It
 is the operator's system, not a dependency of Hormiga (ground rule 5).
 
+# On Windows (2026-12-18)
+
+The author: Hormiga Server is for Linux and Windows. The station is the same
+program on both; what differs is the supervisor and the paths
+(`server/station_windows.cpp`).
+
+| what | where, on Windows |
+|---|---|
+| configuration | `%ProgramData%\voidhormiga\station.json` (read by all, written by SYSTEM and Administrators) |
+| each organization's state | `%ProgramData%\voidhormiga\state\<tenant>\` (SYSTEM and Administrators, plus that organization's service) |
+| websites | `%ProgramData%\voidhormiga\www\<tenant>\<site>\` |
+| binaries | where the installer put them: the services run the installed `voidhormiga-cli.exe`, and the installer's update replaces it in place |
+| the service | one per organization that holds a database: `voidhormiga-<tenant>`, `sc.exe` with start auto, as **LocalService** with its own service SID (`sidtype unrestricted`), let into its own folder only, restarted by the SCM on failure (5 s, 30 s, 60 s) |
+| Caddy | `%ProgramData%\voidhormiga\caddy\voidhormiga.caddy`; Caddy is the person's to install and run, importing that file |
+| firewall | `netsh advfirewall` rules for each held database's sync port, and 80/443 |
+
+`server install` runs in an administrator terminal; custody is still a
+person's decision (Q148). `server run --service <name>` is what the SCM
+starts: the process hands itself to the SCM, `notify()` reports to the SCM as
+it reports to systemd on Linux (READY is running, STOPPING is stop pending),
+and the SCM's Stop sets the stop flag SIGTERM sets, so the last write happens
+the same way. Started any other way, `--service` refuses at once. The memory
+and CPU limits of a profile are systemd's; on Windows only its link and
+handshake counts apply. `server plan --for windows` prints the Windows plan
+from any machine. **Not yet run under a real Service Control Manager**: that
+needs an elevated terminal, and the first one is the author's.
+
 # Profiles
 
 `voidhormiga-cli server profiles` prints them; `server set tenant.<t>.profile`

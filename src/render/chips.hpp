@@ -104,7 +104,10 @@ struct Options {
     /* Who will read it; honoured for `print` and `plain` only (audience_of). */
     Audience audience = Audience::Public;
     /* A tag expression over chip targets: only what it matches is named. ""
-     * names everything the audience allows. It only ever narrows. */
+     * names everything the audience allows. It only ever narrows, and only an
+     * OUTPUT: the interactive screen is the person's own page and is never
+     * filtered (chips_smoke says so; a review swarm read the line before this
+     * one as a bug, 2026-12-18). */
     std::string filter;
     Withheld withheld = Withheld::Noun;
     std::string lang = "en"; // an event's title_<lang>, when it has one

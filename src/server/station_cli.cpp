@@ -9,6 +9,10 @@
 #include "json.hpp"
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #include <io.h>
 #define hz_isatty _isatty
 #define hz_fileno _fileno
@@ -76,6 +80,21 @@ Args parse(int argc, char** argv, int from) {
     }
     return a;
 }
+
+#ifdef _WIN32
+/* Membership of Administrators, elevated: what sc.exe create needs. */
+bool is_administrator() {
+    BOOL member = FALSE;
+    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+    PSID admins = nullptr;
+    if (AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0,
+                                 &admins)) {
+        if (!CheckTokenMembership(nullptr, admins, &member)) member = FALSE;
+        FreeSid(admins);
+    }
+    return member == TRUE;
+}
+#endif
 
 Layout layout_of(const Args& a) {
     Layout L;
@@ -170,8 +189,8 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
     if (verb == "help" || verb == "--help") {
         std::cout << "voidhormiga-cli server <verb>   (every verb takes --json; --root <dir> for a trial)\n"
                      "  guide                         the whole setup, step by step\n"
-                     "  plan [--no-apt]               what install would do, changing nothing\n"
-                     "  install [--no-apt] [--accept-custody]   do it (root, Linux)\n"
+                     "  plan [--no-apt] [--for linux|windows]   what install would do, changing nothing\n"
+                     "  install [--no-apt] [--accept-custody]   do it (root on Linux; an administrator on Windows)\n"
                      "  status                        organizations, sites, releases\n"
                      "  doctor                        every check, each failure with its fix\n"
                      "  profiles                      tiny | small | large: what each allows\n"
@@ -247,20 +266,40 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
         return 0;
     }
     if (verb == "plan" || verb == "install") {
-        const auto steps = install_plan(L, c, !a.has("no-apt"));
+        /* Which machine's plan: this one's, or `--for linux|windows` to read
+         * the other's (a plan changes nothing, so it may be any machine's). */
+#ifdef _WIN32
+        const std::string here = "windows";
+#else
+        const std::string here = "linux";
+#endif
+        const std::string target = a.get("for", here);
+        if (target != "linux" && target != "windows") return fail("--for linux or --for windows", js);
+        const bool windows = target == "windows";
+        const fs::path exe = !ship_dir.empty() && windows && here == "windows"
+                                 ? ship_dir / "voidhormiga-cli.exe"
+                                 : fs::path("C:\\Program Files\\Void Hormiga\\voidhormiga-cli.exe");
+        const auto steps = windows ? install_plan_windows(L, c, exe) : install_plan(L, c, !a.has("no-apt"));
+        const std::string how = windows ? "voidhormiga-cli server install   (in an administrator terminal)"
+                                        : "sudo voidhormiga-cli server install";
         if (verb == "plan" || a.has("dry-run")) {
-            if (js) std::cout << json{{"ok", true}, {"steps", steps_json(steps)}}.dump(2) << "\n";
+            if (js) std::cout << json{{"ok", true}, {"for", target}, {"steps", steps_json(steps)}}.dump(2) << "\n";
             else {
                 print_steps(steps);
-                std::cout << "\nNothing was changed. To do it: sudo voidhormiga-cli server install\n";
+                std::cout << "\nNothing was changed. To do it: " << how << "\n";
             }
             return 0;
         }
-#ifndef __linux__
-        return fail("install sets up systemd, users and Caddy, so it runs on Linux only; `plan` shows what it does",
-                    js);
+        if (target != here) return fail("install does this machine's plan; --for only reads another's", js);
+#if !defined(__linux__) && !defined(_WIN32)
+        return fail("install runs on Linux (systemd) and Windows (services); `plan` shows what it does", js);
+#else
+#ifdef _WIN32
+        if (L.root.empty() && !is_administrator())
+            return fail("install creates services and firewall rules: run it in an administrator terminal", js);
 #else
         if (L.root.empty() && geteuid() != 0) return fail("install needs root: sudo voidhormiga-cli server install", js);
+#endif
         bool custody = false;
         for (const auto& s : steps) custody = custody || s.needs_person;
         if (custody && !a.has("accept-custody")) {
@@ -272,7 +311,7 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
             std::cerr << "\nThis machine will HOLD the database of:";
             for (const auto& t : c.tenants)
                 if (t.custody == "host") std::cerr << " " << t.name;
-            std::cerr << "\nWhoever has root here can read it. Private runes and vault secrets never come here.\n"
+            std::cerr << "\nWhoever administers this machine can read it. Private runes and vault secrets never come here.\n"
                          "Type yes to continue: ";
             std::string answer;
             std::getline(std::cin, answer);
@@ -282,7 +321,9 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
         const std::string ver = HORMIGA_VERSION;
         const fs::path dst = L.opt() / ver;
         std::vector<Step> all = steps;
-        if (!ship_dir.empty() && fs::exists(ship_dir / "voidhormiga-cli"))
+        /* Windows: the services run the installed voidhormiga-cli.exe where the
+         * installer put it, and the installer's update replaces it in place. */
+        if (!windows && !ship_dir.empty() && fs::exists(ship_dir / "voidhormiga-cli"))
             all.insert(all.begin() + 1, Step{"binaries: " + dst.generic_string() + ", and current pointing at it",
                                              {"mkdir -p " + shell_quote(dst.generic_string()),
                                               "cp -a " + shell_quote(ship_dir.generic_string()) + "/. " + shell_quote(dst.generic_string()) + "/",
@@ -357,8 +398,10 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
         }
         Tenant* t = find_tenant(c, a.pos[0]);
         if (!t) return fail("no organization " + a.pos[0] + " (voidhormiga-cli server tenant list)", js);
+        const Profile* prof = profile_named(t->profile);
+        if (!prof) return fail("organization " + t->name + " has no profile " + t->profile + " (tiny, small, large)", js);
         std::cout << unit_template() << "\n# voidhormiga@" << t->name << ".service.d/profile.conf\n"
-                  << unit_dropin(*t, *profile_named(t->profile));
+                  << unit_dropin(*t, *prof);
         return 0;
     }
     if (verb == "tenant") {
@@ -498,7 +541,10 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
             Tenant* t = dot == std::string::npos ? nullptr : find_tenant(c, key.substr(7, dot - 7));
             if (!t) return fail("no such organization in " + key, js);
             const std::string f = key.substr(dot + 1);
-            if (f == "profile") t->profile = val;
+            if (f == "profile") {
+                if (!profile_named(val)) return fail("profiles are tiny, small, large", js);
+                t->profile = val;
+            }
             else if (f == "custody") t->custody = val;
             else if (f == "admit") t->admit = val;
             else if (f == "port") t->port = std::atoi(val.c_str());
@@ -574,6 +620,8 @@ RunTarget run_target(int argc, char** argv) {
     r.tenant = t->name;
     r.host = c.domain;
     r.rns_port = c.reticulum.port;
+    r.dir = L.tenant_dir(t->name);
+    if (const Profile* p = profile_named(t->profile)) r.handshakes = p->handshakes, r.links = p->links;
     r.ok = true;
     return r;
 }

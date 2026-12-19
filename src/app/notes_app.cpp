@@ -132,12 +132,13 @@ std::string HormigaApp::note_daily(int y, int m, int d, bool create) {
      * the day's note offline mint two names, never one (naming.hpp, Q74). The
      * day's notes are indexed, so this is O(that day's notes). The first by name
      * wins, so every device opens the same one. */
+    // looked for where it would be made: another mantle's scene would miss it, and a second be made
+    if (create && scene.mantle != kDataMantle) dispatch_and_reproject(std::string("use ") + kDataMantle);
     const maiz::SceneNode* found = nullptr;
     for (const maiz::SceneNode* n : notes_on(y, m, d))
         if (nt::is_daily(*n) && (!found || n->name < found->name)) found = n;
     if (found) return found->name;
     if (!create) return {};
-    if (scene.mantle != kDataMantle) dispatch_and_reproject(std::string("use ") + kDataMantle);
     std::string tpl_text = nt::kDefaultDaily;
     for (const maiz::SceneNode* t : note_templates())
         if (nt::is_daily_template(*t)) {
@@ -156,6 +157,9 @@ std::string HormigaApp::note_daily(int y, int m, int d, bool create) {
                                      "set " + name + " date \"" + nt::iso(day) + "\"",
                                      "setjson " + name + " text " + json_arg(nlohmann::json(text).dump())};
     for (auto& c : nt::link_commands(scene, name, "", text, &note_titles())) cmds.push_back(std::move(c));
+    // and the day it is about, as a rune the calendar shares (domain/notes.hpp, day_rune)
+    for (auto& c : nt::day_rune_commands(day, scene.find(nt::day_rune(day)) != nullptr)) cmds.push_back(std::move(c));
+    cmds.push_back("link " + name + " " + nt::day_rune(day) + " --relation " + nt::kOnDay);
     const maiz::Result r = dispatch_and_reproject(maiz::compile_commit(cmds));
     if (!r.ok) {
         toast("could not make the day's note: " + r.text(), true);

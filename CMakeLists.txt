@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.6.0 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.7.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -262,7 +262,7 @@ add_custom_target(hormiga_web_assets
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/void.json HORMIGA_MANIFEST_JSON)
 string(JSON HORMIGA_REPOSITORY GET "${HORMIGA_MANIFEST_JSON}" repository)
 set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
-  src/ui/data.cpp src/ui/notes_tab.cpp src/ui/documents.cpp src/render/site.cpp
+  src/ui/data.cpp src/ui/notes_tab.cpp src/ui/pagina_tab.cpp src/ui/documents.cpp src/render/site.cpp
     src/render/index.cpp src/render/email.cpp
     src/render/web_common.cpp src/render/web_directory.cpp src/render/web_events.cpp
     src/render/web_gallery.cpp src/render/web_extra.cpp src/render/web_layers.cpp vendor/icons/lucide_icons.cpp
@@ -273,7 +273,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
   src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/app/folder_sync.cpp src/render/map_png.cpp
   src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
-  src/app/plaza_device.cpp src/server/station.cpp src/server/station_cli.cpp src/server/doctor.cpp src/server/device_probe.cpp src/server/transit.cpp
+  src/app/plaza_device.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp src/server/transit.cpp
   src/publish/publish.cpp src/publish/cloudflare.cpp src/publish/aws.cpp src/publish/push.cpp src/publish/panel.cpp
   src/publish/github.cpp
   src/platform/storage.cpp src/platform/vault.cpp src/platform/backup.cpp
@@ -286,7 +286,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
   src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/phone/calapp_add.cpp
   src/phone/phone_plaza.cpp src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
-  src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp
+  src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp src/desk/deskpagina.cpp src/phone/phone_pagina.cpp
   src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_folders.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
   src/antfarm/farm_kinds.cpp src/antfarm/farm_graph.cpp src/antfarm/farm_eval.cpp
@@ -411,12 +411,12 @@ if(NOT MSVC)
   endif()
 endif()
 
-# ── THE SIBLING APPS (2026-11-30): Calendar, Maps and Notes; Plaza (2026-12-10) ─
+# ── THE SIBLING APPS (2026-11-30): Calendar, Maps and Notes; Plaza (2026-12-10); Pagina (2026-12-18)
 #
 # Each is the SAME application as `voidhormiga` — the same binary, byte for
 # byte, under another name. The phone front-end reads which app it is from the
 # name it was started as (`voidhormiga-calendar` → Calendar; phone/flavor.hpp),
-# and `--app calendar|maps|notes|plaza|full` overrides that. They were first written
+# and `--app calendar|maps|notes|plaza|pagina|full` overrides that. They were first written
 # as three more executables compiled from HORMIGA_APP_SOURCES with a define,
 # which compiled the whole application four times for one string; a copy costs
 # nothing and cannot drift from the full app. (Android builds one APK at a time
@@ -430,8 +430,10 @@ add_custom_target(hormiga_sibling_apps ALL
           "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-notes${CMAKE_EXECUTABLE_SUFFIX}"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
           "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-plaza${CMAKE_EXECUTABLE_SUFFIX}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:voidhormiga>"
+          "$<TARGET_FILE_DIR:voidhormiga>/voidhormiga-pagina${CMAKE_EXECUTABLE_SUFFIX}"
   DEPENDS voidhormiga
-  COMMENT "Staging Hormiga Calendar, Maps, Notes and Plaza (the same binary, four names)")
+  COMMENT "Staging Hormiga Calendar, Maps, Notes, Plaza and Pagina (the same binary, five names)")
 
 # ── the HEADLESS front-end (Void Maiz's voidmaiz_headless, adopted 2026-08-18) ──
 #
@@ -629,6 +631,12 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_layering.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # A test source CMake never names is never compiled: pagina_smoke shipped
+  # broken that way in 0.6.0 (okf/discussion/2026-12-18-the-test-nothing-ran.md).
+  add_test(NAME hormiga_tests_registered
+           COMMAND ${Python3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/lint_tests_registered.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME hormiga_glyph_fields
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tools/lint_glyph_fields.py --strict
@@ -816,7 +824,7 @@ add_test(NAME hormiga_vault_smoke COMMAND hormiga_vault_smoke)
 # The station (`voidhormiga-cli server`, okf/concepts/platform/station.md):
 # configuration, the install plan, site releases, the swap and rollback, the
 # doctor -- all under a temporary --root, so no root and no Linux needed.
-add_executable(hormiga_station_smoke tests/station_smoke.cpp src/server/station.cpp src/server/station_cli.cpp src/server/doctor.cpp src/server/device_probe.cpp)
+add_executable(hormiga_station_smoke tests/station_smoke.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp)
 target_include_directories(hormiga_station_smoke PRIVATE src vendor/json)
 target_compile_definitions(hormiga_station_smoke PRIVATE HORMIGA_VERSION="${PROJECT_VERSION}")
 add_test(NAME hormiga_station_smoke COMMAND hormiga_station_smoke)
@@ -1009,6 +1017,23 @@ target_link_libraries(hormiga_notes_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_notes_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_notes_smoke COMMAND hormiga_notes_smoke)
 
+# What a Pagina document IS (2026-12-08, domain/pagina.hpp, page_templates.hpp):
+# runs and their edit form, chips kept as edges by difference, the order key,
+# the templates, a note read as paragraphs. Written with the model; registered
+# 2026-12-10, when it was found never to have run in a build.
+add_executable(hormiga_pagina_smoke tests/pagina_smoke.cpp)
+target_link_libraries(hormiga_pagina_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_pagina_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_pagina_smoke COMMAND hormiga_pagina_smoke)
+
+# A Pagina document in Void Maiz's prose editor (2026-12-10,
+# domain/pagina_prose.hpp): load, edit in the editor's model, commit as
+# commands, apply to a real Void Core, read back the same page. A random walk.
+add_executable(hormiga_pagina_prose_smoke tests/pagina_prose_smoke.cpp)
+target_link_libraries(hormiga_pagina_prose_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_pagina_prose_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_pagina_prose_smoke COMMAND hormiga_pagina_prose_smoke)
+
 # A Pagina chip per modality, through one gate (2026-12-08, render/chips.hpp):
 # no withheld target's title or name reaches a public output, whatever the
 # filter; a private export names everything. And a whole document exported
@@ -1021,6 +1046,18 @@ add_executable(hormiga_pagina_html_smoke tests/pagina_html_smoke.cpp)
 target_link_libraries(hormiga_pagina_html_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_pagina_html_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_pagina_html_smoke COMMAND hormiga_pagina_html_smoke)
+
+# A priority as a rune and weighted edges (2026-12-18, domain/priority.hpp):
+# one edge per move between ordered neighbours, renumbered only when it must.
+add_executable(hormiga_priority_smoke tests/priority_smoke.cpp)
+target_link_libraries(hormiga_priority_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_priority_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_priority_smoke COMMAND hormiga_priority_smoke)
+# The drawn avatars (render/avatar.hpp, 2026-12-18): an ant per person grown from a seed,
+# a box per station; pure, inside their square, and different for different people.
+add_executable(hormiga_avatar_smoke tests/avatar_smoke.cpp)
+target_include_directories(hormiga_avatar_smoke PRIVATE src)
+add_test(NAME hormiga_avatar_smoke COMMAND hormiga_avatar_smoke)
 
 # Tasks as facets (2026-12-03, domain/tasks.hpp): a task, done, on the calendar,
 # and the private kind; ticking a recurring task; converting without loss.

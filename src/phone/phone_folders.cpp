@@ -362,9 +362,16 @@ void HormigaApp::PhoneUi::person_sync(HormigaApp& app, PhoneUi& ph) {
     if (ph.resumes_seen != app.resumes) { // started, or back at the front: theirs, if it differs
         ph.resumes_seen = app.resumes;
         const auto there = hormiga::profile::peek_person(folder);
+        /* A change made here and not yet put there goes there first: taking
+         * theirs over it would lose it. And the picture counts: a new picture
+         * alone is a change too (release audit, 2026-12-18). */
+        if (!ph.person_shared.empty() && person_key(rt.me) != ph.person_shared) {
+            std::string err;
+            if (hormiga::profile::share_person(rt.me, folder, &err)) ph.person_shared = person_key(rt.me);
+            return;
+        }
         if (!there.username.empty() || !there.color.empty()) {
-            const std::string theirs = there.username + "\n" + there.color;
-            if (theirs != rt.me.username + "\n" + rt.me.color || ph.person_shared.empty()) {
+            if (person_key(there) != person_key(rt.me) || ph.person_shared.empty()) {
                 std::string err;
                 if (hormiga::profile::take_person(rt.me, folder, &err)) rt.members_read_at = -100.0;
             }

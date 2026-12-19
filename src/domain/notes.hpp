@@ -255,6 +255,24 @@ inline std::string iso(const Day& d) {
     return b;
 }
 
+/* THE DAY ITSELF (2026-12-18). A calendar day is a rune, `day-YYYY-MM-DD`
+ * (glyph `day`, seed.hpp; the desktop calendar tags days through it), and a
+ * daily note is linked `on_day` to it, so the note, the calendar and anything
+ * else about that day meet at ONE rune, not at a matching string (the author:
+ * "the daily note is connected to the same 'day' rune as things in the calendar
+ * app"). Its name carries no device tag, on purpose: every device names a day
+ * the same, so two that make it offline make one. */
+inline constexpr const char* kOnDay = "on_day";
+inline std::string day_rune(const Day& d) { return "day-" + iso(d); }
+/* The commands that make the day's rune when `exists` is false (none when it
+ * is there already), exactly as the calendar makes it. */
+inline std::vector<std::string> day_rune_commands(const Day& d, bool exists) {
+    if (exists) return {};
+    const std::string rn = day_rune(d), s = iso(d);
+    return {"rune new day " + rn, "set " + rn + " date \"" + s + "\"", "set " + rn + " name \"" + s + "\"",
+            "tag " + rn + " +type:day"};
+}
+
 inline bool parse_iso(std::string_view s, Day& out) {
     int y = 0, m = 0, d = 0;
     if (std::sscanf(std::string(s).c_str(), "%d-%d-%d", &y, &m, &d) != 3) return false;

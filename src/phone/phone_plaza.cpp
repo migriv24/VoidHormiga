@@ -7,6 +7,9 @@
  * through the commands domain/plaza.hpp makes, the same ones `voidhormiga-cli
  * plaza` runs, so a change made here and one made at the CLI are one thing.
  *
+ * Its Databases and Sharing tabs are the Migas and Migos screens (the hub,
+ * 2026-12-18).
+ *
  * WHAT IT DOES NOT DO YET, said on the screen: nobody nearby appears (the
  * plaza's radio is not built), so a tag is given to a pin the other person
  * reads out, and it reaches them the next time they join a database this
@@ -20,6 +23,7 @@
 #include "platform/profile.hpp"
 #include "sync/plaza_token.hpp"   // new_tag_id
 
+#include <algorithm>
 #include <cfloat>
 #include <cstdio>
 #include <functional>
@@ -40,6 +44,7 @@ struct PlazaState {
     char give_name[40] = {};
     int grant_db = 0;          // 0 = every database; then dbs[i - 1]
     int grant_right = 2;       // index into kRights
+    bool and_new = false;      // "every database" also opens the ones made later (Q190)
     std::string confirm;       // "label\npin" of a take-back being confirmed
 };
 
@@ -207,32 +212,52 @@ void opens_section(HormigaApp::PhoneUi& ph, PlazaState& s, const pz::Tag& t) {
         ImGui::EndCombo();
     }
     maiz::dim_wrapped(kRights[s.grant_right].what);
-    if (s.grant_db == 0)
-        maiz::dim_wrapped("Every database means the ones on this device now and any made later, unless you close it.");
+    if (s.grant_db == 0) {
+        ImGui::Checkbox("And any database made later", &s.and_new);
+        maiz::dim_wrapped(s.and_new ? "New databases on this device will open to this tag too, until you close it."
+                                    : "The databases on this device now. A new one opens to nobody until you choose.");
+    }
+    const bool nothing = s.grant_db == 0 && !s.and_new && s.dbs.empty();
+    ImGui::BeginDisabled(nothing);
     if (ImGui::Button(ICON_FA_DOOR_OPEN "  Open it", ImVec2(-FLT_MIN, 0))) {
         const std::string label = t.label, tag_id = t.id;
         const pz::Right r = kRights[s.grant_right].right;
         const std::string db = s.grant_db == 0 ? std::string("*") : s.dbs[s.grant_db - 1];
+        const bool keep_star = db == "*" && s.and_new;
+        const std::vector<std::string> here = s.dbs;
         /* One grant per (tag, right), and granting again replaces its lists
          * (domain/plaza.hpp): so adding a database keeps the ones already
-         * there at that right. */
+         * there at that right. Without "and new ones", every database is the
+         * names here now (Q190, pz::freeze). */
         change(ph, s,
                [&](const pz::Book& b) {
-                   std::vector<std::string> dbs = {db}, except;
+                   std::vector<std::string> dbs, except;
+                   const pz::Grant* had = nullptr;
                    for (const auto& g : b.grants)
-                       if (g.tag_id == tag_id && g.right == r) {
-                           const bool all = g.databases.size() == 1 && g.databases[0] == "*";
-                           if (db == "*") except = all ? g.except : std::vector<std::string>{};
-                           else if (all) dbs = g.databases, except = g.except;
-                           else
-                               for (const auto& d : g.databases)
-                                   if (d != db) dbs.push_back(d);
-                       }
+                       if (g.tag_id == tag_id && g.right == r) had = &g;
+                   const bool had_all = had && std::find(had->databases.begin(), had->databases.end(), "*") !=
+                                                   had->databases.end();
+                   if (keep_star) {
+                       dbs = {"*"};
+                       if (had_all) except = had->except;
+                   } else if (had_all && db != "*") { // it already opens new ones: this one stops being an exception
+                       dbs = had->databases;
+                       for (const auto& e : had->except)
+                           if (e != db) except.push_back(e);
+                   } else { // names: what was opened before, by name, and these
+                       dbs = pz::freeze({db}, {}, here);
+                       if (had && !had_all)
+                           for (const auto& d : had->databases)
+                               if (std::find(dbs.begin(), dbs.end(), d) == dbs.end()) dbs.push_back(d);
+                   }
                    return pz::grant(b, label, dbs, except, r);
                },
-               "\"" + label + "\" opens " + (db == "*" ? std::string("every database") : db) + " with " +
-                   pz::right_name(r));
+               "\"" + label + "\" opens " +
+                   (db == "*" ? std::string(keep_star ? "every database, and new ones," : "every database here") : db) +
+                   " with " + pz::right_name(r));
     }
+    ImGui::EndDisabled();
+    if (nothing) maiz::dim_wrapped("No database here to open yet.");
 }
 
 void holders_section(HormigaApp::PhoneUi& ph, PlazaState& s, const pz::Tag& t) {
@@ -272,7 +297,19 @@ void holders_section(HormigaApp::PhoneUi& ph, PlazaState& s, const pz::Tag& t) {
 
 } // namespace
 
-void HormigaApp::PhoneUi::plaza(HormigaApp& app, PhoneUi& ph, Frame&) {
+/* THE HUB (2026-12-18): Plaza is where a person manages their databases and
+ * who they reach, so the Migas and Migos screens are its tabs rather than
+ * neighbours on the bar. They are the same screens, drawn here: whatever one
+ * does, the other does (the screens stay reachable for routes that name them). */
+void HormigaApp::PhoneUi::plaza(HormigaApp& app, PhoneUi& ph, Frame& f) {
+    int tab = ph.plaza_tab;
+    if (maiz::segmented("##plaza-tab", {ICON_FA_TAGS "  People", ICON_FA_DATABASE "  Databases", ICON_FA_USERS "  Sharing"},
+                        tab))
+        ph.plaza_tab = tab;
+    ImGui::Spacing();
+    if (ph.plaza_tab == 1) return migas(app, ph, f);
+    if (ph.plaza_tab == 2) return migos(app, ph, f);
+
     PlazaState& s = state();
     if (ImGui::GetTime() - s.loaded > 2.0) reload(s);  // the CLI or another app may have changed it
 

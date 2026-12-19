@@ -100,7 +100,7 @@ struct Gift {
 struct Grant {
     std::string rune;
     std::string tag_id;
-    std::vector<std::string> databases;  // {"*"} = every database on this device
+    std::vector<std::string> databases;  // {"*"} = every database on this device, later ones too (Q190: the option)
     std::vector<std::string> except;     // only meaningful with "*"
     Right right = Right::view;
 };
@@ -458,6 +458,26 @@ inline Commands retire_tokens(const Book& b, const std::string& label) {
     if (!t) c.error = "you have no tag called \"" + label + "\"";
     else c.cmds = {"set " + t->rune + " epoch " + q(std::to_string(t->epoch + 1))};
     return c;
+}
+
+/* Q190 (answered: "It shouldn't. however, i guess there could be an option"):
+ * "every database" means the ones here now. Granting `*` without the option
+ * writes the names on the device at that moment, minus `except`, so a database
+ * made next month opens to nobody until someone chooses. A `*` kept in the book
+ * is the option itself: "and new ones". Pure: the caller passes what is here. */
+inline std::vector<std::string> freeze(const std::vector<std::string>& databases, const std::vector<std::string>& except,
+                                       const std::vector<std::string>& on_device) {
+    std::vector<std::string> out;
+    auto add = [&](const std::string& d) {
+        if (std::find(out.begin(), out.end(), d) == out.end()) out.push_back(d);
+    };
+    for (const auto& d : databases) {
+        if (d != "*") add(d);
+        else
+            for (const auto& h : on_device)
+                if (std::find(except.begin(), except.end(), h) == except.end()) add(h);
+    }
+    return out;
 }
 
 /* One grant per (tag, right): granting the same tag again with the same right

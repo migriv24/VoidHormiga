@@ -145,6 +145,7 @@ SKIP_GLYPHS = {
     'kind', 'canvas',  # schema and worlds (domain/kinds.hpp, domain/canvas.hpp), never content
     'task',  # a person's own to-do (domain/tasks.hpp): withheld from every output by kind
     'trashed',  # a receipt for something deleted, kept to restore it (domain/trash.hpp): never content
+    'pagina', 'para',  # a Pagina document and its paragraphs: withheld by kind; out only through render/pagina_html.hpp
 }
 
 

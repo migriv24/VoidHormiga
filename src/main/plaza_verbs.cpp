@@ -6,7 +6,8 @@
  *   plaza tag retire <label>                  every token of it stops verifying
  *   plaza give <label> <pin> [--name <note>] [--dry-run]   give it, saying first what it opens
  *   plaza take-back <label> <pin>
- *   plaza grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...]
+ *   plaza grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] [--and-new]
+ *                                             `*` is the databases here now; --and-new keeps it open to later ones (Q190)
  *   plaza ungrant <label> --right online-view|view|edit|share
  *   plaza access <pin> [--json]               what the book opens to that person here
  *   plaza who <db> [--json]                   everyone the book opens a database to
@@ -122,7 +123,7 @@ std::vector<DeviceDatabase> device_databases() {
 
 struct Flags {
     std::vector<std::string> pos;
-    bool json = false, dry_run = false;
+    bool json = false, dry_run = false, and_new = false;
     std::string color, name, right, except;
     std::string bad;
 };
@@ -137,6 +138,7 @@ Flags parse(int argc, char** argv, int from) {
         };
         if (a == "--json") f.json = true;
         else if (a == "--dry-run") f.dry_run = true;
+        else if (a == "--and-new") f.and_new = true;
         else if (a == "--color") val(f.color);
         else if (a == "--name") val(f.name);
         else if (a == "--right") val(f.right);
@@ -186,7 +188,7 @@ json book_json(const pz::Book& b) {
 int usage() {
     std::cerr << "  usage: voidhormiga-cli plaza me | book | tags | tag new <label> [--color #rrggbb] |\n"
                  "         tag retire <label> | give <label> <pin> [--name <note>] [--dry-run] | take-back <label> <pin> |\n"
-                 "         grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] |\n"
+                 "         grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] [--and-new] |\n"
                  "         ungrant <label> --right <right> | access <pin> | who <db> | databases   (each takes --json)\n";
     return 2;
 }
@@ -267,8 +269,10 @@ int plaza_verbs_main(int argc, char** argv) {
     if (verb == "give" && f.pos.size() == 2) {
         const pz::Commands cmds = pz::give(b, f.pos[0], f.pos[1], f.name, today());
         if (!cmds.ok()) return fail(cmds.error, f.json);
+        const pz::Tag* given = b.tag_by_label(f.pos[0]);
+        if (!given) return fail("no tag \"" + f.pos[0] + "\" here", f.json);
         pz::Book after = b;
-        after.gifts.push_back({"", b.tag_by_label(f.pos[0])->id, f.pos[1], f.name, today(), false});
+        after.gifts.push_back({"", given->id, f.pos[1], f.name, today(), false});
         const auto opens = pz::resolve(after, f.pos[1], on_device());
         int strong = 0;
         for (const auto& [db, a] : opens) strong += a.right >= pz::Right::edit;
@@ -299,21 +303,31 @@ int plaza_verbs_main(int argc, char** argv) {
                           "device, room key and all, until that room's key rotates (not built: Q80)",
                       f.json);
     if (verb == "grant" && f.pos.size() == 2) {
-        if (f.right.empty()) return fail("say --right online-view, view, edit or share", f.json);
+        if (pz::parse_right(f.right) == pz::Right::none) return fail("say --right online-view, view, edit or share", f.json);
         /* A database this device holds below share cannot be granted: granting
          * is passing it on. `*` leaves such databases out (on_device). */
         for (const auto& name : pz::split_list(f.pos[1]))
             for (const auto& d : device_databases())
                 if (d.name == name)
                     if (const std::string why = pz::send_refusal(d.held, d.name); !why.empty()) return fail(why, f.json);
-        return change(c, pz::grant(b, f.pos[0], pz::split_list(f.pos[1]), pz::split_list(f.except),
-                                   pz::parse_right(f.right)),
-                      "\"" + f.pos[0] + "\" opens " + f.pos[1] +
-                          (f.except.empty() ? std::string() : " except " + f.except) + " to " + f.right,
+        std::vector<std::string> dbs = pz::split_list(f.pos[1]), except = pz::split_list(f.except);
+        const bool all = std::find(dbs.begin(), dbs.end(), "*") != dbs.end();
+        if (f.and_new && !all) return fail("--and-new only means something with * (all databases)", f.json);
+        if (all && !f.and_new) { // Q190: the ones here now, by name
+            if (!except.empty() && dbs.size() > 1) return fail("give * alone with --except", f.json);
+            dbs = pz::freeze(dbs, except, on_device());
+            except.clear();
+            if (dbs.empty()) return fail("no database here to open: * means the ones on this device now", f.json);
+        }
+        return change(c, pz::grant(b, f.pos[0], dbs, except, pz::parse_right(f.right)),
+                      "\"" + f.pos[0] + "\" opens " + (all && !f.and_new ? pz::join_list(dbs) : f.pos[1]) +
+                          (f.except.empty() || !f.and_new ? std::string() : " except " + f.except) +
+                          (all && f.and_new ? " and any made later" : "") + " to " + f.right,
                       f.json);
     }
     if (verb == "ungrant" && f.pos.size() == 1) {
-        if (f.right.empty()) return fail("say which --right to remove", f.json);
+        if (pz::parse_right(f.right) == pz::Right::none)
+            return fail("say which --right to remove: online-view, view, edit or share", f.json);
         return change(c, pz::ungrant(b, f.pos[0], pz::parse_right(f.right)),
                       "\"" + f.pos[0] + "\" no longer opens anything to " + f.right, f.json);
     }
