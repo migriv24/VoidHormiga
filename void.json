@@ -282,7 +282,7 @@
   "release": {
     "version": "0.7.0",
     "previous": "0.6.0",
-    "change": "minor",
+    "change": "compatible",
     "date": "2026-12-19",
     "summary": "Hormiga Pagina, a sixth app; Plaza becomes the hub for your databases and people; Calendar orders tasks by priority; Hormiga Server installs on Windows",
     "adds": [
