@@ -10043,3 +10043,47 @@ and the server ready, using Void Fruta widely.
   `seed.hpp` comment from another session names a private term) and
   `reduce_conformance` 17-20 (box-splice fixtures ahead of the reducer this
   build links).
+
+# 0.7.0 shipped: six apps on Windows, Linux and Android (2026-12-19)
+
+The author: *"publish void maiz first then … how were we building apks before?
+just do that … then please publish"*, with a token of workflow scope for the
+pushes (kept outside the repository, read into one command's environment).
+
+- **Void Maiz `4eab5bc`** pushed first: the prose editor and the keyboard's
+  `text_input_custom`, which Pagina needs. Another client's unreleased Android
+  shell work in Maiz's working tree (raw fingers, a kept GL context) stayed
+  out, uncommitted, with its log entry.
+- **Commits** `417f1b4` (the work and the version), `a66afdc` (`release.change`
+  is `compatible`: Mago refuses any other word, and 0.7.0 syncs with 0.6.0),
+  `cf1f997` (a test fix), **tag `v0.7.0`** on `cf1f997`. The private term in a
+  `seed.hpp` comment was taken out before the commit.
+- **CI on `417f1b4` was red on Linux and macOS**, one test:
+  `pagina_prose_smoke` pointed into the temporary Scene `project()` returns.
+  Windows read the freed memory intact. The test now holds the scene; CI on
+  `cf1f997` passed on all three. The tag waited for it.
+- **Built from the commit in a folder of its own** (a worktree, Maiz and
+  Palabra exported, junctions to the clean siblings, the release key copied
+  in): 96 of 96 tests (Maiz's `reduce_conformance` excluded as in CI).
+- **Windows installer:** `d39e9c0e…`, 20,643,949 bytes, staged by Mago from
+  that folder (`--root`), so the shipped text is the commit's. First release to
+  carry the licence files. By hand in the `.nsi`: five Start-menu shortcuts
+  (Calendar, Maps, Notes, Plaza, Pagina) and their removal, and the two
+  extensionless licences (`vendor/libsodium/LICENSE`,
+  `vendor/mldsa-native/LICENSE`), which Mago names `LICENSE.exe` (a Mago bug).
+- **APKs:** six, version code 700, the Hormiga key (`37d0ee24…`), id and label
+  checked from each: Hormiga `7e53ad74…`, Calendar `3b72f431…`, Maps
+  `6bc8fdb9…`, Notes `39ef75c7…`, Plaza `e28fb937…`, Pagina `ef811984…`.
+- **AppImage tools:** the pinned `appimagetool` 1.9.1 and runtime 20251108
+  were downloaded and their sha256 matched the workflow's pins.
+- **Runners:** linux-x64 (`40fb1de8…`; the downloaded archive matched the runner's
+  sum) with six AppImages, macos-x64 and, for the first time since the
+  retired `macos-14`, macos-arm64 all built and attached.
+- **Feed:** `mago --root <release folder> feed voidhormiga --artifacts …
+  --base-url …/releases/latest/download --output …`; Windows and Linux.
+  `tools/check_release.py v0.7.0`: every app on every platform, 32 assets,
+  and `releases/latest/download/void-updates.json` says `latest 0.7.0`.
+
+**Not done:** the Windows service under a real SCM (`server install` in an
+administrator terminal); the APKs on a phone; the AppImages on a Linux screen;
+macOS run by a person; Mago's `LICENSE.exe` naming (a message for Void Mago).
