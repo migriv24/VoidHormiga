@@ -272,7 +272,10 @@ int main() {
         CHECK(page.commit());
         CHECK(page.renamed.size() == before + 1 && page.renamed.back().first == made);
         const std::string fresh = page.renamed.back().second;
-        const maiz::SceneNode* again = project(core).find(fresh);
+        // the scene held in a name: a pointer into project()'s temporary dangled,
+        // which Windows read intact and Linux and macOS did not (CI, 2026-12-19)
+        const maiz::Scene held = project(core);
+        const maiz::SceneNode* again = held.find(fresh);
         CHECK(again && pg::is_para(*again) && pg::doc_of(*again) == "minutes");
         CHECK(page.st.blocks.back().id == fresh);       // the editor follows it
         CHECK(mentions(project(core), "minutes").count("zed")); // the chip's edge is there
