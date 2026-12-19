@@ -10087,3 +10087,18 @@ pushes (kept outside the repository, read into one command's environment).
 **Not done:** the Windows service under a real SCM (`server install` in an
 administrator terminal); the APKs on a phone; the AppImages on a Linux screen;
 macOS run by a person; Mago's `LICENSE.exe` naming (a message for Void Mago).
+
+# The README brought up to 0.7.0 (2026-12-19)
+
+The author: *"the readme generally needs an update."* It still said Hormiga
+was "ready rather than released" (it has shipped since 0.1.0), described one
+desktop app with X25519 sync, called Void Hammer private, left out Void Rancho,
+and linked Void Mago outside the repository. Now: the six apps and Hormiga
+Server in one table; installing per platform from the latest release; the
+updates rules (unchanged); the ideas, with meaning kept in the graph (priority
+as an edge weight, the shared day rune, Plaza's tags); post-quantum sharing;
+the siblings linked on GitHub, Hammer optional; the Android, AppImage and
+installer builds; the current source layout. Checked against the code: no
+`place` glyph and no publishing to a station, so neither is claimed.
+`android/README.md` is still stale ("Data, Calendar, Together, Me"; "never the
+host"), not yet changed.
