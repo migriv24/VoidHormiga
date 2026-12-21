@@ -399,9 +399,17 @@ static void test_oversized_frame_refused() {
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
     inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+#ifdef SO_NOSIGPIPE
+    { const int one = 1; setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); }  // macOS: no MSG_NOSIGNAL
+#endif
     bool sent = ::connect(s, (sockaddr*)&a, sizeof a) == 0;
     auto put = [&](const void* p, std::size_t n) {
-        sent = sent && ::send(s, (const char*)p, (int)n, 0) == (int)n;
+#ifdef MSG_NOSIGNAL
+        const int flags = MSG_NOSIGNAL;  // the listener may close first: no SIGPIPE
+#else
+        const int flags = 0;
+#endif
+        sent = sent && ::send(s, (const char*)p, (int)n, flags) == (int)n;
     };
     auto get = [&](void* p, std::size_t n) {
         std::size_t got = 0;
@@ -415,6 +423,11 @@ static void test_oversized_frame_refused() {
     crypto_secretstream_xchacha20poly1305_state tx, rx;
     std::string epk, ekem, esas, eerr;
     sent = sent && detail::handshake_on((std::uintptr_t)s, evil, true, epk, ekem, esas, tx, rx, &eerr);
+    /* What the handshake did, kept apart from the big send below: the listener
+     * refuses the frame and closes while it is still arriving, so the rest of
+     * that send may fail, rightly. On macOS it did, and the test read it as a
+     * failed handshake (CI, 2026-12-20). */
+    const bool shook = sent;
     // ONE frame carrying 200 KB: valid, authenticated, and far over a chunk
     const std::string big(200 * 1024, 'x');
     std::vector<unsigned char> ct(big.size() + crypto_secretstream_xchacha20poly1305_ABYTES);
@@ -432,7 +445,8 @@ static void test_oversized_frame_refused() {
 #else
     close(s);
 #endif
-    ok(sent && s_ok, sent && s_ok ? "a hand-rolled peer completes the handshake" : s_err.c_str());
+    ok(shook && s_ok, shook && s_ok ? "a hand-rolled peer completes the handshake"
+                                    : (shook ? s_err.c_str() : ("the hand-rolled handshake failed: " + eerr).c_str()));
     ok(!s_recv && s_got.empty(), "a frame larger than one chunk is refused, not decrypted into the buffer");
 }
 

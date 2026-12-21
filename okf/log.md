@@ -10430,3 +10430,24 @@ this is still in testing"*. Built across five repositories; untested on phones.
   the plaza on iOS.
 - **Folded**: Q202–Q205 and Q209 into plaza §3 and §8 and
   [mobile](/concepts/sections/mobile.md); Q210 opened.
+
+## 0.8.0's first CI: two tests that read their own harness (2026-12-20)
+
+CI on `cec8992` was green on Windows and red on Linux and macOS, in tests,
+not in what they test:
+
+- **`station_seen_e2e.sh`** (Linux, macOS): *"the view did not say down"*. It
+  did say down; it also counted one success. `stop_all` sent `kill` and went
+  on, and a station asked to stop still answered the member's first dial while
+  it shut down. On Windows `taskkill /F` ends it at once. `stop_all` now waits
+  for each process to be gone (ten seconds, then `kill -9`).
+- **`sync_smoke`, "an oversized frame from a hostile peer"** (macOS): the
+  handshake succeeded; the test's own 200 KB send then failed because the
+  listener rightly refused the frame and closed while it was arriving, and the
+  test read the send's failure as the handshake's. The two are kept apart now,
+  and the send never raises SIGPIPE (`MSG_NOSIGNAL`, `SO_NOSIGPIPE`).
+- In the release folder, `headless_smoke` failed once while six APKs built
+  beside the suite, and passed alone: load, not logic.
+- The Plaza APK's first build failed on the new Java (a local named like the
+  method's parameter in `MaizRadio.beacon`): fixed in Void Maiz before its
+  commit. The compile in the APK build is the only Java check there is.

@@ -20,6 +20,14 @@ stop_all() {
     if [ -r "/proc/$p/winpid" ]; then taskkill //F //PID "$(cat "/proc/$p/winpid")" > /dev/null 2>&1; fi
     kill "$p" 2> /dev/null
   done
+  # and wait until each is gone: on Linux and macOS a station asked to stop
+  # still answered the member's first dial while it shut down, so the "down"
+  # view counted one success (CI, 2026-12-20; Windows's taskkill /F is at once)
+  for p in "${PIDS[@]}"; do
+    for _ in $(seq 1 40); do kill -0 "$p" 2> /dev/null || break; sleep 0.25; done
+    kill -9 "$p" 2> /dev/null
+    wait "$p" 2> /dev/null
+  done
   PIDS=()
 }
 trap stop_all EXIT
