@@ -10451,3 +10451,18 @@ not in what they test:
 - The Plaza APK's first build failed on the new Java (a local named like the
   method's parameter in `MaizRadio.beacon`): fixed in Void Maiz before its
   commit. The compile in the APK build is the only Java check there is.
+
+## 0.8.0's installer, read by hand: the word list's licence (2026-12-20)
+
+- **The BIP39 licence was not going to ship.** 0.8.0 vendored the word list
+  and named its MIT `LICENSE` in `THIRD-PARTY-NOTICES.md`, but not in
+  `void.json`'s `ships_beside_binary`, so the staged installer carried the
+  words compiled in and their notice nowhere. Found by reading the staged
+  `.nsi` before `makensis`. Added; and `tools/lint_shipped_licences.py`
+  (test `hormiga_shipped_licences`) now holds the three facts that keep it
+  from recurring: every `vendor/` folder has a notices row, the row's licence
+  is on disk, and it ships.
+- **`rnslink_smoke` under load**: in the release folder's full suite (`-j6`)
+  it failed after 131 s and passed alone in 12 s, as `headless_smoke` did
+  earlier. Two network tests that are slow to fail under load; not changed
+  for this release, noted so the next one is not a surprise.

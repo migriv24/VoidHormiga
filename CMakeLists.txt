@@ -666,6 +666,12 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tools/lint_glyph_fields.py --strict
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # A vendored library's licence named in the notices but never shipped: the
+  # BIP39 list nearly went out that way in 0.8.0 (tools/lint_shipped_licences.py).
+  add_test(NAME hormiga_shipped_licences
+           COMMAND ${Python3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/lint_shipped_licences.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME hormiga_i18n
            COMMAND ${Python3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tools/lint_i18n.py --strict
