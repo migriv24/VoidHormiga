@@ -11,6 +11,40 @@ fold into concepts and clear from here.
 
 # Open
 
+*Q202–Q209 opened 2026-12-20 from the author's fourteen points on Plaza as
+the centre; the brainstorm behind them is `plans/plaza-square-brainstorm-2026-12-20.md`
+(local). Q202–Q204 were answered the same day and Q205 and Q209 adopted as
+leaned; all five are folded into [plaza](/concepts/sections/plaza.md) §3 and §8.*
+
+- **Q210 — rotate the plaza's session id while the app is open?** The beacon's
+  session id lasts one opening of the app (plaza §3), so a listener can follow a
+  phone for as long as it is open: the 2026-12-09 red team's finding, for that
+  span. Rotating it every few minutes would cut the trail, but every figure would
+  vanish and reappear as a stranger at each turn, and the square's smoothing
+  would start over. **Lean: keep one id per opening for now**, since there is no
+  ghost mode and a person on the plaza is visible by choice; rotate when silent
+  recognition between people who know each other (plaza §3, 2026-12-09) is built,
+  because then a turn need not lose anyone.
+
+- **Q206 — one person, several devices, without copying the person.** The
+  author: no more "share user"; give several devices the same capabilities.
+  **Lean: each device keeps its own key; my phone links my laptop face to face
+  and signs "this pin acts for me" (ML-DSA), revocable.** Tag keys then need a
+  secret of their own shared only among my linked devices, because they are
+  derived from the one seed today (plaza §6). Not in the next release.
+
+- **Q207 — a class of UI commands.** **Lean: in Void Maiz**, grown from the
+  config tier it already has (`view.*`): `ui go plaza`, `ui open card <id>`,
+  logged and scriptable for the CLI and the phone harness, never in the
+  document, never synced or undone. If a second device should see it, it is a
+  model command.
+
+- **Q208 — what networking still sits in Void Maiz.** **Lean: move the
+  Android radio Java (`MaizRadio.java`) and `http.hpp` to Void Hammer**, Maiz
+  forwarding as it did in October; `update.hpp` stays (an application behaviour
+  that uses http), `presence.hpp` and `netview.hpp` stay (how networking
+  looks), and `location.hpp` may follow positioning to Void Buzz later.
+
 - **Q196 — should CI build the Windows installer and the APKs?** (Opened
   2026-12-18, [distribution](/concepts/platform/distribution.md) §4b.) 0.5.5
   and 0.6.0 shipped with only what the runner builds (the Linux and macOS
@@ -2801,6 +2835,64 @@ settled it named. They are not a place to think out loud forever.
   structure does not depend on the words.
 
 # Decided
+
+## By the author, 2026-12-19 (reliability, measured)
+
+- **Q197 — where are the tiers' lines drawn?** (Opened 2026-12-19, [reliability](/concepts/platform/reliability.md) §1.)
+  Lean: 7 days, 90% in usual hours, 95% of 30 days, 99.5% on mains.
+  **2026-12-19: "we would need to back this with some research, then i'll let
+  you decide."** Decided from research (reliability §1a): Tor's directory
+  authorities measure relays the same way. Stable needs a weighted mean time
+  between failures of 7 days, Guard a weighted fractional uptime of 98%, both
+  decaying 0.95 per 12 hours. So `always` is Tor's Guard bar: 98% of 30 days, 7
+  days between stops, mains and awake, reachable from outside, rarely moving.
+  99.5% would refuse every home machine that restarts for updates. `dependable`
+  is 90% of 30 days, 12 hours between stops, at most about one network change a
+  day. `scheduled` is at least 10 usual hours a week, on 85% of them, at most
+  about three network changes a day. `unknown` lasts 7 days, because a schedule
+  is weekly. Built: `domain/reliability.cpp`, `tests/reliability_smoke.cpp`.
+- **Q198 — may a member publish what it observes of a server?** (Opened
+  2026-12-19, [reliability](/concepts/platform/reliability.md) §5.) Lean: no.
+  **2026-12-19: "some stuff is going to be exposed, but i don't want the
+  system itself to be completely exposed ... i would like to semi-host from my
+  laptop, and i don't want the whole world knowing my ip address and being
+  able to remote access my laptop. so for the most part, things stay quiet and
+  secret. however, hormiga people should be able to like, use a server? like
+  reticulum, because 'servers' are really just nodes in a larger mesh
+  network."** Observers do not publish (as leaned). The broader rule this sets
+  is *quiet by default*: a serving device is reached by its Reticulum
+  destination, never by an address written anywhere. Its address is in a
+  station line only for the people handed one. No published summary carries an
+  address, a network or an hour-by-hour record. An open port admits nobody: it
+  is the sync handshake, which proves the room. See reliability §5 and
+  [station](/concepts/platform/station.md), "A laptop or a desk as a host".
+- **Q199 — what does a personal device publish?** (Opened 2026-12-19, [reliability](/concepts/platform/reliability.md) §5.)
+  Lean: nothing unless turned on, then the tier alone. **2026-12-19: "with
+  bluetooth via plaza (also plaza should be asking devices for permission to
+  use bluetooth to discover other nearby devices), it should give away like,
+  name, device info, and some other basic things. but nothing that would ever
+  give access to anything."** Decided: in a database, a personal device
+  publishes nothing about its reliability. On the open plaza, its card (fetched,
+  never broadcast, [plaza](/concepts/sections/plaza.md) §3) carries a name, a
+  colour, an avatar, the device's kind (phone, laptop, desktop), what it can do,
+  and its tier when it serves. Never a key, an address or anything that admits.
+  Plaza asks for the Bluetooth permission (Android's Nearby devices) before it
+  looks. The radio already asks when it is switched on.
+- **Q200 — where does a published summary live?** (Opened 2026-12-19, [reliability](/concepts/platform/reliability.md) §4.)
+  **2026-12-19: "i'll let you decide."** Decided as leaned: in each database the
+  device holds or serves, as edges from its profile rune to that database's
+  `reliability` measure runes; nowhere else.
+- **Q201 — does mobility follow Reticulum's `roaming` interface mode?** (Opened
+  2026-12-19, [reliability](/concepts/platform/reliability.md) §2.) **2026-12-19:
+  "yes, i agree with your lean, and yes we should double check how networking
+  currently works."** Checked (reliability §1a). The reference expires a path
+  learned through a `roaming` interface after 6 hours, through an access point
+  after 1 day, and through any other after 7 days (`RNS/Transport.py`).
+  microReticulum, vendored by Void Palabra, does the same. Void Palabra
+  registers every interface as `gateway` and offers its host no way to choose.
+  So `reliability::reticulum_mode()` computes `roaming` for a device that
+  changes network more than three times a day, and Void Palabra needs a `mode`
+  on its interfaces before Hormiga can set it (the next step).
 
 ## By the author, 2026-12-09 (Hormiga Plaza, the second answers)
 

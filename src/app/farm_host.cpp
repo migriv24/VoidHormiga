@@ -2,6 +2,7 @@
 #include "app/farm_host.hpp"
 
 #include "app/app_internal.hpp" // the mantle names
+#include "app/reliability_log.hpp" // a serving device publishes how much it can be counted on
 #include "domain/chambers.hpp"   // the Assets, Network and Documents mantles
 #include "domain/date_query.hpp" // query_matches: the ONE tag+date matcher every renderer uses
 #include "platform/profile.hpp"
@@ -55,9 +56,8 @@ std::string today_iso() {
 #else
     localtime_r(&t, &tm);
 #endif
-    char b[16];
-    std::strftime(b, sizeof b, "%Y-%m-%d", &tm);
-    return b;
+    char b[64];
+    return std::strftime(b, sizeof b, "%Y-%m-%d", &tm) ? std::string(b) : std::string();
 }
 
 } // namespace
@@ -81,6 +81,24 @@ SelfFacts this_device(bool phone) {
     s.platform = HORMIGA_PLATFORM;
 #endif
     return s;
+}
+
+std::vector<std::string> network_self_commands(maiz::Core& core, const SelfFacts& self, bool with_use) {
+    namespace ch = hormiga::chambers;
+    const maiz::Scene net = project(core, ch::kNetwork);
+    const ch::Self me{self.fingerprint, self.username, self.color, self.device, self.platform, self.serves_local, today_iso()};
+    std::vector<std::string> cmds = ch::upsert_self(net, me);
+    const bool creating = !cmds.empty() && cmds.front().rfind("rune new profile ", 0) == 0;
+    /* and how much it can be counted on, when it serves (reliability.md §4):
+     * edges to six measure runes, written only when they moved; in the same
+     * batch as the profile itself the first time */
+    for (auto& c : hormiga::reliability::publish_commands(net, self.fingerprint, creating)) cmds.push_back(std::move(c));
+    if (with_use && !cmds.empty()) {
+        const auto names = mantle_names(core);
+        const bool has = std::find(names.begin(), names.end(), ch::kNetwork) != names.end();
+        cmds.insert(cmds.begin(), has ? std::string("use ") + ch::kNetwork : std::string("mantle new ") + ch::kNetwork);
+    }
+    return cmds;
 }
 
 std::vector<std::string> chamber_commands(maiz::Core& core, const std::filesystem::path& base,
@@ -118,8 +136,7 @@ std::vector<std::string> chamber_commands(maiz::Core& core, const std::filesyste
     section(ch::kDocuments, ch::reconcile_documents(project(core, ch::kDocuments), docs));
 
     // Network: this device, about itself
-    ch::Self me{self.fingerprint, self.username, self.color, self.device, self.platform, self.serves_local, today_iso()};
-    section(ch::kNetwork, ch::upsert_self(project(core, ch::kNetwork), me));
+    section(ch::kNetwork, network_self_commands(core, self, false));
 
     // Assets: every file beside the database, and every file a rune names
     auto size_of = [&](const std::string& rel) -> long long {
@@ -164,9 +181,8 @@ std::string in_days(int days) {
 #else
     localtime_r(&t, &tm);
 #endif
-    char b[16];
-    std::strftime(b, sizeof b, "%Y-%m-%d", &tm);
-    return b;
+    char b[64];
+    return std::strftime(b, sizeof b, "%Y-%m-%d", &tm) ? std::string(b) : std::string();
 }
 } // namespace
 

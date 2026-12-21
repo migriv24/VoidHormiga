@@ -20,13 +20,17 @@
  * thread pops from an outbox and pushes to an inbox, both under `rt.mu`.
  */
 #include "app/lan_internal.hpp"
+#include "app/reliability_log.hpp"  // the member's view of each server it dials
 
 #ifdef HORMIGA_HAVE_NET
 
 #include "voidpalabra/references.hpp"
 
+#include <cJSON.h>
+
 #include <sodium.h>
 
+#include <map>
 #include <system_error>
 #include <thread>
 
@@ -72,6 +76,30 @@ bool LanRuntime::net_open(HormigaApp& app) {
     if (!ok) {
         app.log.push_back({"error", "sync", "this database's sync record will not open: " + why});
         return false;
+    }
+    /* A JOINED DATABASE'S FIRST REPLICA starts from the host's history (the
+     * seed the copy carried), under this device's own new id, so a rune the
+     * host deleted between the copy and the first sync stays deleted
+     * (2026-12-20: until now only the 0.1.4 path read it, and a station never). */
+    if (bytes.empty()) {
+        const fs::path seed = hormiga::find_key_file(kSyncSeedFile, app.key_dirs());
+        std::error_code sec;
+        if (!seed.empty() && fs::is_regular_file(seed, sec)) {
+            voidpalabra::Doc d;
+            d.root = cJSON_Parse(slurp(seed).c_str());
+            std::string mwhy;
+            if (d.root && replica.merge(d, &mwhy) == voidpalabra::MergeResult::ok) {
+                app.log.push_back({"info", "sync", "the shared history starts from the host's (network replica)"});
+                /* saved before the seed goes: a replica opened again from disk
+                 * must not start empty once the seed is deleted */
+                const fs::path rf = maiz_replica_path(db);
+                fs::create_directories(rf.parent_path(), sec);
+                if (write_atomic(rf, replica.to_bytes())) fs::remove(seed, sec);
+            } else {
+                app.log.push_back({"warn", "sync", "the host's starting history was not usable" +
+                                                       (mwhy.empty() ? std::string() : ": " + mwhy)});
+            }
+        }
     }
 
     maiz::NetOptions o;
@@ -198,6 +226,22 @@ void LanRuntime::net_tick(HormigaApp& app, double now) {
     for (const auto& n : rt.net->take_notes()) {
         app.log.push_back({n.level, "sync", n.link.empty() ? n.text : n.text + " (" + n.link + ")"});
         if (trace) std::fprintf(stderr, "[%s] sync: %s (%s)\n", n.level.c_str(), n.text.c_str(), n.link.c_str());
+    }
+    /* A STATION NAMES ITS CONFLICTS (2026-12-20): nobody sits at a station to
+     * open the conflict panel, so its log says where each one is: the mantle,
+     * the rune's name and the field, never the values. Once per change. */
+    if (rt.station_mode.load()) {
+        static std::map<const LanRuntime*, std::string> shown;
+        std::string sig;
+        const auto rows = rt.net->conflicts();
+        for (const auto& c : rows) sig += c.id + ";";
+        if (shown[&rt] != sig) {
+            shown[&rt] = sig;
+            for (const auto& c : rows)
+                app.log.push_back({"warn", "sync", "conflict: " + c.kind + " in " + c.mantle + ", " +
+                                                       (c.rune_name.empty() ? c.rune : c.rune_name) + " " + c.field +
+                                                       " (" + std::to_string(c.sides.size()) + " sides)"});
+        }
     }
     if (rt.net->take_spliced()) {
         ++rt.spliced;  // a station writes its document when this moves
@@ -459,7 +503,7 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
         rt.exchange_started[fp] = now;
         std::thread(net_dial, app.lan, keys, a,
                     a.sync_port > 0 ? a.sync_port : hormiga::collab::kMemberSyncPort, 6, std::string(),
-                    std::string())
+                    std::string(), std::string("lan"))
             .detach();
     }
 
@@ -482,7 +526,7 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
         a.user = st.label.empty() ? "the station " + st.host : st.label;
         a.address = st.host;
         std::thread(net_dial, app.lan, keys, a, st.port > 0 ? st.port : hormiga::collab::kMemberSyncPort, 1,
-                    st.public_key, st.kem)
+                    st.public_key, st.kem, std::string("station"))
             .detach();
     }
 }
@@ -491,7 +535,7 @@ void LanRuntime::net_links(HormigaApp& app, double now) {
  * bytes until the round goes quiet. Nothing here touches `Network`. */
 void LanRuntime::net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys,
                           hormiga::lan::Activity peer, int port, int tries, std::string pin,
-                          std::string kem_pin) {
+                          std::string kem_pin, std::string kind) {
     hormiga::sync::Session s;
     std::string pk, sas, err;
     /* PATIENTLY, for a peer on the LAN: until 0.5.2 its listener rebound
@@ -508,6 +552,7 @@ void LanRuntime::net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair
     }
     const std::string link = peer.fingerprint;
     auto failed = [&](const std::string& line) {
+        hormiga::reliability::note_seen(link, kind, false);  // this member's view (reliability.md §2)
         std::lock_guard<std::mutex> lk(rt->mu);
         rt->thread_log.push_back({"warn", line});
         rt->link_io.erase(link);
@@ -526,6 +571,7 @@ void LanRuntime::net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair
         return failed("sync: " + peer.user + " was not let in: " + why + " - nothing sent");
     }
     s.keep_alive();
+    hormiga::reliability::note_seen(link, kind, true);
     {
         std::lock_guard<std::mutex> lk(rt->mu);
         rt->reach_backoff.erase(link);
@@ -621,6 +667,7 @@ void LanRuntime::net_listen(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPa
             }
             carried->release_slot();  // proven: no longer counted as a handshake
             carried->keep_alive();
+            hormiga::reliability::note_inbound(from);  // from beyond the LAN: reachable (reliability.md §2)
             {
                 std::lock_guard<std::mutex> lk(rt->mu);
                 rt->thread_log.push_back(

@@ -1,10 +1,17 @@
 /* main/plaza_verbs.cpp — see plaza_verbs.hpp, and okf/concepts/sections/plaza.md.
  *
- *   plaza me [--json]                         the card I show, and my pin
+ *   plaza me [--json]                         the card I show, and my pin (as words)
+ *   plaza pin [--hex] [--json]                my pin, as twelve words (or the 32 hex)
+ *   plaza look [--json]                       how I am drawn: head, shirt, pattern, its colour
+ *   plaza look set [head=N] [shirt=N] [pattern=NAME|N] [pattern-color=N]   the maker, typed
+ *   plaza look reset                          grown from my pin again
+ *   plaza device phone|tablet|laptop|desktop|auto   what this device is, on the plaza
+ *   plaza tag new <label> --local             a tag only I see: never sent, no token
  *   plaza book [--json]                       everything in the book
  *   plaza tag new <label> [--color #rrggbb]   a tag I can give
  *   plaza tag retire <label>                  every token of it stops verifying
  *   plaza give <label> <pin> [--name <note>] [--dry-run]   give it, saying first what it opens
+ *                                             (a pin: its twelve words, or the 32 hex)
  *   plaza take-back <label> <pin>
  *   plaza grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] [--and-new]
  *                                             `*` is the databases here now; --and-new keeps it open to later ones (Q190)
@@ -27,6 +34,9 @@
 #include "sync/peer.hpp"
 #include "sync/plaza_token.hpp"
 #include "sync/sign.hpp"
+#include "sync/pin_words.hpp"
+#include "domain/look.hpp"
+#include "render/avatar.hpp"  // person_seed
 
 #include "json.hpp"
 
@@ -123,7 +133,7 @@ std::vector<DeviceDatabase> device_databases() {
 
 struct Flags {
     std::vector<std::string> pos;
-    bool json = false, dry_run = false, and_new = false;
+    bool json = false, dry_run = false, and_new = false, local = false, hex = false;
     std::string color, name, right, except;
     std::string bad;
 };
@@ -139,6 +149,8 @@ Flags parse(int argc, char** argv, int from) {
         if (a == "--json") f.json = true;
         else if (a == "--dry-run") f.dry_run = true;
         else if (a == "--and-new") f.and_new = true;
+        else if (a == "--local") f.local = true;
+        else if (a == "--hex") f.hex = true;
         else if (a == "--color") val(f.color);
         else if (a == "--name") val(f.name);
         else if (a == "--right") val(f.right);
@@ -168,7 +180,7 @@ json book_json(const pz::Book& b) {
     for (const auto& t : b.tags) {
         int holders = 0;
         for (const auto& g : b.gifts) holders += g.tag_id == t.id && !g.revoked;
-        tags.push_back({{"label", t.label}, {"color", t.color}, {"epoch", t.epoch}, {"holders", holders}});
+        tags.push_back({{"label", t.label}, {"color", t.color}, {"epoch", t.epoch}, {"holders", holders}, {"local", t.local}});
     }
     auto label_of = [&](const std::string& id) {
         const pz::Tag* t = b.tag_by_id(id);
@@ -185,8 +197,15 @@ json book_json(const pz::Book& b) {
     return {{"tags", tags}, {"gifts", gifts}, {"grants", grants}, {"given_to_me", given}};
 }
 
+std::string look_seed(const hormiga::profile::Profile& p, const std::string& pin) {
+    /* the same seed the figure is grown from on every screen */
+    return hormiga::avatar::person_seed(pin, p.username, p.color);
+}
+std::string look_of(const hormiga::profile::Profile& p) { return p.look.empty() ? std::string("grown") : p.look; }
+
 int usage() {
-    std::cerr << "  usage: voidhormiga-cli plaza me | book | tags | tag new <label> [--color #rrggbb] |\n"
+    std::cerr << "  usage: voidhormiga-cli plaza me | pin [--hex] | look [set k=v ...|reset] | device <kind> |\n"
+                 "         book | tags | tag new <label> [--color #rrggbb] [--local] |\n"
                  "         tag retire <label> | give <label> <pin> [--name <note>] [--dry-run] | take-back <label> <pin> |\n"
                  "         grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] [--and-new] |\n"
                  "         ungrant <label> --right <right> | access <pin> | who <db> | databases   (each takes --json)\n";
@@ -210,11 +229,13 @@ int plaza_verbs_main(int argc, char** argv) {
         const std::string sign_pin = hormiga::sync::sign::pin_of(hormiga::sync::sign::public_of(p.sign_secret));  // Q191
         if (f.json) {
             std::cout << json{{"name", hormiga::profile::display_name(p)}, {"color", p.color}, {"pin", pin},
-                              {"sign_pin", sign_pin}}.dump(2)
+                              {"pin_words", hormiga::pinwords::pin_as_words(pin)}, {"sign_pin", sign_pin},
+                              {"look", look_of(p)}, {"device", p.device.empty() ? "auto" : p.device}}.dump(2)
                       << '\n';
         } else {
             std::cerr << "  " << hormiga::profile::display_name(p) << " (" << p.color << ")\n"
-                      << "  pin: " << pin << "\n"
+                      << "  pin: " << hormiga::pinwords::pin_as_words(pin) << "\n"
+                      << "       " << pin << "\n"
                       << "  signing key: " << (sign_pin.empty() ? std::string("(none yet)") : sign_pin)
                       << " (ML-DSA-65 + Ed25519)\n"
                       << "  (the pin is what someone gives a tag to; a name anyone can copy)\n";
@@ -222,8 +243,93 @@ int plaza_verbs_main(int argc, char** argv) {
         return 0;
     }
 
+    /* ── my pin as words, my look, my device: the profile, not the book ── */
+    if (verb == "pin" || verb == "look" || verb == "device") {
+        std::string err;
+        auto p = hormiga::profile::load_or_create(&err);
+        if (p.kem_public.empty()) return fail(err.empty() ? "this device has no profile key yet" : err, f.json);
+        const std::string pin = hormiga::sync::kem_fingerprint_of(p.kem_public);
+        if (verb == "pin") {
+            const std::string words = hormiga::pinwords::pin_as_words(pin);
+            if (f.json) std::cout << json{{"pin", pin}, {"words", words}}.dump(2) << '\n';
+            else std::cout << (f.hex ? pin : words) << '\n';
+            return 0;
+        }
+        if (verb == "device") {
+            if (f.pos.size() != 1) return fail("say: plaza device phone|tablet|laptop|desktop|auto", f.json);
+            const std::string k = f.pos[0];
+            if (k != "auto" && k != "phone" && k != "tablet" && k != "laptop" && k != "desktop")
+                return fail("a device is phone, tablet, laptop, desktop, or auto (guessed)", f.json);
+            p.device = k == "auto" ? std::string() : k;
+            if (!hormiga::profile::save(p, &err)) return fail(err, f.json);
+            if (f.json) std::cout << json{{"ok", true}, {"device", k}}.dump() << '\n';
+            else std::cerr << "  on the plaza this device is shown as a " << k << '\n';
+            return 0;
+        }
+        // look
+        hormiga::avatar::PersonLook L;
+        const bool chosen = hormiga::avatar::look_from_hex(p.look, L);
+        if (!chosen) L = hormiga::avatar::look_from_seed(look_seed(p, pin));
+        if (!f.pos.empty() && f.pos[0] == "reset") {
+            p.look.clear();
+            if (!hormiga::profile::save(p, &err)) return fail(err, f.json);
+            std::cerr << "  your figure is grown from your pin again\n";
+            return 0;
+        }
+        if (!f.pos.empty() && f.pos[0] == "set") {
+            for (std::size_t i = 1; i < f.pos.size(); ++i) {
+                const std::string& kv = f.pos[i];
+                const auto eq = kv.find('=');
+                if (eq == std::string::npos) return fail("each change is key=value: " + kv, f.json);
+                const std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
+                const bool num = !v.empty() && v.find_first_not_of("0123456789") == std::string::npos && v.size() < 4;
+                const int n = num ? std::stoi(v) : -1;
+                if (k == "head" && num && n < hormiga::avatar::kHeadColors) L.head = n;
+                else if (k == "shirt" && num && n < hormiga::avatar::kShirtColors) L.shirt = n;
+                else if (k == "pattern-color" && num && n < hormiga::avatar::kShirtColors) L.pattern_color = n;
+                else if (k == "pattern" && num && n < hormiga::avatar::kPatterns) L.pattern = n;
+                else if (k == "pattern" && hormiga::avatar::pattern_by_name(v) >= 0) L.pattern = hormiga::avatar::pattern_by_name(v);
+                else
+                    return fail("unknown " + kv + ": head=0-" + std::to_string(hormiga::avatar::kHeadColors - 1) + ", shirt=0-" +
+                                    std::to_string(hormiga::avatar::kShirtColors - 1) +
+                                    ", pattern=plain|stripes|dots|chevron|band|diagonal|diamond|split, pattern-color=0-" +
+                                    std::to_string(hormiga::avatar::kShirtColors - 1),
+                                f.json);
+            }
+            p.look = hormiga::avatar::look_hex(L);
+            if (!hormiga::profile::save(p, &err)) return fail(err, f.json);
+        } else if (!f.pos.empty() && f.pos[0] != "show") {
+            return usage();
+        }
+        if (f.json) {
+            std::cout << json{{"head", L.head}, {"shirt", L.shirt}, {"pattern", hormiga::avatar::pattern_name(L.pattern)},
+                              {"pattern_color", L.pattern_color}, {"hex", hormiga::avatar::look_hex(L)},
+                              {"chosen", chosen || (!f.pos.empty() && f.pos[0] == "set")}}.dump(2)
+                      << '\n';
+        } else {
+            std::cerr << "  head " << L.head << ", shirt " << L.shirt << ", " << hormiga::avatar::pattern_name(L.pattern)
+                      << " in " << L.pattern_color << (chosen || (!f.pos.empty() && f.pos[0] == "set") ? "" : " (grown from your pin)")
+                      << '\n';
+        }
+        return 0;
+    }
+
     maiz::Core c = open_book();
     const pz::Book b = pz::book_of(c);
+    /* a person named by their pin: the twelve words, or the 32 hex */
+    auto pin_arg = [&](std::size_t i) -> bool {
+        if (i >= f.pos.size()) return true;
+        std::string why;
+        const std::string pin = hormiga::pinwords::pin_from_typed_words(f.pos[i], &why);
+        if (pin.empty()) {
+            f.bad = why;
+            return false;
+        }
+        f.pos[i] = pin;
+        return true;
+    };
+    if ((verb == "give" || verb == "take-back") && f.pos.size() == 2 && !pin_arg(1)) return fail(f.bad, f.json);
+    if (verb == "access" && f.pos.size() == 1 && !pin_arg(0)) return fail(f.bad, f.json);
 
     if (verb == "book" || verb == "tags") {
         const json j = book_json(b);
@@ -255,7 +361,8 @@ int plaza_verbs_main(int argc, char** argv) {
     if (verb == "tag" && f.pos.size() == 2 && f.pos[0] == "new") {
         const std::string id = hormiga::sync::plaza::new_tag_id();
         if (id.empty()) return fail("no randomness (libsodium did not start)", f.json);
-        return change(c, pz::new_tag(b, id, f.pos[1], f.color, today()), "made the tag \"" + f.pos[1] + "\"",
+        return change(c, pz::new_tag(b, id, f.pos[1], f.color, today(), f.local),
+                      "made the tag \"" + f.pos[1] + "\"" + (f.local ? " (local: only you see it; it is never sent)" : ""),
                       f.json);
     }
     if (verb == "tag" && f.pos.size() == 2 && f.pos[0] == "retire")

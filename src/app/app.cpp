@@ -2659,13 +2659,6 @@ void HormigaApp::frame() {
             if (ImGui::MenuItem("Quit") && on_quit) on_quit();
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("View")) {
-            if (ImGui::MenuItem(light_mode ? "Dark mode" : "Light mode")) {
-                light_mode = !light_mode;
-                apply_theme();
-            }
-            ImGui::EndMenu();
-        }
         if (ImGui::BeginMenu("Windows")) { // closed panels come back here
             ImGui::MenuItem("Data", nullptr, &sec_open[Data]);
             ImGui::MenuItem("Builder", nullptr, &sec_open[Builder]);

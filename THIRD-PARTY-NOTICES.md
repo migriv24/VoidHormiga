@@ -15,6 +15,7 @@ code it covers. This file is an index; those license texts are authoritative.
 | BLAKE3 | `vendor/blake3/` | CC0 — `LICENSE-CC0.txt` |
 | Lucide icons | `vendor/icons/` | ISC — `LICENSE-lucide.txt` |
 | QR Code generator (Project Nayuki) | `vendor/qrcodegen/` | MIT — `LICENSE.txt` |
+| BIP-0039 English word list (pins as words) | `vendor/bip39/` | MIT — `LICENSE` |
 | Inter, Source Serif, Space Grotesk, Lato, JetBrains Mono | `vendor/fonts/` | SIL Open Font License — `OFL-*.txt` |
 | Font Awesome Free | `vendor/fonts/` | `LICENSE.md` |
 

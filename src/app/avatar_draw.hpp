@@ -1,4 +1,4 @@
-/* ui/avatar_draw.hpp — draws render/avatar.hpp's ant and box with ImDrawList.
+/* app/avatar_draw.hpp — draws render/avatar.hpp's ant and box with ImDrawList.
  *
  * `draw_ant` fills a disc of the person's colour and draws their ant on it;
  * `draw_station` a rounded square and its crate. Both take the square they fill
@@ -10,6 +10,8 @@
 #include "render/avatar.hpp"
 
 #include "imgui.h"
+#include <algorithm>
+#include <vector>
 
 namespace hormiga::avatar {
 
@@ -46,6 +48,39 @@ inline void draw_station(ImDrawList* dl, float x, float y, float size, ImU32 col
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + size, y + size), color, size * 0.22f);
     const ImVec2 c(x + size * 0.5f, y + size * 0.5f);
     draw_prims(dl, box_shape(box_look(seed)), c, size * 0.5f * 0.72f, IM_COL32(255, 255, 255, 235), color);
+}
+
+/* A person (2026-12-20): head and shoulders in their look's colours, the
+ * shirt's pattern on it. No disc behind: the figure stands on whatever it is
+ * drawn on (the plaza's ground, a card). `size` is the square it fills. */
+inline ImU32 rgb_u32(unsigned v, int alpha = 255) {
+    return IM_COL32((v >> 16) & 255, (v >> 8) & 255, v & 255, alpha);
+}
+inline void draw_person(ImDrawList* dl, float x, float y, float size, const PersonLook& L, float alpha = 1.0f) {
+    const float half = size * 0.5f;
+    const ImVec2 c(x + half, y + half);
+    const int a = (int)(255 * std::max(0.0f, std::min(1.0f, alpha)));
+    const ImU32 col[4] = {rgb_u32(head_rgb(L.head), a), rgb_u32(shirt_rgb(L.shirt), a),
+                          rgb_u32(shirt_rgb(L.pattern_color), a), IM_COL32(0, 0, 0, a * 60 / 255)};
+    const float line = std::max(1.0f, size * 0.02f);
+    for (const Shape& s : person_shape(L)) {
+        const ImVec2 p(c.x + s.x * half, c.y + s.y * half);
+        if (s.kind == Shape::Disc) {
+            dl->AddCircleFilled(p, s.r * half, col[s.slot & 3], 32);
+            if (s.slot == 0) dl->AddCircle(p, s.r * half, col[3], 32, line);
+        } else if (s.kind == Shape::HalfDisc) {
+            dl->PathClear();
+            dl->PathArcTo(p, s.r * half, 3.14159265f, 2.0f * 3.14159265f, 32);
+            dl->PathFillConvex(col[s.slot & 3]);
+            dl->PathArcTo(p, s.r * half, 3.14159265f, 2.0f * 3.14159265f, 32);
+            dl->PathStroke(col[3], ImDrawFlags_Closed, line);
+        } else if (s.pts.size() >= 6) {
+            std::vector<ImVec2> v;
+            v.reserve(s.pts.size() / 2);
+            for (std::size_t i = 0; i + 1 < s.pts.size(); i += 2) v.emplace_back(c.x + s.pts[i] * half, c.y + s.pts[i + 1] * half);
+            dl->AddConvexPolyFilled(v.data(), (int)v.size(), col[s.slot & 3]);
+        }
+    }
 }
 
 } // namespace hormiga::avatar

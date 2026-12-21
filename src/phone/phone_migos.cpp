@@ -27,7 +27,7 @@
 #include "phone/phone_ui.hpp"
 
 #include "app/lan_internal.hpp" // lan_detail::now_seconds: the link threads' clock
-#include "ui/avatar_draw.hpp"     // a station is a box
+#include "app/avatar_draw.hpp"     // a station is a box
 #include "voidmaiz/radio.hpp"      // RadioAccess, for the switches
 
 #include <cfloat>

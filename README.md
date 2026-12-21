@@ -23,7 +23,7 @@ seen by all the others, on every member's device.
 | **Hormiga Calendar** | Events and tasks: month, week and day views, tasks you can put in order, filters that show or hide. |
 | **Hormiga Maps** | The organization's territory: a map with layers and shapes you draw to tag what falls inside. |
 | **Hormiga Notes** | Notes in markdown, with `[[links]]` to anything in the database and a daily note for each day of the calendar. |
-| **Hormiga Plaza** | The hub for your databases and the people you share them with: your card, the tags you give people, and which databases each tag opens, and with what right. |
+| **Hormiga Plaza** | Who is around you, as figures on a square, over Bluetooth (in testing since 0.8.0); the tags you give people and which databases each tag opens, with what right; your databases, and your pin as twelve words. |
 | **Hormiga Pagina** | Documents: pages written in a prose editor whose words can point at anything in the database. |
 | **Hormiga Server** | A machine that never sleeps: it keeps an organization's database in sync for members in other places, and hosts its websites. Part of `voidhormiga-cli`, on Windows and Linux. |
 

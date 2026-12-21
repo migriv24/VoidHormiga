@@ -51,6 +51,11 @@ struct SelfFacts {
     bool serves_local = true;
 };
 SelfFacts this_device(bool phone); // from the profile on disk: the first boot already has its fingerprint
+/* This device's profile rune in the `network` mantle, and its published
+ * reliability when it serves: only what changed. `with_use` puts the `use`
+ * (or `mantle new`) first, for a caller that dispatches them alone (`server
+ * run`, hourly); chamber_commands adds its own. */
+std::vector<std::string> network_self_commands(maiz::Core& core, const SelfFacts& self, bool with_use);
 std::vector<std::string> chamber_commands(maiz::Core& core, const std::filesystem::path& base,
                                           const std::vector<std::filesystem::path>& also, const SelfFacts& self,
                                           const std::string& back);

@@ -29,14 +29,8 @@ void HormigaApp::draw_settings() {
     if (!show_settings) return;
     if (ImGui::Begin("Settings", &show_settings)) {
         ImGui::SeparatorText("Appearance");
-        bool light = light_mode;
-        if (ImGui::RadioButton("Light", light)) light = true;
-        ImGui::SameLine();
-        if (ImGui::RadioButton("Dark", !light)) light = false;
-        if (light != light_mode) {
-            light_mode = light;
-            apply_theme();
-        }
+        // no Light/Dark choice for now (2026-12-20, the author: "no dark mode for
+        // now"); the theme code stays, light is what everyone gets
         // the member is the slider's storage (persists across frames — the
         // snap-back fix); the theme + config-set land once on release
         ImGui::SetNextItemWidth(180);
@@ -228,6 +222,11 @@ void HormigaApp::draw_settings() {
             }
             ImGui::EndPopup();
         }
+
+        /* ADVANCED (2026-12-20): log out, moved off the Profile (the author:
+         * "logging out should be hidden in an advance settings tab"). */
+        ImGui::Spacing();
+        if (ImGui::CollapsingHeader(ICON_FA_SCREWDRIVER_WRENCH "  Advanced")) LanRuntime::draw_log_out(*this);
     }
     ImGui::End();
 }

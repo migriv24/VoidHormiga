@@ -735,7 +735,7 @@ maiz::HostApp build_app() {
         if (op == "profile" || op == "lan-offers" || op == "lan-share" || op == "lan-join" ||
             op == "lan-stay" || op == "home" || op == "lan-remove-member" || op == "lan-leave" ||
             op == "lan-members" ||
-            op == "lan-station" || op == "station-run" || op == "rns-entry") {
+            op == "lan-station" || op == "station-run" || op == "rns-entry" || op == "plaza-near") {
             // LAN sharing: the windows' own runtime (app/lan_cli.cpp; lan-sharing.md)
             if (!g_core) return {};
             HormigaApp app;
@@ -1086,14 +1086,11 @@ maiz::HostApp build_app() {
          "OVERWRITES THE DATABASE with the backup's contents. What is in the "
          "file now is gone, and nothing in this application can bring it back"},
         {"translation-report",
-         "How much of this database exists in each language, and a replayable "
-         "script that closes the gap. Args: [<lang>] (default: every language "
-         "but the first). Writes exports/translate-<lang>.hormiga with the "
-         "source text already in place - edit the values and replay it with "
-         "`--script --atomic`.",
-         true,
-         "reads the database and writes one script file beside it; changes "
-         "nothing in the model and sends nothing anywhere"},
+         "How much of this database exists in each language, and a replayable script that closes the gap. Args: "
+         "[<lang>] (default: every language but the first). Writes exports/translate-<lang>.hormiga with the "
+         "source text already in place - edit the values and replay it with `--script --atomic`.",
+         true, "reads the database and writes one script file beside it; changes nothing in the model and sends "
+         "nothing anywhere"},
         {"profile", "This computer's profile: username, colour, key, device facts. "
          "Args: [username <name>] [color <#rrggbb>].", true,
          "reads, and with arguments rewrites, the profile file; sends nothing"},
@@ -1103,6 +1100,8 @@ maiz::HostApp build_app() {
          false, "announces the database's name here; with `approve` asks you to TYPE the code the "
          "joiner's screen shows, then SENDS the database, its files and the Antfarm's keys, sealed; "
          "`approve-unverified` sends them to whoever asks first (a test machine only)"},
+        {"plaza-near", "Who is around me on the plaza (Bluetooth), roughly where. Args: [seconds] [json].", false,
+         "beacons this device's card (name, figure, kind; never a key or database) for the seconds given; needs a radio"},
         {"lan-stay", "Stay present and keep in sync with the members here. Args: [seconds].",
          false, "announces presence sealed to the room and exchanges this database with members "
          "who are present; writes their changes into it"},

@@ -76,6 +76,10 @@ struct Request {
 
 }  // namespace hormiga::lan
 
+namespace maiz {
+class RadioPlatform;
+}
+
 struct LanRuntime {
     // ── who is at this computer ─────────────────────────────────────────────
     hormiga::profile::Profile me;
@@ -248,6 +252,10 @@ struct LanRuntime {
     struct RadioState;                   // lan_radio.cpp
     std::shared_ptr<RadioState> radio;   // made when a radio is first switched on
     static bool radio_available();       // this build carries Reticulum and a radio is installed
+    /* The radio itself (installing the desktop stand-in from HORMIGA_SIM_RADIO
+     * or HORMIGA_SIM_BEACON when asked), for the open plaza's beacon
+     * (app/plaza_live.cpp). Null where there is none. */
+    static maiz::RadioPlatform* radio_platform(HormigaApp& app);
     static int radio_access(HormigaApp& app, int kind);   // maiz::RadioAccess
     static bool radio_switch(HormigaApp& app, int kind, bool on, std::string* why);
     static bool radio_on(HormigaApp& app, int kind);
@@ -377,7 +385,7 @@ struct LanRuntime {
                          const std::string& link, double until);
     static void net_dial(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys,
                          hormiga::lan::Activity peer, int port, int tries = 6, std::string pin = {},
-                         std::string kem_pin = {});
+                         std::string kem_pin = {}, std::string kind = "lan");
     static void net_listen(std::shared_ptr<LanRuntime> rt, hormiga::sync::KeyPair keys, int port);
 #endif
 
@@ -395,8 +403,10 @@ struct LanRuntime {
     static void draw_discover(HormigaApp& app);
     static void draw_discover_body(HormigaApp& app);  // also the phone's Together screen
     static void draw_profile_body(HormigaApp& app);   // also the phone's Me screen
+    static void draw_look_maker(HormigaApp& app);     // the figure, chosen: the profile's top
+    static void draw_log_out(HormigaApp& app);        // Settings > Advanced, on both front-ends
     static void draw_request(HormigaApp& app);
-    /* A person's picture or, without one, their ant on their colour (ui/avatar_draw.hpp). */
+    /* A person's picture or, without one, their ant on their colour (app/avatar_draw.hpp). */
     static void draw_avatar(HormigaApp& app, const std::string& png_path, const std::string& name,
                             const std::string& color, float x, float y, float size);
     /* Highlighting (lan-sharing.md §6): marks on the last-drawn list row, and

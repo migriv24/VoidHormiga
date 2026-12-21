@@ -2,6 +2,7 @@
  * backends around HormigaApp. Platform glue only; the application lives in
  * app.cpp (the app/platform split, DESIGN.md §9). */
 #include "app/app.hpp"
+#include "app/reliability_log.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -750,6 +751,7 @@ int main(int argc, char** argv) {
     }
 
     app.shutdown(); // save on close — no silent data loss
+    hormiga::reliability::clean_stop(); // closing the window is a shutdown, not a crash
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();

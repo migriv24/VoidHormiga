@@ -28,6 +28,12 @@ reserved for Void Palabra's authored deltas
 (`plans/internet-and-trust-2026-12-03.md` §3). It is a value in the
 configuration and nothing else yet.
 
+**How much a station can be counted on is measured, not assumed**
+([reliability](/concepts/platform/reliability.md), 2026-12-19): a station is a device whose role is holder or
+reference point, and "reliable" is its measured tier, dependable or always.
+A station that keeps going down is an unreliable server: `server status` and
+`server doctor` say so (built 2026-12-19), as a warning, never a refusal.
+
 An organization on a station is a **tenant**: a name (`[a-z0-9-]`), a sync
 port, a [profile](#profiles), a custody setting, and its sites.
 
@@ -266,6 +272,67 @@ its profile ([Q166](/developer_questions.md)); members reach it today because
 both sides hold the room.
 
 The phases: `plans/reticulum-everywhere-2026-12-07.md`.
+
+# A laptop or a desk as a host (2026-12-19)
+
+The author: *"i'm going to get ready for port forwarding on this device soon,
+and will want hormiga server to host my personal database from my laptop.
+though of course, the laptop isn't very reliable. i also have a PC."* A
+station need not be a machine that never sleeps. Any machine that runs `server
+run` is one, and how much members can count on it is measured
+([reliability](/concepts/platform/reliability.md)), not assumed. So a laptop is
+a server whose tier will say *occasional* or *scheduled*, and a desk PC that
+stays on may earn *dependable*. A station publishes that tier and its six numbers into
+the database it holds (reliability §4, since 2026-12-20), never its address,
+and its hours only if its person runs `voidhormiga-cli reliability publish
+hours on`: on a laptop, a station's hours are its person's routine.
+
+**One machine, two copies, two identities.** On a laptop that also runs the
+app, the server keeps its own copy of the database and its own profile under
+the organization's folder, and the app syncs with it like any member. The two
+are never one file written by two programs. Since 2026-12-19 `server run` uses
+that profile in a terminal too, not only as a service. Before, a `server run`
+in a terminal took the person's own profile, and with it the app's key. The
+transcript, with `--root` keeping everything in a folder the person owns (no
+administrator needed):
+
+```sh
+R=~/hormiga-host     # or %LOCALAPPDATA%\hormiga-host on Windows
+voidhormiga-cli server --root $R tenant add personal --custody host
+# the app shares (Share database > Share over local network); the server joins it on this machine:
+HORMIGA_PROFILE_DIR=$R/var/lib/voidhormiga/personal/profile \
+  voidhormiga-cli effect lan-join 127.0.0.1 47733 $R/var/lib/voidhormiga/personal/db
+#   a person compares the two short codes and presses Allow
+voidhormiga-cli server --root $R adopt personal $R/var/lib/voidhormiga/personal/db/<name>.miga
+voidhormiga-cli server --root $R run      # prints the line members add; stop with Ctrl+C
+```
+
+(With `--root` the layout is the Linux one under that folder, on every system.)
+
+**Being reached, quietly (Q198).** There are two ways, and the quieter is the
+default:
+
+1. **By destination, with no port forwarded.** The server dials a Reticulum
+   entry point and is reached through the mesh by members who hold the room
+   ([network posture](/concepts/foundation/network-posture.md)). Nobody learns
+   its address. Its reach measures 0.5. The entry point can be the
+   author's own PC if that one forwards a port.
+2. **By a forwarded port.** Forward the organization's sync port (47734, `server
+   status` prints it) on the router to the laptop. Give the station line
+   `server run` prints, with the public name or address, **only to the people
+   who should sync**. A dynamic-DNS name keeps the line valid when the address
+   changes. What answers on that port is the sync handshake. It pins the
+   server's whole key, proves the room before any data moves, and is not a
+   remote shell: it opens nothing else on the laptop. Anyone who scans the
+   address sees a port that refuses them. Its reach measures 0.7.
+
+Nothing in either way writes the address into a database, a card or an
+announce. On Windows the first `server run` asks the firewall to let the port
+in. On a laptop, Windows' own sleep is what lowers its tier, and `server
+doctor` says so (*"held back by: sleeps 2 times a day"*).
+
+**Not yet verified end to end** on two machines across the internet (as
+above, "Verified, and not").
 
 # Not built yet
 

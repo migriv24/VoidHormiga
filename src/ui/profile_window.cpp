@@ -11,13 +11,25 @@
  * dispatcher commands -- the journal travels with a shared database, and a
  * replayed `set username` would rewrite the other member's profile. Whether
  * device-level settings get a journal of their own is a developer question.
+ *
+ * 2026-12-20: the figure's maker heads it (the author: "the profile screen ...
+ * should be a lot more userfriendly ... inspiration from the mii maker"), the
+ * pin is shown as twelve words, and log out moved to Settings > Advanced
+ * ("logging out should be hidden in an advance settings tab").
  */
 #include "voidmaiz/mobile.hpp" // dim_wrapped: hints that wrap, on a phone and in a narrow window
 #include "app/app_internal.hpp"
+#include "app/avatar_draw.hpp"   // draw_person: the maker's figures
 #include "app/lan_share.hpp"
+#include "app/plaza_device.hpp"  // my_pin
+#include "app/plaza_live.hpp"    // my_look
+#include "sync/pin_words.hpp"    // the pin as words
+#include "sync/plaza_token.hpp"  // new_tag_id: sixteen random bytes for "Surprise me"
 #include "IconsFontAwesome6.h"
 
+#include <algorithm>
 #include <cstring>
+#include <functional>
 
 void LanRuntime::draw_profile(HormigaApp& app) {
     ImGui::SetNextWindowSize(ImVec2(470, 560), ImGuiCond_FirstUseEver);
@@ -33,27 +45,8 @@ void LanRuntime::draw_profile_body(HormigaApp& app) {
                             : "You, on this computer. The same for every database you open.");
     ImGui::Spacing();
 
-    // ── picture ──────────────────────────────────────────────────────────────
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    draw_avatar(app, hormiga::profile::avatar_path(rt.me).string(),
-                rt.me.username.empty() ? "?" : rt.me.username, rt.me.color, at.x, at.y, 76);
-    ImGui::Dummy(ImVec2(76, 76));
-    ImGui::SameLine();
-    ImGui::BeginGroup();
-    if (app.on_pick_file && ImGui::Button("Choose a picture...")) { // only where there is a file dialog
-        const std::string picked = app.on_pick_file("");
-        std::string err;
-        if (!picked.empty() && !hormiga::profile::set_avatar(rt.me, picked, &err)) app.toast(err, true);
-        else if (!picked.empty()) app.log.push_back({"info", "profile", "picture set from " + picked});
-        rt.members_read_at = -100.0;
-    }
-    if (!rt.me.avatar.empty() && ImGui::Button("Use the default picture")) {
-        std::string err;
-        if (hormiga::profile::set_avatar(rt.me, {}, &err))
-            app.log.push_back({"info", "profile", "picture reset to the default"});
-    }
-    maiz::dim_wrapped("Without a picture, your initial\non your colour is shown.");
-    ImGui::EndGroup();
+    draw_look_maker(app); // the figure others see on the plaza
+    ImGui::Spacing();
 
     // ── username ─────────────────────────────────────────────────────────────
     ImGui::SeparatorText("Username");
@@ -104,6 +97,30 @@ void LanRuntime::draw_profile_body(HormigaApp& app) {
                            "to yours, and no two people are shown in the same colour.",
                            shown.c_str());
 
+    // ── picture: shown where people work together (the presence strip) ──────
+    ImGui::SeparatorText("Picture");
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    draw_avatar(app, hormiga::profile::avatar_path(rt.me).string(),
+                rt.me.username.empty() ? "?" : rt.me.username, rt.me.color, at.x, at.y, 76);
+    ImGui::Dummy(ImVec2(76, 76));
+    ImGui::SameLine();
+    ImGui::BeginGroup();
+    if (app.on_pick_file && ImGui::Button("Choose a picture...")) { // only where there is a file dialog
+        const std::string picked = app.on_pick_file("");
+        std::string err;
+        if (!picked.empty() && !hormiga::profile::set_avatar(rt.me, picked, &err)) app.toast(err, true);
+        else if (!picked.empty()) app.log.push_back({"info", "profile", "picture set from " + picked});
+        rt.members_read_at = -100.0;
+    }
+    if (!rt.me.avatar.empty() && ImGui::Button("Use the default picture")) {
+        std::string err;
+        if (hormiga::profile::set_avatar(rt.me, {}, &err))
+            app.log.push_back({"info", "profile", "picture reset to the default"});
+    }
+    maiz::dim_wrapped("Where you work together in a database.\nWithout one, your initial on your colour.");
+    ImGui::EndGroup();
+
+
     // ── this computer (a desktop's diagnostics; a phone's person does not need them)
     if (!phone) {
     ImGui::SeparatorText("This computer");
@@ -132,22 +149,43 @@ void LanRuntime::draw_profile_body(HormigaApp& app) {
     }
     } // !phone
 
-    // ── key ──────────────────────────────────────────────────────────────────
-    ImGui::SeparatorText(ICON_FA_LOCK "  Key");
-    ImGui::Text("Fingerprint %s", fingerprint(rt).c_str());
-    maiz::dim_wrapped(("Made on " + rt.me.created + ". The private half never leaves this " +
-                       (phone ? "phone." : "computer.")).c_str());
+    // ── the pin: who this device is, said in words ──────────────────────────
+    ImGui::SeparatorText(ICON_FA_LOCK "  Your pin");
+    {
+        const std::string pin = hormiga::plaza::my_pin();
+        const std::string words = hormiga::pinwords::pin_as_words(pin);
+        if (words.empty()) {
+            ImGui::TextDisabled("Not made yet.");
+        } else {
+            ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.1f);
+            ImGui::TextWrapped("%s", words.c_str());
+            ImGui::PopFont();
+            if (!phone && ImGui::SmallButton("Copy the words")) ImGui::SetClipboardText(words.c_str());
+        }
+    }
+    maiz::dim_wrapped((std::string("Twelve words that say who you are. Not a password: read them to someone who "
+                                   "gives you a tag, and they know the tag reached you. Your key, the secret half, "
+                                   "never leaves this ") +
+                       (phone ? "phone." : "computer."))
+                          .c_str());
+    ImGui::TextDisabled("Fingerprint %s  ·  made %s", fingerprint(rt).c_str(), rt.me.created.c_str());
     if (app.on_open && ImGui::SmallButton("Show the profile folder")) // only where there is a file browser
         app.on_open(hormiga::profile::dir().string());
     if (!rt.profile_error.empty())
         ImGui::TextColored(ImVec4(0.95f, 0.4f, 0.35f, 1), "%s", rt.profile_error.c_str());
 
-    // ── on another device (planned) ──────────────────────────────────────────
+    // ── more than one device: the same tags, not the same person ────────────
     ImGui::SeparatorText(ICON_FA_ARROWS_ROTATE "  On your other devices");
-    maiz::dim_wrapped("Not yet: each device has its own profile for now. Later you will be able to "
-                      "carry this one to another device (your key travels encrypted), so the same "
-                      "you is on your phone and your computer.");
+    maiz::dim_wrapped("Each device is its own: its own key, its own pin. To use a database from several of yours, "
+                      "give each of them the same tags, and they can do the same things.");
+}
 
+/* ── LOG OUT, IN SETTINGS > ADVANCED (2026-12-20) ─────────────────────────────
+ * The author: "logging out should be hidden in an advance settings tab ... i
+ * don't think this should even be a thing anymore, considering how important
+ * profiles are now ... however, we still need the ability just in case." */
+void LanRuntime::draw_log_out(HormigaApp& app) {
+    LanRuntime& rt = of(app);
     // ── log out: deliberate, because there is no way back in yet ─────────────
     ImGui::SeparatorText(ICON_FA_RIGHT_FROM_BRACKET "  Log out");
     maiz::dim_wrapped("Removes you from this device: your key, your picture, and every saved credential "
@@ -200,5 +238,87 @@ void LanRuntime::draw_profile_body(HormigaApp& app) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
+}
+
+/* ── THE MAKER: my figure, chosen (the Profile screen's top) ─────────────────
+ * The author: "we should get inspiration from the mii maker, however, just with
+ * 2D graphics for now." A big figure, then each part as a row of figures to
+ * tap, so a choice is seen, not named. Saved to the profile at once; the
+ * beacon carries the new look within five seconds. The same as
+ * `voidhormiga-cli plaza look set`. Drawn at the top of the Profile, on the
+ * phone and the desktop alike. */
+void LanRuntime::draw_look_maker(HormigaApp& app) {
+    LanRuntime& rt = of(app);
+    const float dp = app.phone ? app.density : 1.0f;
+    namespace av = hormiga::avatar;
+    av::PersonLook L = hormiga::plazalive::my_look(app);
+    const av::PersonLook was = L;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float w = ImGui::GetContentRegionAvail().x;
+    {
+        const float size = 150.0f * dp;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        dl->AddRectFilled(at, ImVec2(at.x + w, at.y + size + 16 * dp),
+                          app.light_mode ? IM_COL32(226, 236, 214, 255) : IM_COL32(38, 46, 40, 255), 14 * dp);
+        av::draw_person(dl, at.x + (w - size) * 0.5f, at.y + 8 * dp, size, L);
+        ImGui::Dummy(ImVec2(w, size + 16 * dp));
+    }
+    // one row of choices: each drawn as the figure it would make
+    auto row = [&](const char* title, int count, int& v, const std::function<void(av::PersonLook&, int)>& set) {
+        ImGui::TextDisabled("%s", title);
+        const float cell = 46.0f * dp, gap = 6.0f * dp;
+        const int per = std::max(1, (int)((w + gap) / (cell + gap)));
+        for (int i = 0; i < count; ++i) {
+            if (i % per) ImGui::SameLine(0, gap);
+            ImGui::PushID(title);
+            ImGui::PushID(i);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            if (ImGui::InvisibleButton("##part", ImVec2(cell, cell))) v = i;
+            av::PersonLook t = L;
+            set(t, i);
+            dl->AddRectFilled(at, ImVec2(at.x + cell, at.y + cell), ImGui::GetColorU32(ImGuiCol_FrameBg), 8 * dp);
+            av::draw_person(dl, at.x + 3 * dp, at.y + 3 * dp, cell - 6 * dp, t);
+            if (v == i)
+                dl->AddRect(at, ImVec2(at.x + cell, at.y + cell), ImGui::GetColorU32(ImGuiCol_CheckMark), 8 * dp, 0, 2.5f * dp);
+            ImGui::PopID();
+            ImGui::PopID();
+        }
+    };
+    row("Head", av::kHeadColors, L.head, [](av::PersonLook& t, int i) { t.head = i; });
+    row("Shirt", av::kShirtColors, L.shirt, [](av::PersonLook& t, int i) { t.shirt = i; });
+    row("Pattern", av::kPatterns, L.pattern, [](av::PersonLook& t, int i) { t.pattern = i; });
+    if (L.pattern != 0) row("Pattern colour", av::kShirtColors, L.pattern_color, [](av::PersonLook& t, int i) { t.pattern_color = i; });
+    const float half = (w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    if (ImGui::Button(ICON_FA_SHUFFLE "  Surprise me", ImVec2(half, 0))) {
+        const std::string id = hormiga::sync::plaza::new_tag_id(); // 16 random bytes, as hex
+        if (!id.empty()) L = av::look_from_seed("person:" + id);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Back to my own", ImVec2(-FLT_MIN, 0)) && !rt.me.look.empty()) {
+        rt.me.look.clear(); // grown from the pin again
+        hormiga::profile::save(rt.me);
+        app.log.push_back({"info", "profile", "look reset to the one grown from the pin"});
+        return;
+    }
+    if (L.head != was.head || L.shirt != was.shirt || L.pattern != was.pattern || L.pattern_color != was.pattern_color) {
+        rt.me.look = av::look_hex(L);
+        std::string err;
+        if (!hormiga::profile::save(rt.me, &err)) app.toast(err, true);
+        else app.log.push_back({"info", "profile", "look set to " + rt.me.look});
+    }
+
+    // what kind of device this is, as others see it on the plaza
+    ImGui::TextDisabled("This device, on the plaza");
+    static const char* kinds[] = {"Tell by itself", "Phone", "Tablet", "Laptop", "Computer"};
+    static const char* keys[] = {"", "phone", "tablet", "laptop", "desktop"};
+    int k = 0;
+    for (int i = 1; i < 5; ++i)
+        if (rt.me.device == keys[i]) k = i;
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::Combo("##device", &k, kinds, 5)) {
+        rt.me.device = keys[k];
+        hormiga::profile::save(rt.me);
+        app.log.push_back({"info", "profile", std::string("device set to ") + (k ? keys[k] : "auto")});
     }
 }

@@ -42,7 +42,7 @@ So a profile carries a **device facet**, written only by the device itself:
 | `device` | `desktop`, `phone`, `station` | the palette, the face icon |
 | `platform` | `windows-x64`, `android-arm64` | updates, the face |
 | `serves_local` | yes / no | local domains ([documents](/concepts/platform/antfarm/v2/documents.md) §4) |
-| `always_on` | yes / no | placing rules that must run at night |
+| `always_on` | yes / no | the person's claim; since 2026-12-19 shown beside the measured tier ([reliability](/concepts/platform/reliability.md)), which placement uses |
 | `holds` | the rivers it keeps a reservoir for, and free space | peer reservoirs ([rivers](/concepts/platform/antfarm/v2/rivers.md) §7) |
 | `reach` | LAN, mesh | which peers can reach it |
 

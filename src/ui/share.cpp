@@ -13,7 +13,8 @@
  * and not to worry about its polish yet, so it is plain on purpose.
  */
 #include "app/app_internal.hpp"
-#include "ui/avatar_draw.hpp"
+#include "sync/pin_words.hpp"  // a code as three words
+#include "app/avatar_draw.hpp"
 #include "app/lan_share.hpp"
 #include "app/paths.hpp"
 #include "platform/device_paths.hpp" // the device's databases folder
@@ -196,6 +197,8 @@ void LanRuntime::draw_request(HormigaApp& app) {
         ImGui::SetWindowFontScale(2.0f);
         ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1), "%s", p->req.sas.c_str());
         ImGui::SetWindowFontScale(1.0f);
+        // the same code as three words, easier to say across a room (2026-12-20)
+        if (const std::string w = hormiga::pinwords::code_words(p->req.sas); !w.empty()) ImGui::Text("%s", w.c_str());
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380);
         ImGui::TextDisabled("Only allow if the codes match and you know who this is. Allowing sends "
                             "them the database, its files and its keys, sealed.");
@@ -598,6 +601,7 @@ void LanRuntime::draw_discover_body(HormigaApp& app) {
             ImGui::SetWindowFontScale(2.0f);
             ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1), "%s", sas.c_str());
             ImGui::SetWindowFontScale(1.0f);
+            if (const std::string w = hormiga::pinwords::code_words(sas); !w.empty()) ImGui::Text("%s", w.c_str());
         }
         ImGui::TextWrapped("%s", status.c_str());
         if (!error.empty()) ImGui::TextColored(ImVec4(0.95f, 0.4f, 0.35f, 1), "%s", error.c_str());

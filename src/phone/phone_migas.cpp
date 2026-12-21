@@ -18,6 +18,7 @@
  * .miga out to wherever the person chose, and "Open with Void Hormiga" on a
  * .miga in a chat or a file manager arrives the same way. Every answer comes
  * back through document_arrived, the one door. */
+#include "app/reliability_log.hpp" // seen_sentence: what this device has seen of a station
 #include "app/plaza_device.hpp"  // refuse_sending: a copy is a way to pass a database on
 #include "phone/phone_ui.hpp"
 
@@ -124,8 +125,17 @@ void HormigaApp::PhoneUi::switch_database(HormigaApp& app, const std::string& la
     });
 }
 
-void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
+void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame& fr) {
     if (folders_page(app, ph)) return; // phone_folders.cpp: choosing a folder
+    /* HORMIGA PLAZA'S DATABASES (2026-12-20, the author: "organizing databases
+     * needs to be its own screen and its own focus"): the databases, and how
+     * the open one is shared (Migos), one screen with two sides. */
+    if (ph.flavor == Flavor::Plaza) {
+        int tab = ph.db_tab;
+        if (maiz::segmented("##db-tab", {ICON_FA_DATABASE "  Databases", ICON_FA_USERS "  Sharing"}, tab)) ph.db_tab = tab;
+        ImGui::Spacing();
+        if (ph.db_tab == 1) return migos(app, ph, fr);
+    }
     const float dp = ph.dp;
     const auto& dev = hormiga::device::get();
     const fs::path dir = dev.databases;
@@ -153,6 +163,23 @@ void HormigaApp::PhoneUi::migas(HormigaApp& app, PhoneUi& ph, Frame&) {
                                       "this same file, and each reads the others' changes when it comes back."
                                     : "Only this app can reach it. Keep it in a folder to open it from the other "
                                       "Hormiga apps too.");
+    /* WHETHER IT HAS A STATION (2026-12-20, the author: "weather a database has
+     * an associated server also matters"): the stations this device dials for
+     * it, and what this device has seen of each. Only the open one: knowing
+     * another's would mean opening every file on the phone. */
+    {
+        const LanRuntime& rt = LanRuntime::of(app);
+        if (rt.stations.empty()) {
+            maiz::dim_wrapped(ICON_FA_SERVER "  No station: it lives on the devices of the people who share it.");
+        } else {
+            for (const auto& st : rt.stations) {
+                const std::string who = st.label.empty() ? st.host : st.label;
+                ImGui::TextUnformatted((std::string(ICON_FA_SERVER "  Station: ") + who).c_str());
+                const std::string seen = hormiga::reliability::seen_sentence(st.fingerprint);
+                if (!seen.empty()) maiz::dim_wrapped(seen.c_str());
+            }
+        }
+    }
     if (ImGui::TreeNode("Where it lives on this phone")) { // Q119's `home`, read-only
         LanRuntime::draw_home(app);
         ImGui::TreePop();

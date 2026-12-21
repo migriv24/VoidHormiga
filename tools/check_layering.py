@@ -152,7 +152,11 @@ def main() -> int:
             pats, why = FORBIDDEN.get(layer, ([], ''))
             for inc in includes:
                 for p in pats:
-                    if re.search(p, inc, re.I):
+                    # the patterns are written as the source spells them, with
+                    # the opening quote ("ui/); the include as found has none.
+                    # Until 2026-12-20 they were matched against the bare path,
+                    # so a quoted one never fired (phone/ reached ui/ unseen).
+                    if re.search(p, '"' + inc, re.I):
                         bad.append('%s includes %s\n      %s' % (where, inc, why))
 
             allowed = ALLOWED.get(layer)

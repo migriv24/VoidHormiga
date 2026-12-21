@@ -1,10 +1,18 @@
 /* app/lan_cli.cpp — `effect profile`, `lan-offers`, `lan-share`, `lan-join`:
  * the same runtime the windows use, driven from a terminal. */
+#include "sync/pin_words.hpp"  // a join code as three words
+#include "app/plaza_live.hpp"
+#include "domain/look.hpp"
+#include "json.hpp"
 #include "app/lan_internal.hpp"
+#include "app/farm_host.hpp"
+#include "domain/reliability_graph.hpp"        // the station's own profile rune, and what it publishes
+#include "app/reliability_log.hpp"  // a clean stop is a shutdown, not a crash
 #include "server/station.hpp"  // systemd's notify socket, for station-run
 #include "sync/rns_tcp.hpp"     // rns-entry checks what it writes
 
 #include <atomic>
+#include <cmath>
 #include <cctype>
 #include <iostream>
 #include <csignal>
@@ -51,6 +59,51 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
     if (app.on_register_glyphs) app.on_register_glyphs(app.core);
     app.reproject();
 
+    if (op == "plaza-near") {
+        /* The open plaza for a while (plaza.md §3): my beacon on the air, what
+         * is heard of others put back into cards and placed relative to me.
+         * Prints the square; with `json`, as JSON on stdout (value), with each
+         * pair's distance, measured or read off the layout. */
+        rt.headless = true;
+        const bool as_json = std::find(args.begin(), args.end(), "json") != args.end();
+        const double end = now() + seconds(0, 12);
+        std::string why;
+        if (!hormiga::plazalive::start(app, &why)) {
+            std::cerr << "  [error] " << why << "\n";
+            return 1;
+        }
+        while (now() < end) {
+            hormiga::plazalive::tick(app);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        const auto q = hormiga::plazalive::snapshot();
+        hormiga::plazalive::stop(app);
+        namespace sqr = hormiga::plaza::square;
+        nlohmann::json people = nlohmann::json::array(), pairs = nlohmann::json::array();
+        for (const auto& p : q.people) {
+            people.push_back({{"sid", p.sid}, {"me", p.me}, {"name", p.card.name}, {"kind", sqr::kind_name(p.card.kind)},
+                              {"look", hormiga::avatar::look_hex(p.card.look)}, {"serves", p.card.serves},
+                              {"x", p.x}, {"y", p.y}, {"meters", p.meters}, {"sigma", p.sigma},
+                              {"heard_by_me", p.heard_by_me}, {"rssi", p.rssi}, {"card_whole", p.card_whole}});
+            if (!as_json)
+                std::cerr << "  " << (p.me ? "me  " : "    ") << (p.card.name.empty() ? "(name not heard yet)" : p.card.name)
+                          << " · " << sqr::kind_name(p.card.kind)
+                          << (p.me ? std::string() : "  about " + std::to_string((int)std::lround(p.meters)) + " m" +
+                                                         (p.heard_by_me ? "" : " (placed through a neighbour)"))
+                          << "\n";
+        }
+        for (std::size_t i = 0; i < q.people.size(); ++i)
+            for (std::size_t j = i + 1; j < q.people.size(); ++j)
+                if (auto d = hormiga::plazalive::distance(q.people[i].sid, q.people[j].sid))
+                    pairs.push_back({{"a", q.people[i].sid}, {"b", q.people[j].sid}, {"meters", d->meters},
+                                     {"sigma", d->sigma}, {"measured", d->measured}});
+        if (!as_json)
+            std::cerr << "  " << q.people.size() - (q.people.empty() ? 0 : 1) << " around, " << q.heard << " heard"
+                      << (q.engine ? "" : " (placed by my own readings only: this build has no Void Buzz)") << "\n";
+        value = nlohmann::json{{"me", q.my_sid}, {"people", people}, {"pairs", pairs}, {"heard", q.heard},
+                               {"engine", q.engine}}.dump();
+        return 0;
+    }
     if (op == "lan-stay") {
         /* Present and in sync for a while (lan-sharing.md §3b): the same tick the
          * window runs, and the merged document handed back for the CLI to write. */
@@ -84,6 +137,7 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
             // Reticulum over a radio is pumped every tick; a slow tick is a slow link
             std::this_thread::sleep_for(std::chrono::milliseconds(radio_on(app, kRadioBle) || net_active(app) ? 10 : 200));
         }
+        hormiga::reliability::clean_stop();
         std::cerr << "  present: " << rt.present.size() << ", conflicts: " << rt.conflicts.size() << "\n";
         for (const auto& c : rt.conflicts) {
             std::cerr << "    conflict " << c.kind << " at " << c.mantle << "/" << c.rune << " field " << c.field;
@@ -129,7 +183,7 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
         hormiga::station::notify("READY=1\nSTATUS=listening on port " + std::to_string(port));
 
         std::uint64_t written = rt.spliced;
-        double last_write = now(), last_beat = 0.0;
+        double last_write = now(), last_beat = 0.0, last_publish = -1e9;
         std::string last;
         auto write_now = [&] {
             if (!write_atomic(fs::path(write_to), app.core.export_state())) {
@@ -138,6 +192,22 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
             }
             written = rt.spliced;
             last_write = now();
+        };
+        /* HOW MUCH THIS STATION CAN BE COUNTED ON (reliability.md §4, phase
+         * 3): its profile rune and its six measures, published into the one
+         * database it holds, when it starts and hourly. Only what moved is
+         * written, so a steady station writes about once a week. */
+        auto publish = [&] {
+            hormiga::farmhost::SelfFacts me = hormiga::farmhost::this_device(false);
+            me.device = "station";
+            const auto cmds = hormiga::farmhost::network_self_commands(app.core, me, true);
+            if (cmds.empty()) return;
+            const maiz::Result r = app.dispatch_and_reproject(maiz::compile_commit(cmds));
+            std::cerr << "  station: " << (r.ok ? "published how much it can be counted on (" +
+                                                      std::to_string(cmds.size()) + " command(s))"
+                                                : "could not publish its reliability: " + r.text())
+                      << "\n";
+            if (r.ok) write_now();  // its copy holds it now, not only after the next merge
         };
         while (!stop) {
             const double t = now();
@@ -155,6 +225,10 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
             if (rt.synced_note != last) std::cerr << "  " << (last = rt.synced_note) << "\n";
             // a burst of merges is written once, two seconds after it settles
             if (rt.spliced != written && t - last_write > 2.0) write_now();
+            if (t - last_publish > 3600.0) {
+                last_publish = t;
+                publish();
+            }
             if (t - last_beat > 10.0) {
                 std::size_t links = 0;
                 {
@@ -167,6 +241,7 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
             std::this_thread::sleep_for(std::chrono::milliseconds(net_active(app) ? 10 : 200));
         }
         hormiga::station::notify("STOPPING=1");
+        hormiga::reliability::clean_stop();
         if (rt.spliced != written) write_now();
         rt.listening = false;
         std::cerr << "  station: stopped\n";
@@ -292,10 +367,29 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
                 return 1;
             }
         }
-        for (const auto& s : read_stations(file))
+        /* best first (reliability.md §6): this device's own record of each,
+         * then what each station publishes about itself, then success */
+        const std::vector<StationLine> listed = read_stations(file);
+        std::vector<hormiga::reliability::StationLineRef> refs;
+        for (const auto& s : listed) refs.push_back({s.fingerprint, s.public_key});
+        for (const auto& [i, published] :
+             hormiga::reliability::rank_stations(project(app.core, hormiga::reliability::graph::kMantle), refs)) {
+            const StationLine& s = listed[i];
             std::cerr << "  " << s.host << (s.port ? ":" + std::to_string(s.port) : std::string()) << "  "
                       << s.fingerprint << (s.public_key.empty() ? " (fingerprint only)" : " (key pinned)")
-                      << (s.label.empty() ? "" : "  " + s.label) << "\n";
+                      << (s.label.empty() ? "" : "  " + s.label) << "\n"
+                      << [&] {  // this device's own view of it (reliability.md §2)
+                             const std::string seen = hormiga::reliability::seen_sentence(s.fingerprint);
+                             return seen.empty() ? std::string() : "      " + seen + "\n";
+                         }()
+                      << (published.empty() ? std::string() : "      " + published + "\n");
+        }
+        /* and whether anyone can be counted on to hold it (reliability.md §6) */
+        {
+            namespace gr = hormiga::reliability::graph;
+            const gr::Holding h = gr::holding_of(project(app.core, gr::kMantle), hormiga::reliability::today());
+            std::cerr << "  " << h.sentence << "\n";
+        }
         value = std::to_string(lines.size());
         return 0;
     }
@@ -389,7 +483,8 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
             }
             if (status != last) std::cerr << "  " << (last = status) << "\n";
             if (p && p->answer == 0) {
-                std::cerr << "  " << p->req.user << " asks to join. Their screen should show " << p->req.sas << ".\n";
+                std::cerr << "  " << p->req.user << " asks to join. Their screen should show " << p->req.sas << " ("
+                          << hormiga::pinwords::code_words(p->req.sas) << ").\n";
                 bool yes = false;
                 if (blind) {
                     std::cerr << "  allowing WITHOUT comparing the code (approve-unverified): anyone on this "
@@ -439,14 +534,18 @@ int LanRuntime::cli(HormigaApp& app, std::string_view op, const std::vector<std:
         while (rt.joining && now() < end) {
             {
                 std::lock_guard<std::mutex> lk(rt.mu);
-                if (rt.join_sas != sas) std::cerr << "  code on this screen: " << (sas = rt.join_sas) << "\n";
+                if (rt.join_sas != sas)
+                    std::cerr << "  code on this screen: " << (sas = rt.join_sas) << " ("
+                              << hormiga::pinwords::code_words(sas) << ")\n";
                 if (rt.join_status != last) std::cerr << "  " << (last = rt.join_status) << "\n";
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(150));
         }
         std::lock_guard<std::mutex> lk(rt.mu);
         // a fast join can finish between two polls; the code is still worth printing
-        if (sas.empty() && !rt.join_sas.empty()) std::cerr << "  code on this screen: " << rt.join_sas << "\n";
+        if (sas.empty() && !rt.join_sas.empty())
+            std::cerr << "  code on this screen: " << rt.join_sas << " (" << hormiga::pinwords::code_words(rt.join_sas)
+                      << ")\n";
         for (const auto& [lvl, msg] : rt.thread_log) std::cerr << "  [" << lvl << "] " << msg << "\n";
         rt.thread_log.clear();
         if (rt.joined_miga.empty()) {

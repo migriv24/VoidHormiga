@@ -256,6 +256,18 @@ with it.
   link proves it, and switching ends every link. Where it goes next is the
   Antfarm: [the networking nodes](/concepts/platform/antfarm/v2/networking-nodes.md),
   which say where a database lives on a device and whom it speaks to.
+- [Reliability](/concepts/platform/reliability.md) — **designed 2026-12-19,
+  phases 1-2 built the same day, phase 3 (publishing) 2026-12-20**: how much a
+  device can be counted on as a server, measured, never declared.
+  Six measure runes a device is connected to by weighted edges (availability,
+  reach, mobility, power, capacity, record), a tier (unknown, occasional,
+  scheduled, dependable, always), and a role (host, reference point, holder,
+  large) as a separate axis. Raw measurements never leave the device; a
+  station, or a device whose person turns it on, publishes its tier and six
+  rounded numbers, its hours only when asked. A published tier is a claim:
+  each member's own record outranks it. The thresholds come from Tor's relay
+  flags (98%, 7 days between stops). Q197-Q201 decided.
+  `voidhormiga-cli reliability [show|seen|summary|publish [hours] [on|off]]`.
 - [LAN sharing](/concepts/platform/lan-sharing.md) — **opened 2026-09-16**: a
   profile that belongs to the person at the computer; sharing a database as the
   sealed, approved provisioning of another device (the database, the files the

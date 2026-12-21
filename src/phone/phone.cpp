@@ -29,6 +29,7 @@
  * window, the mouse as a finger. `--touch` adds the drawn keyboard.
  */
 #include "phone/phone_ui.hpp"
+#include "app/plaza_live.hpp" // is the square on: then it is a canvas
 
 #include "domain/date_query.hpp" // today_days
 #include "voidmaiz/location.hpp"   // the map's "where am I", stopped off the map
@@ -49,10 +50,10 @@ const ScreenInfo kInfo[kScreens] = {
     {"migos", ICON_FA_USERS, "Migos", "Your network: who is here, transfers, joining, sharing"},
     {"migas", ICON_FA_DATABASE, "Migas", "The databases on this phone: open, new, import, export"},
     {"profile", ICON_FA_USER, "Profile", "Who you are to the people you share with"},
-    {"settings", ICON_FA_GEAR, "Settings", "This app on this phone: the look, the bar"},
+    {"settings", ICON_FA_GEAR, "Settings", "This app on this phone: files, problems, and Advanced"},
     {"antfarm", ICON_FA_DIAGRAM_PROJECT, "Antfarm", "The database's machinery: backends and devices"},
     {"tasks", ICON_FA_SQUARE_CHECK, "Tasks", "What to do: overdue, today, coming up and someday"},
-    {"plaza", ICON_FA_TAGS, "Plaza", "Your pin, the tags you give, and what each one opens"},
+    {"plaza", ICON_FA_PEOPLE_GROUP, "Plaza", "Who is around you, and the tags you give them"},
     {"pagina", ICON_FA_FILE_LINES, "Pagina", "Documents: meeting notes, research, anything written"},
 };
 
@@ -146,13 +147,17 @@ std::vector<int> flavor_default_bar(Flavor f) {
     case Flavor::Calendar: return {kCalendar, kTasks, kMigos};
     case Flavor::Maps: return {kMap, kMigas, kMigos};
     case Flavor::Notes: return {kNotes, kCalendar, kMigos};
-    case Flavor::Plaza: return {kPlaza, kProfile, kSettings}; // its Databases and Sharing are tabs of Plaza
+    /* HORMIGA PLAZA'S BAR (2026-12-20, the author: "1 left, Plaza, 1 right"):
+     * Profile | the square in the locked centre | Databases, and Settings a gear
+     * on the app bar. Fixed: arranging it is not offered here. */
+    case Flavor::Plaza: return {kProfile, kMigas};
     case Flavor::Pagina: return {kPagina, kTasks, kMigos};
     default: return default_bar();
     }
 }
 
 int flavor_home(Flavor f) {
+    if (f == Flavor::Plaza) return kPlaza; // the centre, not a slot
     const auto bar = flavor_default_bar(f);
     return bar.empty() ? kData : bar.front();
 }
@@ -169,6 +174,7 @@ bool flavor_allows(Flavor f, int s) {
 std::vector<int> default_bar() { return {kData, kMap, kCalendar, kMigos}; }
 
 std::vector<int> load_bar(Flavor f) {
+    if (f == Flavor::Plaza) return flavor_default_bar(f); // fixed (see flavor_default_bar)
     std::vector<int> bar;
     const auto st = hormiga::app_settings::load();
     const auto mine = st.app_nav.find(flavor_key(f));
@@ -297,7 +303,8 @@ void HormigaApp::phone_frame() {
         win_profile = false;
         ph.screen = kProfile;
     }
-    rt.discovering = ph.screen == kMigos || (ph.screen == kPlaza && ph.plaza_tab == 2); // Plaza's Sharing is Migos
+    const bool plaza_app = ph.flavor == Flavor::Plaza;
+    rt.discovering = ph.screen == kMigos || (plaza_app && ph.screen == kMigas && ph.db_tab == 1); // its Sharing is Migos
     // the GPS follows only while the map is on screen: a battery nobody asked to spend
     if (ph.screen != kMap)
         if (maiz::LocationPlatform* loc = maiz::location(); loc && loc->following()) loc->stop();
@@ -322,11 +329,18 @@ void HormigaApp::phone_frame() {
         int current = -1;
         for (int i = 0; i < (int)ph.bar.size(); ++i) {
             const ScreenInfo& in = screen_info(ph.bar[i]);
-            items.push_back({in.icon, in.label, ph.bar[i] == kMigos ? (int)rt.present.size() : 0});
+            items.push_back({in.icon, plaza_app && ph.bar[i] == kMigas ? "Databases" : in.label,
+                             ph.bar[i] == kMigos ? (int)rt.present.size() : 0});
             if (ph.bar[i] == ph.screen) current = i;
         }
-        const int t = hormiga::phone::nav_bar_centred(items, current, ph.screen == kHome);
-        if (t == hormiga::phone::kCentreTapped) {
+        // Hormiga Plaza's centre is the square (all_out); every other app's is the gallery (the ant)
+        const int t = hormiga::phone::nav_bar_centred(items, current, plaza_app ? ph.screen == kPlaza : ph.screen == kHome,
+                                                      plaza_app ? hormiga::phone::draw_all_out_button
+                                                                : hormiga::phone::draw_ant_button);
+        if (t == hormiga::phone::kCentreTapped && plaza_app) {
+            if (ph.screen == kPlaza) ph.stacks[kPlaza].reset(); // a second tap: back to the square
+            ph.screen = kPlaza;
+        } else if (t == hormiga::phone::kCentreTapped) {
             if (ph.screen == kHome) {
                 ph.screen = ph.before_home;
             } else {
@@ -379,6 +393,9 @@ void HormigaApp::phone_frame() {
                               : f.route == "layers" ? std::string("Layers")
                               : f.route == "existing" ? std::string("Put something here")
                               : f.route.rfind("note:", 0) == 0 ? std::string("Note")
+                              : ph.screen == kPlaza && f.route == "tags" ? std::string("Your tags")
+                              : ph.screen == kPlaza && f.route.rfind("card:", 0) == 0 ? std::string("Near you")
+                              : plaza_app && ph.screen == kMigas ? std::string("Databases")
                               : f.route.rfind("page:", 0) == 0
                                   ? (scene.find(f.route.substr(5)) ? title_of(*scene.find(f.route.substr(5))) : std::string("Document"))
                                           : std::string(screen_info(ph.screen).label);
@@ -394,6 +411,26 @@ void HormigaApp::phone_frame() {
                                                              ImGui::CalcTextSize("Today").x -
                                                              ImGui::GetStyle().FramePadding.x * 2));
         if (ImGui::SmallButton("Today")) ph.day = hormiga::today_days();
+    }
+    /* THE APP BAR'S TRAILING BUTTONS: the square's tags, and Hormiga Plaza's
+     * Settings, a gear rather than a slot (the author, 2026-12-20). */
+    {
+        const bool tags = ph.screen == kPlaza && f.route == "list";
+        const bool gear = plaza_app && ph.screen != kSettings;
+        const float bw = ImGui::GetFrameHeight() * 1.3f;
+        const int n = (int)tags + (int)gear;
+        if (n) {
+            ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - bw * (float)n -
+                                                                 ImGui::GetStyle().ItemSpacing.x * (float)(n - 1)));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+            if (tags && ImGui::Button(ICON_FA_TAGS "##tags", ImVec2(bw, 0))) f.stack->push("tags");
+            if (tags && gear) ImGui::SameLine();
+            if (gear && ImGui::Button(ICON_FA_GEAR "##settings", ImVec2(bw, 0))) {
+                ph.screen = kSettings;
+                ph.stacks[kSettings].reset();
+            }
+            ImGui::PopStyleColor();
+        }
     }
     hormiga::phone::end_app_bar();
 
@@ -420,7 +457,8 @@ void HormigaApp::phone_frame() {
         }
     }
     // the Antfarm's graph and the map are canvases that pan themselves: their screen must not scroll
-    const bool map_canvas = ph.screen == kMap && f.route == "list";
+    // the plaza's square too, once it is on (before, it is a page of words and a button)
+    const bool map_canvas = (ph.screen == kMap || (ph.screen == kPlaza && hormiga::plazalive::on())) && f.route == "list";
     const bool canvas = (ph.screen == kAntfarm && ph.farm_graph && !is_detail) || map_canvas;
     if (map_canvas) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0)); // the map runs edge to edge
     ImGui::Begin("##phone-screen", nullptr,

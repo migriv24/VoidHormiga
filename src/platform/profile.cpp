@@ -105,6 +105,8 @@ Profile load_or_create(std::string* error) {
     p.color = str("color");
     p.avatar = str("avatar");
     p.created = str("created");
+    p.look = str("look");
+    p.device = str("device");
     const std::string key = slurp(d / "profile.key");
     bool dirty = false;
     if (key.size() == crypto_kx_PUBLICKEYBYTES + crypto_kx_SECRETKEYBYTES) {
@@ -173,6 +175,8 @@ bool save(const Profile& p, std::string* error) {
     j["color"] = p.color;
     j["avatar"] = p.avatar;
     j["created"] = p.created;
+    if (!p.look.empty()) j["look"] = p.look;
+    if (!p.device.empty()) j["device"] = p.device;
     {
         std::ofstream out(d / "profile.json", std::ios::binary | std::ios::trunc);
         out << j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
@@ -332,6 +336,7 @@ bool share_person(const Profile& p, const fs::path& folder, std::string* error) 
                  "picture, which each app takes from here. No keys: each app keeps its own.";
     j["username"] = p.username;
     j["color"] = p.color;
+    j["look"] = p.look;  // appearance, like the colour (the device kind stays per device)
     j["picture"] = "";
     // the picture beside it, under a name of its own (the old one goes)
     for (const auto& e : fs::directory_iterator(d, ec)) {
@@ -369,6 +374,7 @@ Profile peek_person(const fs::path& folder) {
     };
     p.username = str("username");
     p.color = str("color");
+    p.look = str("look");
     p.avatar = str("picture"); // a file name inside hormiga-profile/
     if (p.avatar.find('/') != std::string::npos || p.avatar.find('\\') != std::string::npos ||
         p.avatar.find("..") != std::string::npos)
@@ -389,6 +395,7 @@ bool take_person(Profile& p, const fs::path& folder, std::string* error) {
     }
     if (!there.username.empty()) p.username = there.username;
     if (!there.color.empty()) p.color = there.color;
+    if (!there.look.empty()) p.look = there.look;
     const fs::path pic = there.avatar.empty() ? fs::path() : person_file(folder).parent_path() / there.avatar;
     if (!pic.empty() && fs::exists(pic, ec)) return set_avatar(p, pic, error); // saves
     if (there.avatar.empty() && !p.avatar.empty()) return set_avatar(p, {}, error);

@@ -49,6 +49,11 @@ struct Profile {
      * Only the seed: its public key is sync::sign::public_of(sign_secret). */
     std::string sign_secret;  // 32-byte seed -- NEVER transmitted, never logged
     std::string created;     // ISO date
+    /* 2026-12-20 (the plaza): how this person is drawn, ten hex
+     * (domain/look.hpp; "" = grown from the pin until they choose), and what
+     * this device is ("phone", "tablet", "laptop", "desktop"; "" = guessed). */
+    std::string look;
+    std::string device;
 };
 
 /* `HORMIGA_PROFILE_DIR` when set (two profiles on one machine, for testing);

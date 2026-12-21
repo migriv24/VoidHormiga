@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.7.0 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.8.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,7 +128,7 @@ target_compile_definitions(hormiga_mldsa PUBLIC MLD_CONFIG_FILE="mldsa_config.h"
 target_link_libraries(hormiga_mldsa PUBLIC sodium)
 
 add_library(hormiga_sync STATIC src/sync/merge.cpp src/sync/peer.cpp src/sync/handshake.cpp src/sync/replica.cpp
-  src/sync/plaza_token.cpp src/sync/sign.cpp)
+  src/sync/plaza_token.cpp src/sync/sign.cpp src/sync/pin_words.cpp)
 target_include_directories(hormiga_sync PUBLIC src PRIVATE ${VOIDMAIZ_ROOT}/vendor)
 target_link_libraries(hormiga_sync PUBLIC voidpalabra sodium hormiga_mldsa)
 # the beacon goes out on every LAN interface, and Void Maiz knows which they are
@@ -261,7 +261,30 @@ add_custom_target(hormiga_web_assets
 # lives rather than wherever it was compiled. okf/concepts/contributing/.
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/void.json HORMIGA_MANIFEST_JSON)
 string(JSON HORMIGA_REPOSITORY GET "${HORMIGA_MANIFEST_JSON}" repository)
+# ── Void Buzz's locate (2026-12-20): where people are, relative to me ────────
+# The open plaza places who is around from Bluetooth strengths through Void
+# Buzz's engine (voidbuzz/locate.hpp). OPTIONAL, like Void Palabra: CI clones
+# it as ../VoidBuzz, a working copy may call it "../Void Buzz"; without it the
+# plaza places each person at the distance its own reading says.
+if(NOT VOIDBUZZ_ROOT)
+  foreach(cand "${CMAKE_CURRENT_SOURCE_DIR}/../VoidBuzz" "${CMAKE_CURRENT_SOURCE_DIR}/../Void Buzz")
+    if(NOT VOIDBUZZ_ROOT AND EXISTS "${cand}/locate/CMakeLists.txt")
+      set(VOIDBUZZ_ROOT "${cand}")
+    endif()
+  endforeach()
+endif()
+if(VOIDBUZZ_ROOT AND NOT TARGET voidbuzz_locate)
+  add_subdirectory("${VOIDBUZZ_ROOT}/locate" voidbuzz_locate)
+endif()
+function(hormiga_link_locate tgt)
+  if(TARGET voidbuzz_locate)
+    target_link_libraries(${tgt} PRIVATE voidbuzz_locate)
+    target_compile_definitions(${tgt} PRIVATE HORMIGA_HAVE_LOCATE=1)
+  endif()
+endfunction()
+
 set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
+  src/app/plaza_live.cpp
   src/ui/data.cpp src/ui/notes_tab.cpp src/ui/pagina_tab.cpp src/ui/documents.cpp src/render/site.cpp
     src/render/index.cpp src/render/email.cpp
     src/render/web_common.cpp src/render/web_directory.cpp src/render/web_events.cpp
@@ -272,7 +295,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/tags.cpp src/ui/store_strip.cpp src/ui/connections.cpp src/domain/connections.cpp src/ui/niche_tools.cpp vendor/qrcodegen/qrcodegen.cpp
   src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
   src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/app/folder_sync.cpp src/render/map_png.cpp
-  src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
+  src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/app/reliability_log.cpp src/domain/reliability.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
   src/app/plaza_device.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp src/server/transit.cpp
   src/publish/publish.cpp src/publish/cloudflare.cpp src/publish/aws.cpp src/publish/push.cpp src/publish/panel.cpp
   src/publish/github.cpp
@@ -285,7 +308,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/databases.cpp
   src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
   src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/phone/calapp_add.cpp
-  src/phone/phone_plaza.cpp src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
+  src/phone/phone_plaza.cpp src/phone/phone_square.cpp src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
   src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp src/desk/deskpagina.cpp src/phone/phone_pagina.cpp
   src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_folders.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
@@ -358,6 +381,7 @@ if(TARGET voidmaiz_net)
   target_link_libraries(voidhormiga PRIVATE voidmaiz_net)
   target_compile_definitions(voidhormiga PRIVATE HORMIGA_HAVE_NET=1)
 endif()
+hormiga_link_locate(voidhormiga)
 target_include_directories(voidhormiga PRIVATE src vendor/stb vendor/json vendor/fonts
   vendor/icons vendor/blake3 vendor/qrcodegen ${HORMIGA_GEN})
 add_dependencies(voidhormiga hormiga_web_assets)
@@ -455,6 +479,7 @@ if(TARGET voidmaiz_net)
   target_link_libraries(voidhormiga-cli PRIVATE voidmaiz_net)
   target_compile_definitions(voidhormiga-cli PRIVATE HORMIGA_HAVE_NET=1)
 endif()
+hormiga_link_locate(voidhormiga-cli)
 target_include_directories(voidhormiga-cli PRIVATE src vendor/stb vendor/json vendor/fonts
   vendor/icons vendor/blake3 vendor/qrcodegen ${HORMIGA_GEN})
 
@@ -824,7 +849,7 @@ add_test(NAME hormiga_vault_smoke COMMAND hormiga_vault_smoke)
 # The station (`voidhormiga-cli server`, okf/concepts/platform/station.md):
 # configuration, the install plan, site releases, the swap and rollback, the
 # doctor -- all under a temporary --root, so no root and no Linux needed.
-add_executable(hormiga_station_smoke tests/station_smoke.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp)
+add_executable(hormiga_station_smoke tests/station_smoke.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp src/domain/reliability.cpp)
 target_include_directories(hormiga_station_smoke PRIVATE src vendor/json)
 target_compile_definitions(hormiga_station_smoke PRIVATE HORMIGA_VERSION="${PROJECT_VERSION}")
 add_test(NAME hormiga_station_smoke COMMAND hormiga_station_smoke)
@@ -900,9 +925,21 @@ if(TARGET voidpalabra_reticulum)
              COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/plaza_join_e2e.sh
                      $<TARGET_FILE_DIR:voidhormiga-cli>)
     set_tests_properties(hormiga_plaza_join PROPERTIES TIMEOUT 300 LABELS network)
-    # All three join on port 47733 and sync on 479xx: never at the same time
+    # Reliability, phase 2 (2026-12-19): a member's view of a station that is
+    # down, then back; the view stays on the member's device.
+    add_test(NAME hormiga_station_seen
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/station_seen_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli>)
+    set_tests_properties(hormiga_station_seen PROPERTIES TIMEOUT 300 LABELS network)
+    # The open plaza (2026-12-20): three CLIs beacon over loopback UDP stand-ins
+    # for BLE and see each other by name, kind, look and distance; no pin crosses.
+    add_test(NAME hormiga_plaza_near
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/plaza_near_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli>)
+    set_tests_properties(hormiga_plaza_near PROPERTIES TIMEOUT 120 LABELS network)
+    # All four join on port 47733 and sync on 479xx: never at the same time
     # (under ctest -j they failed each other, 2026-12-09).
-    set_tests_properties(hormiga_rns_members hormiga_station_rns hormiga_plaza_join
+    set_tests_properties(hormiga_rns_members hormiga_station_rns hormiga_plaza_join hormiga_station_seen
                          PROPERTIES RESOURCE_LOCK hormiga_lan_join_port)
   endif()
 endif()
@@ -1049,6 +1086,13 @@ add_test(NAME hormiga_pagina_html_smoke COMMAND hormiga_pagina_html_smoke)
 
 # A priority as a rune and weighted edges (2026-12-18, domain/priority.hpp):
 # one edge per move between ordered neighbours, renumbered only when it must.
+add_executable(hormiga_reliability_smoke tests/reliability_smoke.cpp src/domain/reliability.cpp)
+target_include_directories(hormiga_reliability_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_reliability_smoke COMMAND hormiga_reliability_smoke)
+add_executable(hormiga_reliability_graph_smoke tests/reliability_graph_smoke.cpp src/domain/reliability.cpp)
+target_link_libraries(hormiga_reliability_graph_smoke PRIVATE voidmaiz)
+target_include_directories(hormiga_reliability_graph_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_reliability_graph_smoke COMMAND hormiga_reliability_graph_smoke)
 add_executable(hormiga_priority_smoke tests/priority_smoke.cpp)
 target_link_libraries(hormiga_priority_smoke PRIVATE voidmaiz)
 target_include_directories(hormiga_priority_smoke PRIVATE src vendor/json)
@@ -1096,6 +1140,11 @@ add_executable(hormiga_plaza_smoke tests/plaza_smoke.cpp)
 target_link_libraries(hormiga_plaza_smoke PRIVATE hormiga_sync voidmaiz)
 target_include_directories(hormiga_plaza_smoke PRIVATE src vendor/json)
 add_test(NAME hormiga_plaza_smoke COMMAND hormiga_plaza_smoke)
+# the open plaza's pure parts: pins as words, a look, the beacon's pages (2026-12-20)
+add_executable(hormiga_plaza_square_smoke tests/plaza_square_smoke.cpp)
+target_link_libraries(hormiga_plaza_square_smoke PRIVATE hormiga_sync voidmaiz)
+target_include_directories(hormiga_plaza_square_smoke PRIVATE src vendor/json)
+add_test(NAME hormiga_plaza_square_smoke COMMAND hormiga_plaza_square_smoke)
 
 add_executable(hormiga_doc_giver_smoke tests/doc_giver_smoke.cpp)
 target_link_libraries(hormiga_doc_giver_smoke PRIVATE voidmaiz)

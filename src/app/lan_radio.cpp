@@ -37,6 +37,7 @@
  * loopback stand-in ("listen:<port>" or "connect:<port>", throttled like LE),
  * which is how two processes on one computer test everything above the radio.
  */
+#include "app/plaza_live.hpp"  // the open plaza takes its beacons from this loop
 #include "app/lan_internal.hpp"
 
 #include "voidmaiz/radio.hpp"
@@ -227,19 +228,49 @@ std::vector<std::string> split_tabs(const std::string& s) {
     return out;
 }
 
-/* HORMIGA_SIM_RADIO=listen:<port> | connect:<port>[,<bytes per second>] */
+/* HORMIGA_SIM_RADIO=listen:<port> | connect:<port>[,<bytes per second>]
+ * HORMIGA_SIM_BEACON=listen:<port>;to:<port>,<port>...;rssi:<dBm>  (the open
+ * plaza's beacons, as datagrams on 127.0.0.1; `rssi` is how strong this device
+ * reads to the others, so a test can stand people near or far) */
 std::unique_ptr<maiz::RadioPlatform> sim_radio(const std::string& name) {
     const char* e = std::getenv("HORMIGA_SIM_RADIO");
-    if (!e || !*e) return nullptr;
-    const std::string s = e;
+    const char* b = std::getenv("HORMIGA_SIM_BEACON");
+    if ((!e || !*e) && (!b || !*b)) return nullptr;
     maiz::LoopbackRadioOptions o;
     o.name = name.empty() ? "desktop" : name;
-    const auto colon = s.find(':');
-    if (colon == std::string::npos) return nullptr;
-    const int port = std::atoi(s.c_str() + colon + 1);
-    if (s.compare(0, colon, "listen") == 0) o.listen_port = port;
-    else o.connect_port = port;
-    if (const auto comma = s.find(','); comma != std::string::npos) o.bytes_per_second = std::atof(s.c_str() + comma + 1);
+    if (e && *e) {
+        const std::string s = e;
+        const auto colon = s.find(':');
+        if (colon == std::string::npos) return nullptr;
+        const int port = std::atoi(s.c_str() + colon + 1);
+        if (s.compare(0, colon, "listen") == 0) o.listen_port = port;
+        else o.connect_port = port;
+        if (const auto comma = s.find(','); comma != std::string::npos) o.bytes_per_second = std::atof(s.c_str() + comma + 1);
+    }
+    if (b && *b) {
+        std::string s = b;
+        std::size_t at = 0;
+        while (at <= s.size()) {
+            const auto semi = s.find(';', at);
+            const std::string part = s.substr(at, semi == std::string::npos ? std::string::npos : semi - at);
+            const auto colon = part.find(':');
+            if (colon != std::string::npos) {
+                const std::string k = part.substr(0, colon), v = part.substr(colon + 1);
+                if (k == "listen") o.beacon_listen_port = std::atoi(v.c_str());
+                else if (k == "rssi") o.beacon_rssi = std::atoi(v.c_str());
+                else if (k == "to")
+                    for (std::size_t p = 0; p <= v.size();) {
+                        const auto comma = v.find(',', p);
+                        const int port = std::atoi(v.substr(p, comma == std::string::npos ? std::string::npos : comma - p).c_str());
+                        if (port > 0) o.beacon_to.push_back(port);
+                        if (comma == std::string::npos) break;
+                        p = comma + 1;
+                    }
+            }
+            if (semi == std::string::npos) break;
+            at = semi + 1;
+        }
+    }
     return maiz::loopback_radio(o);
 }
 
@@ -387,8 +418,11 @@ std::string carrier(const LanRuntime::RadioState& rs) {
 
 } // namespace
 
+maiz::RadioPlatform* LanRuntime::radio_platform(HormigaApp& app) { return platform(of(app)); }
+
 bool LanRuntime::radio_available() {
-    return maiz::radio() != nullptr || std::getenv("HORMIGA_SIM_RADIO") != nullptr;
+    return maiz::radio() != nullptr || std::getenv("HORMIGA_SIM_RADIO") != nullptr ||
+           std::getenv("HORMIGA_SIM_BEACON") != nullptr;
 }
 
 int LanRuntime::radio_access(HormigaApp& app, int kind) {
@@ -554,8 +588,15 @@ void LanRuntime::radio_tick(HormigaApp& app, double now) {
 
     // ── the radio: who is near, and whom to connect ──────────────────────────
     std::vector<maiz::RadioEvent> rev;
-    if (radios) rs.radio->poll(rev);
+    if (radios) {
+        rs.radio->poll(rev);
+        hormiga::plazalive::note_radio_polled();  // the plaza takes its beacons from here this frame
+    }
     for (const auto& e : rev) {
+        if (e.type == maiz::RadioEvent::Type::beacon) {  // the open plaza's, not a member's
+            hormiga::plazalive::feed(e);
+            continue;
+        }
         auto& n = rs.near[e.peer];
         n.peer = e.peer;
         n.kind = (int)e.kind;
@@ -881,6 +922,7 @@ void LanRuntime::radio_tick(HormigaApp& app, double now) {
 
 struct LanRuntime::RadioState {};
 bool LanRuntime::radio_available() { return false; }
+maiz::RadioPlatform* LanRuntime::radio_platform(HormigaApp&) { return nullptr; }
 int LanRuntime::radio_access(HormigaApp&, int) { return (int)maiz::RadioAccess::Unavailable; }
 bool LanRuntime::radio_on(HormigaApp&, int) { return false; }
 bool LanRuntime::radio_switch(HormigaApp&, int, bool, std::string* why) {

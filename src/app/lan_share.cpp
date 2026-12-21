@@ -391,13 +391,21 @@ bool LanRuntime::start_sharing(HormigaApp& app, std::string& error) {
     rt.plan.items.push_back({"members", u8(mf.filename()), "who is in this database - you, and whoever you let in", mf, (long long)fs::file_size(mf, ec), true});
     rt.plan.items.push_back({"room-key", u8(rk.filename()), "the room key, so members can see each other", rk, 32, true});
     /* THE REPLICA'S DOCUMENT, so the joiner's history starts from this one and a
-     * deletion made after they join reaches them. Safe to hand over: private runes
-     * were never observed into it, and a deleted rune's content does not stay in
-     * it (pinned in hormiga_lan_smoke). The joiner adopts it under its OWN id --
-     * replica identity never travels (Palabra, provisioning). */
+     * deletion made after they join reaches them. The joiner adopts it under its
+     * OWN id -- replica identity never travels (Palabra, provisioning).
+     *
+     * WHICH REPLICA (2026-12-20): the one this device syncs with, Void Hammer's
+     * `Network`, in the shareable projection every session sends (nothing
+     * withheld, a removed rune present only as its removal). Until now it was
+     * the 0.1.4 path's replica, which a build with networking never syncs
+     * from, and the joiner never read it either: a rune deleted here between
+     * the copy and the first sync came back on both devices. */
     {
         std::string doc;
-        {
+#ifdef HORMIGA_HAVE_NET
+        if (net_open(app) && rt.net) doc = rt.net->starting_history();
+#endif
+        if (doc.empty()) {
             std::lock_guard<std::mutex> lk(rt.mu);
             doc = rt.outgoing_doc;
         }

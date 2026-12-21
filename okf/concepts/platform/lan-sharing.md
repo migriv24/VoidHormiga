@@ -252,6 +252,14 @@ after they join reaches them. Handing it over is safe: private runes were never
 observed into it, and a deleted rune's content does not stay in it — pinned in
 `hormiga_lan_smoke` rather than assumed. Replica *identity* never travels, which
 is Palabra's own condition on provisioning.
+**Since 2026-12-20 it is the network replica's history** (`Network::starting_history()`,
+what the database shares, with private runes removed), and `net_open` is what
+reads it: it merges it into the new replica, saves that, and only then removes
+`sync-start.replica.json`. From 2026-09-19 until then the older sync path read
+and deleted the file, and the network replica started empty, so a card deleted
+between the copy and the first sync came back
+([discussion](/discussion/2026-12-20-the-starting-history-nobody-read.md)).
+`hormiga_station_seen` and Void Hammer's `net_smoke` delete in that window.
 
 **The Antfarm is not merged.** Wiring and keys come from the host (§3a), so member
 sync strips the Antfarm mantle the way it strips private runes and puts this

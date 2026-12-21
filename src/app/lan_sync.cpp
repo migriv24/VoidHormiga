@@ -361,9 +361,16 @@ bool LanRuntime::sync_prepare(HormigaApp& app, double now, bool force) {
             return false;
         }
         /* A JOINED DATABASE'S FIRST REPLICA starts from the host's document, under
-         * this device's own new id, so the two share one history from the start. */
+         * this device's own new id, so the two share one history from the start.
+         * Only in a build without networking: with it, this replica never syncs,
+         * and the seed is `net_open`'s to read (2026-12-20: this path took it
+         * first and deleted it, so the replica that syncs started empty). */
+#ifdef HORMIGA_HAVE_NET
+        const fs::path seed;
+#else
         const fs::path seed = hormiga::find_key_file(kSyncSeedFile, app.key_dirs());
-        if (bytes.empty() && fs::is_regular_file(seed)) {
+#endif
+        if (bytes.empty() && !seed.empty() && fs::is_regular_file(seed)) {
             if (r->merge(slurp(seed), &why) == hormiga::sync::SharedReplica::Merge::ok) {
                 app.log.push_back({"info", "sync", "the shared history starts from the host's"});
                 std::error_code ec;

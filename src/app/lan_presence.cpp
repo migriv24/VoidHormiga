@@ -1,7 +1,9 @@
 /* app/lan_presence.cpp — who else is here (lan-sharing.md §6): the beacon's
  * payload each second, sealed presence in and out, and the colour rule. */
+#include "app/plaza_live.hpp"
 #include "app/lan_internal.hpp"
 
+#include "app/reliability_log.hpp"  // the heartbeat: when this device is on
 #include "voidmaiz/lan.hpp"  // this device's networks, for the Migos screen's diagnosis
 
 #include <algorithm>
@@ -57,6 +59,10 @@ void LanRuntime::tick(HormigaApp& app, double now) {
     // nothing to do until something has used the runtime, except noticing a
     // database that has a room key (presence) -- checked once a second
     static double last_probe = -100.0;
+    /* Every long-running loop comes through here (the window, lan-stay,
+     * server run), so this is where the device measures itself: once a
+     * minute, whether anything is shared or not (reliability.md §2). */
+    hormiga::reliability::heartbeat();
     if (!app.lan) {
         if (now - last_probe < 2.0) return;
         last_probe = now;
@@ -81,6 +87,7 @@ void LanRuntime::tick(HormigaApp& app, double now) {
         }
     }
     radio_tick(app, now); // every frame: Reticulum over the radios needs pumping (lan_radio.cpp)
+    hormiga::plazalive::tick(app);  // the open plaza: my beacon, and who is around me
     if (now - rt.checked_at < 1.0) return;
     rt.checked_at = now;
 

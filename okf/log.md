@@ -10102,3 +10102,331 @@ installer builds; the current source layout. Checked against the code: no
 `place` glyph and no publishing to a station, so neither is claimed.
 `android/README.md` is still stale ("Data, Calendar, Together, Me"; "never the
 host"), not yet changed.
+
+# Reliability: measured, not declared (designed 2026-12-19)
+
+The author: *"we need multiple different classes of server … a "reliable" and
+"unreliable" type … different forms of measurements and tiers. nodes in a
+graph … when is it on. how mobile it is. what concepts is the device connected
+to? … if we already have better systems, then those are fine, but we need to
+make sure there are systems in general."*
+
+- **What existed:** an `always_on` yes/no on a profile (a claim),
+  `server probe` (a moment, and the person's answers), `last_seen`, Plaza's
+  station sizes and its fixed ladder, Void Hammer's field-kit brain. **Nothing
+  measured reliability**, here or in Palabra, Hammer or Rancho.
+- **Designed** in [reliability](/concepts/platform/reliability.md): two axes,
+  a **role** (host, new; reference point; holder; large) and a **tier**
+  (unknown, occasional, scheduled, dependable, always). "Reliable" is a tier,
+  not an install. Six measures (availability as a week of 168 hourly slots,
+  reach, mobility, power, capacity, record), kept bounded on the device and
+  never in a database; published as edges to `measure` runes, the same shape
+  as a task's priority; the tier derived by a pure function and then an
+  Allomone rule, so a claim that disagrees is a visible conflict. Privacy: raw
+  measurements never leave the device, personal devices publish nothing by
+  default, mobility is a count never a place, observers do not publish.
+- **Uses:** the ladder ranks by tier; "no dependable holder"; placement of
+  night rules; the tier on a station line offer; `server status` and `doctor`.
+- **Questions opened:** Q197 (the thresholds), Q198 (observers publishing),
+  Q199 (personal devices), Q200 (where a summary lives), Q201 (Reticulum's
+  `roaming` mode). Four phases, none built.
+
+# Reliability, phase 1: a device measures itself (2026-12-19)
+
+The author answered Q197-Q201 the same day: *"lets implement this new design
+direction"*, with research behind the thresholds; quiet by default (*"i don't
+want the whole world knowing my ip adress and being able to remote access my
+laptop ... hormiga people should be able to like, use a server? like
+reticulum"*); a plaza card with *"name, device info, and some other basic
+things. but nothing that would ever give access to anything"*; and a practical
+aim: *"host my personal database from my laptop. though of course, the laptop
+isn't very reliable."*
+
+- **Research (Q197, Q201),** in [reliability](/concepts/platform/reliability.md)
+  §1a. Tor's authorities measure relays (Stable: weighted MTBF of 7 days;
+  Guard: weighted fractional uptime of 98%; both decay 0.95 per 12 hours). P2P
+  and desktop studies show a daily and weekly shape. Reticulum expires a path
+  through a `roaming` interface in 6 hours, an access point's in 1 day and any
+  other in 7 days (read in `RNS/Transport.py`, and the same in the
+  microReticulum Void Palabra vendors). **Found:** Void Palabra registers every
+  interface as `gateway` and lets its host choose nothing, so Hormiga computes
+  the mode and cannot set it yet (phase 1b, a change in Void Palabra).
+- **Thresholds decided:** always 98% of 30 days, 7 days between stops, mains,
+  reachable, still. Dependable 90%, 12 hours between stops, at most about one
+  network change a day. Scheduled: 10 usual hours a week, on 85% of them, at
+  most about three changes a day. Unknown under 7 days. Two calibrations came
+  from the smoke test. A machine that restarts nightly is still dependable
+  (12 hours, not 24). A phone on a new network every two hours is not
+  "scheduled" (the mobility floor).
+- **Built:** `domain/reliability.{hpp,cpp}`, pure. It holds the ledger (168
+  local week-hour slots, 30 days of counters, Tor-weighted runs), the six
+  measures, the tier and what holds it back, the schedule sentence, the
+  Reticulum mode, and the publishable `Summary` (no slots, no address).
+  `app/reliability_log` writes the heartbeat once a minute from the LAN tick
+  (the window, `lan-stay`, `server run`), with clean stops on exit, into
+  `reliability.json` in the profile. It counts each minute once when the app
+  and the server share a profile, and keeps the network fingerprint in memory
+  only. `voidhormiga-cli reliability [show|summary|forget] [--json]`.
+  `server status` and `server doctor` report each held database's tier, as a
+  warning, never a failure. `hormiga_reliability_smoke` simulates seven
+  devices on a fake clock; the file is 3.5 KB after a simulated year.
+- **Changed:** `server run` in a terminal now uses the organization's own
+  profile (`<state>/<tenant>/profile`), as the service always did. Before, it
+  used the person's own, which is the app's key on the same laptop, while the
+  join in `server guide` had given the station its own. A trial station that
+  ran in a terminal before this has a new key, and its members re-add its line.
+  `HORMIGA_PROFILE_DIR` set by hand still wins.
+- **Documented:** [station](/concepts/platform/station.md), "A laptop or a desk
+  as a host": two copies with two identities on one machine; reached by
+  destination with no port (the quiet default) or through a forwarded port
+  whose line goes only to chosen people. What answers on the port is the
+  handshake, not a shell. Plaza's card (§3) gains the device's kind and its
+  tier when it serves. Q197-Q201 moved to Decided.
+- **Not done:** members' views (phase 2), publishing and the `reliability`
+  glyph (phase 3), the ladder's rank (phase 4), the heartbeat as a holiday on
+  the Antfarm's face, Void Palabra's interface `mode` (1b). Not yet verified
+  on two machines across the internet.
+
+# Reliability, phase 2: each member's own view of the servers it tries (2026-12-19)
+
+The author: *"continue to phase 2"*.
+
+- **Built:** `Observations` in `domain/reliability`. For each server it tries,
+  a member keeps 30 days of tries and successes and its run of failures, by
+  link fingerprint, never by address. The list holds at most 64 servers, about
+  480 bytes each. `view_of()` marks a server *down* after two failed tries in a
+  row, and since when; it is up again at the first success. `ladder()` ranks a
+  database's paths: down ones below all others, then the published tier, then
+  station, LAN, radio, then success. `beyond_lan()` tells an address from
+  outside the LAN apart (loopback, private, link-local and unique-local are
+  inside; carrier NAT is outside).
+- **Wired:** `net_dial` records every dial to a station line or a LAN member,
+  succeeded or failed, in `reliability_seen.json` beside the ledger. The
+  listener records an accepted link that proved the room; from beyond the LAN,
+  that sets the device's reach to 1, so a forwarded port shows that it works.
+  New: `voidhormiga-cli reliability seen [--json]`. `lan-station list` gives a
+  sentence under each line. `reliability forget` deletes both files.
+- **Found by the end-to-end test:** a server never reached read *"not reached
+  for 20 h"* after 12 seconds, because it was counted from the start of the
+  local day. The view now records when the current run of failures began.
+- **Tests:** `hormiga_reliability_smoke` covers a station down a day on the
+  member's backoff (294 tries, not 86,400). It falls below the LAN and the
+  radio and returns to the top at its first answer. It also covers a single
+  failure (not down), the tier ordering, the 64-server bound and the address
+  rules. New: `hormiga_station_seen`, end to end on loopback. A real member
+  keeps a line for a real station. Its view says down while the station is off
+  and up after one dial, `lan-station list` says both, the station keeps its
+  own record, and nothing about reliability reaches the database.
+- **Not done:** radio peers are not observed yet. The app still dials every
+  path at once, so nothing consumes the ladder's order yet (phase 4).
+  Publishing is phase 3.
+
+# Reliability, phase 3: a serving device publishes, and a member doubts it (2026-12-20)
+
+The author: *"continue to phase 3, use void fruta to help you complete it"*.
+
+- **Built:** `domain/reliability_graph.hpp` (header-only). It holds the
+  `reliability` glyph (kind `measure`) and its six runes `rel-<measure>` in
+  the `network` mantle. The profile rune gains four fields: `serves`, `tier`,
+  `measured` (a date) and `schedule`. It also holds the edges from the profile
+  (`--relation reliability`, weight rounded to 0.01) and the quiet-write rule:
+  write a number that moved 0.02, a new tier, or the date once a week.
+  Withdrawing is one batch. The defensive reading reads a stale,
+  future-dated, self-contradicting or incomplete summary as unknown, with a
+  conflict. A boot reconcile publishes through
+  `farmhost::network_self_commands`. A station publishes at start and hourly,
+  and writes its copy straight after. New:
+  `voidhormiga-cli reliability publish [hours] [on|off]`.
+- **Changed from the design:** the tier is published beside the numbers
+  rather than derived from them, because the device's own ledger holds more
+  than six numbers. A reader checks the two against each other instead.
+- **Void Fruta, three rounds** (`plans/fruta-reliability-2026-12-20`, DeepSeek
+  flies):
+  - *Round 1 (adversary and privacy, phases 1 and 2 code)*: 17 and 5 findings.
+    The ones that held were fixed and pinned in `reliability_smoke`:
+    - a clock that went back froze the ledger;
+    - an inbound time in the future counted as reach;
+    - the MTBF divided by a zero weight;
+    - JSON of the wrong type threw past `load`;
+    - a slot weight of 1e39 or a far-future `first` was accepted;
+    - `beyond_lan` misread `::ffff:` and `fe80::` forms;
+    - files were read whatever their size;
+    - two processes shared one temporary file;
+    - errors printed whole local paths.
+  - *Round 1b (threat models of the phase 3 design)*:
+    - **A forged tier steers members**, because deltas are unsigned. The
+      ladder now puts a path this device has reached above any path it has
+      not. A claimed tier counts only while the member's own success rate is
+      0.9 or more.
+    - **A station's hours are a person's routine** when the station is their
+      laptop. The schedule is now published only on request
+      (`publish hours on`).
+    - **Write amplification** was already prevented by the quiet rule, which
+      is tested.
+    - An open port's timing is the open port's, not this feature's; the
+      quiet, Reticulum-only posture is the answer to it.
+  - *Round 2 (the phase 3 code)*, fixed and tested:
+    - a NaN weight was never repaired;
+    - a future `measured` date never fell due;
+    - an edit just under 0.02 could push a station across a threshold and
+      leave it there (what contradicts the tier is now put back);
+    - `today` was not checked to be a date;
+    - a damaged ledger left old claims standing (they are now withdrawn);
+    - failed removal of a flag file reported success;
+    - `forget` left `.damaged` copies behind;
+    - the temporary file was readable by others until the chmod (now 0600
+      from `open`);
+    - the 1 MiB cap was checked on the path, not on the bytes read;
+    - the date buffers were 16 bytes.
+  - Not taken:
+    - an inter-process lock on the record: separate profiles since
+      2026-12-19, and a lost beat is a missed minute;
+    - publishing as a farm_host decision rather than in `publish_commands`:
+      the gate is already in one place.
+- **Found by the end-to-end test:**
+  - A station's first publish computed its edges against a scene without its
+    profile, so they waited an hour. The first upsert now carries them.
+  - The station's copy was written only after a merge, so a station stopped
+    before anyone synced lost what it published. It now writes after
+    publishing.
+  - **Open, and not ours to fix:** once a station edits its own copy, a
+    member's merge with it shows a `values` conflict on one random empty facet
+    of the member's newest rune (both sides empty). Void Hammer's net layer
+    warns *"a splice did not round-trip"*. It happened in 6 of 7 runs that
+    published (some publishing only a part) and in 0 of 3 that did not. In one run the rune arrived with no name.
+    The conflict shows on the merged copy, not as a lost write, but the
+    nameless rune is a lost write. Drafted to Void Hammer (rule 4). Also
+    noticed: a station never takes the host's starting history
+    (`sync-start.replica.json` stays unread beside its copy), so it shares
+    its first merge from scratch; that may be part of it.
+    *(Later the same day: the conflict's cause was in Void Palabra, and the
+    unread history was a separate bug of ours. Both are fixed, see the next
+    entry.)*
+- **Tests:** `hormiga_reliability_graph_smoke` (new) and
+  `hormiga_reliability_smoke` cover each point above. `hormiga_station_seen`
+  now checks what a station publishes into its copy: its profile, a tier, a
+  date, six rounded edges, no hours, and none of the record's own keys.
+- **Not done:**
+  - the Allomone rule over the edges;
+  - the measuring holiday's face;
+  - signed deltas, which would turn rule 7's doubt into proof;
+  - the app dialing in the ladder's order (phase 4).
+
+## Reliability, phase 4, and the merge that wrote nulls (2026-12-20)
+
+- **The conflict from phase 3 was Void Palabra's, and is fixed there.** Range
+  reconciliation delivers a rune in batches, and the network layer splices
+  after each one. Palabra's flatten shows a field whose register has not
+  arrived yet as null. `observe` then wrote that null as the replica's own
+  edit, which raced the creator's value, and null (the lowest) won: a `values`
+  conflict, "a splice did not round-trip", and once a rune with no name. Palabra
+  now leaves a null alone for a rune it already holds; its own log and a new
+  replica test record it. The station end-to-end test went from 9 of 10 runs
+  showing the warning to 0 of 7.
+- **The starting history was never read** (a separate bug of ours, since
+  2026-09-19; see [the discussion](/discussion/2026-12-20-the-starting-history-nobody-read.md)).
+  The host now hands over the network replica's own history, as the database
+  shares it (`Network::starting_history()`, added to Void Hammer with
+  the author's leave, with a `net_smoke` case where the founder deletes a card
+  between the copy and the first meeting). `net_open` merges it into a new
+  replica, saves that, then removes the file. A HAVE_NET build's older path no
+  longer consumes it. `hormiga_station_seen` deletes a contact in the same
+  window and checks it stays deleted.
+- **A station names a standing conflict in its log**, once per change
+  (`sync: conflict: <kind> in <mantle>, <rune> <field>`), so the next one is
+  not found by reading JSON. A conflict seen at one merge and gone by the next
+  tick is a merge in progress, not a fault, and is not logged.
+- **Phase 4, the uses** ([reliability §6 and §7](/concepts/platform/reliability.md)):
+  - `lan-station list` is in the ladder's order (`reliability::rank_stations`):
+    the member's own record first, then the tier each station publishes.
+    Each line says `publishes: <tier>`, and why it is not believed when it is
+    not.
+  - The list ends with who holds the database (`graph::holding_of`): "no
+    dependable holder: if the station is off, members in other places cannot
+    sync" when none of them is dependable, and "not known" when nothing is
+    published.
+  - Two mistakes caught by the tests before shipping: `holding_of` read
+    profiles by their immutable rune id instead of their name, and
+    `rank_stations` built the profile's name from the station key's 32 raw
+    bytes instead of their hex. Each read every holder as unknown.
+- **Not built, and why:** placement by tier waits for profile placement,
+  which `farm plug` does not have; `server status` naming the holders would
+  bring the Core into the server-only target for one sentence; dialing stays
+  "every path at once", because a member must stay current with every path
+  it has, and the ladder orders what is shown, not what is tried.
+- **Noticed:** `hormiga_sync_smoke` failed once under `ctest -j4` ("a
+  protocol-1 peer reads a whole greeting naming protocol 3") and passed alone
+  twice. It looks like timing under load, not a fault; it is written down here
+  in case it returns. Also `hormiga_station_smoke`'s "keep 2: older releases
+  are pruned": 3 of 40 runs failed while two builds ran, and 30 of 30 passed
+  alone. That code has not changed since 0.7.0. Our guess is that Windows
+  holds a just-written file for a moment, so `remove_all` fails and the prune
+  skips that release until the next publish. The prune is best-effort by
+  design; the test is not. Not fixed in this session.
+
+## The open plaza: who is around me (2026-12-20)
+
+The author's fourteen points on Hormiga Plaza, a brainstorm
+(`plans/plaza-square-brainstorm-2026-12-20.md`, local) and four answers:
+the engine in Void Buzz, one word list for all, *"1 left, Plaza, 1 right"*,
+and *"lets release with everything ... we should clarify in this release that
+this is still in testing"*. Built across five repositories; untested on phones.
+
+- **The square** ([plaza](/concepts/sections/plaza.md) §3, §8). Plaza is
+  Hormiga Plaza's centre button (an `all_out` face drawn in `phone/nav.cpp`),
+  and its screen is a ground with me in the middle and everyone near as
+  figures, names above, stations as boxes; drag, zoom, back to me. The scale
+  fits the farthest person, and figures push apart on screen so none covers
+  another (the first harness run drew three people on one spot). Tap a figure
+  for its card: the kind of device, how far in words, and tags given to the
+  pin they read out (`phone/phone_square.cpp`).
+- **The beacon** (`domain/plaza_square.hpp`, pure, `tests/plaza_square_smoke.cpp`):
+  thirteen bytes, pages every half second, a session id per opening of the
+  app; who (kind, look, serves, tier, name length, strength at a metre), the
+  name, and the eight nearest I hear. No pin, key, address, database or room.
+  Through Void Hammer's new `beacon()` (its log) and `MaizRadio.java` (Void
+  Maiz's log). The 2026-12-09 design (a near-silent advertisement, a card over
+  GATT) is replaced where they differ; plaza §3 says what that costs, and
+  Q210 asks whether to rotate the id within an opening.
+- **Where they stand**: Void Buzz's first code, `voidbuzz/locate` (its log):
+  per-link median and half-life smoothing, log-distance metres, stress
+  majorization, Procrustes so the square never spins. Optional in Hormiga's
+  build (`HORMIGA_HAVE_LOCATE`, found at `../VoidBuzz` or `../Void Buzz`);
+  without it, a radial fallback. CI and the release workflow clone it
+  (`VoidBuzz`), so the archives ship the engine too.
+- **`app/plaza_live.cpp`**: on from a tap until the app closes (Q205), the
+  radio shared with the LAN's loop (beacons forwarded, one poll a frame),
+  `effect plaza-near [seconds] [json]` for the CLI, and the desktop stand-in
+  `HORMIGA_SIM_BEACON`. **`tests/plaza_near_e2e.sh`**: three CLIs on one
+  computer see each other by name, kind and look, the nearer one nearer, the
+  distances between the others, and no pin crosses.
+- **The figure** (Q209): head and shoulders, a patterned shirt; a look of
+  five versioned bytes (`domain/look.hpp`) in the profile and on the beacon.
+  The Profile opens on a **maker** (`LanRuntime::draw_look_maker`, both
+  front-ends): the figure, then each part as a row of figures. The head sat
+  above the shoulders in the first screenshot; it rests on them now.
+  CLI: `plaza look`, `plaza device`.
+- **Pins as words** (Q204): twelve BIP39 words (`vendor/bip39/`, MIT;
+  `sync/pin_words.hpp`), four-letter prefixes accepted, hex still accepted;
+  the join code also as three words, on both front-ends and the CLI.
+  `plaza pin [--hex]`; `give`, `take-back`, `access` take either.
+- **Local tags** (point 7): `plaza tag new --local`, *Only for me* on the
+  card and the tags page; never sent, may still open databases here.
+- **The rest of the fourteen points**: Databases is its own screen in Hormiga
+  Plaza, with a Sharing side, and says whether the open database has a
+  station; Settings is a gear; log out, the bar's arranging and the profile
+  the apps share are in **Settings > Advanced** (and log out in the desktop's
+  Settings > Advanced); no light/dark toggle anywhere; the Profile no longer
+  promises carrying the person to another device (*"we can just grant
+  multiple devices the same capabilities"*, Q206 stays open).
+- **Caught**: `plazalive::snapshot()` never set its `radio` flag, so the
+  square said there was no radio even with the stand-in; the field is gone and
+  the screen asks the radio. And the layering check's phone rule had never
+  been able to fail ([discussion](/discussion/2026-12-20-the-layering-rule-that-never-fired.md));
+  fixed, and `ui/avatar_draw.hpp` is now `app/avatar_draw.hpp`.
+- **Not built**: blocking a pin from my square; silent recognition between
+  people who know each other; the giving moment over protocol 3 (§4); a
+  class of UI commands (Q207); moving the radio Java to Void Hammer (Q208);
+  the plaza on iOS.
+- **Folded**: Q202–Q205 and Q209 into plaza §3 and §8 and
+  [mobile](/concepts/sections/mobile.md); Q210 opened.

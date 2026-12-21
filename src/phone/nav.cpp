@@ -91,7 +91,7 @@ bool nav_bar(const std::vector<NavItem>& items, int& current) {
     return changed;
 }
 
-int nav_bar_centred(const std::vector<NavItem>& items, int current, bool centre_on) {
+int nav_bar_centred(const std::vector<NavItem>& items, int current, bool centre_on, CentreFace face) {
     int tapped = -1;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     const bool open = ImGui::BeginViewportSideBar("##phone-nav", ImGui::GetMainViewport(), ImGuiDir_Down,
@@ -109,7 +109,7 @@ int nav_bar_centred(const std::vector<NavItem>& items, int current, bool centre_
             const float x = at.x + w * (float)i + (i >= left ? cw : 0.0f);
             if (draw_item(items[i], i, x, w, i == current)) tapped = i;
         }
-        // THE HORMIGA BUTTON: fixed in the middle, raised on a disc, never moved
+        // THE CENTRE BUTTON (Hormiga's gallery, or Plaza's square): fixed, raised on a disc, never moved
         const float cx = at.x + w * (float)left + cw * 0.5f;
         ImGui::SetCursorScreenPos(ImVec2(cx - cw * 0.5f, at.y));
         if (ImGui::InvisibleButton("##hormiga", ImVec2(cw, size.y))) tapped = kCentreTapped;
@@ -119,7 +119,7 @@ int nav_bar_centred(const std::vector<NavItem>& items, int current, bool centre_
         const ImU32 bg = centre_on ? ImGui::GetColorU32(acc)
                                    : ImGui::GetColorU32(ImVec4(acc.x * 0.85f, acc.y * 0.85f, acc.z * 0.85f, 1.0f));
         dl->AddCircleFilled(ImVec2(cx, at.y + size.y * 0.47f + r * 0.08f), r * 1.04f, IM_COL32(0, 0, 0, 40)); // shadow
-        draw_ant_button(dl, ImVec2(cx, at.y + size.y * 0.47f), r, bg, IM_COL32(255, 255, 255, 240));
+        (face ? face : draw_ant_button)(dl, ImVec2(cx, at.y + size.y * 0.47f), r, bg, IM_COL32(255, 255, 255, 240));
     }
     ImGui::End();
     return tapped;
@@ -144,6 +144,19 @@ void draw_ant_button(ImDrawList* dl, ImVec2 c, float r, ImU32 bg, ImU32 col) {
     dl->AddEllipseFilled(thorax, ImVec2(1.1f * u, 1.7f * u), col);
     dl->AddCircleFilled(P(0, 0.9f), 0.55f * u, col); // the waist
     dl->AddEllipseFilled(gaster, ImVec2(2.1f * u, 2.8f * u), col);
+}
+
+void draw_all_out_button(ImDrawList* dl, ImVec2 c, float r, ImU32 bg, ImU32 col) {
+    dl->AddCircleFilled(c, r, bg, 48);
+    const float u = r / 10.0f, th = std::max(1.5f, u * 1.1f);
+    dl->AddCircle(c, 2.6f * u, col, 32, th); // the one in the middle
+    // four corners, each an L whose point faces out, at the diagonals
+    for (int i = 0; i < 4; ++i) {
+        const float sx = (i & 1) ? 1.0f : -1.0f, sy = (i & 2) ? 1.0f : -1.0f;
+        const ImVec2 tip(c.x + sx * 5.6f * u, c.y + sy * 5.6f * u);
+        const ImVec2 pts[3] = {ImVec2(tip.x - sx * 2.6f * u, tip.y), tip, ImVec2(tip.x, tip.y - sy * 2.6f * u)};
+        dl->AddTriangleFilled(pts[0], pts[1], pts[2], col);
+    }
 }
 
 bool begin_app_bar(const char* title, bool can_back) {

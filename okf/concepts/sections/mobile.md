@@ -63,7 +63,7 @@ points. Each is built and was measured in the harness unless it says otherwise:
 | "images can't be shared or uploaded", with loading bars, and the "allow access to photos" prompt | a photo field has **Choose a photo**: the system's photo picker (Void Maiz's documents holiday). **No permission prompt**, deliberately: the picker needs none, and the pick is the consent ([Q90](/developer_questions.md)). Pictures now sync (four sync bugs, [LAN sharing](/concepts/platform/lan-sharing.md) §3b), and each large transfer has a bar on Migos |
 | "networking should be its own tab", with ping and connection strength | **Migos**: who is here, with signal (beacons arriving, or the radio's RSSI) and ping (the last handshake); transfers; **Nearby, no Wi-Fi needed** (Bluetooth and Wi-Fi Direct switches, 2026-10-05: [radios](/concepts/platform/radios.md)); the sync; sharing from this phone; joining |
 | notes on the phone, shareable | **Notes**: the desktop's `note` rune, shared or private by the Antfarm's private tag, first line as title |
-| a customizable bar, set in the phone's Settings; one locked centre "Hormiga button" opening a gallery of everything | any four of the eight screens, in the order chosen, saved on this device (`app_settings.phone_nav`); the centre is an ant drawn from shapes (the author may replace it with an icon); it opens **Everything**, a gallery with a pin on what is on the bar |
+| a customizable bar, set in the phone's Settings; one locked centre "Hormiga button" opening a gallery of everything | any four of the eight screens, in the order chosen, saved on this device (`app_settings.phone_nav`); the centre is an ant drawn from shapes (the author may replace it with an icon); it opens **Everything**, a gallery with a pin on what is on the bar. **Since 2026-12-20 arranging the bar is in Settings > Advanced** (the author: *"a perk ... i don't think the average user will really want to use it"*), and **Hormiga Plaza's bar is fixed**: Profile, the square in the centre (an `all_out` face, `nav.hpp`'s `draw_all_out_button`), Databases, and Settings as a gear ([plaza](/concepts/sections/plaza.md) §8) |
 | "network" instead of "Together"; a database manager on phone and desktop; `.miga` files on mobile | **Migos** is the network ("friends"); **Migas** manages databases: new, open, import, save a copy out, default, remove. Switching saves first. A `.miga` arrives by Import or by "Open with Void Hormiga". The desktop has **File > Databases** |
 | a default database of the phone's contacts, later | recorded below under Horizons; not built |
 
@@ -77,7 +77,7 @@ points. Each is built and was measured in the harness unless it says otherwise:
 | **Migos** | the network (above) |
 | **Migas** | the databases (above) |
 | **Profile** | the desktop's own profile body |
-| **Settings** | the bar (pin, order, defaults), light/dark, "ask before downloading pictures", version and folders, Save now |
+| **Settings** | "ask before downloading pictures", version and folders, Save now, *Something wrong?*; **Advanced** (closed): the bar (pin, order, defaults), the profile this phone's Hormiga apps share, log out. Light/dark left on 2026-12-20 (*"no dark mode for now"*) |
 | **Antfarm** | its nodes as cards (a lock on those that stay on this device), a node's fields and wires, or the graph on a canvas a finger pans, with zoom buttons |
 
 **The phone may host (explored, and it works in code).** "Share from this phone"

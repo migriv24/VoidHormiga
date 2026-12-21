@@ -86,6 +86,11 @@ struct Tag {
     std::string label;  // what the giver calls it
     std::string color;  // "#rrggbb" or ""
     int epoch = 1;      // moves on to revoke every token of this tag
+    /* 2026-12-20 (the author: "Some tags can be just for you, local and not
+     * public"): a local tag is my own note on a person. It is never sent, so
+     * they never see it, and it carries no token. It may still open databases
+     * here: the book decides, and the book is mine. */
+    bool local = false;
 };
 
 struct Gift {
@@ -204,11 +209,12 @@ inline bool valid_color(const std::string& s) {
 
 inline void register_plaza_glyphs(maiz::Core& core) {
     core.register_glyph(
-        R"({"glyph":"plaza_tag","label":"A tag I give","fields":["tag_id","label","color","epoch","created"],)"
+        R"({"glyph":"plaza_tag","label":"A tag I give","fields":["tag_id","label","color","epoch","created","scope"],)"
         R"("hints":{"color":"#c2185b","face":{"w":220,"h":90},"category":"Plaza",)"
-        R"("editors":{"created":"date"},)"
+        R"("editors":{"created":"date","scope":"combo:public,local"},)"
         R"__("labels":{"tag_id":"Id (what the crypto binds; never shown)","label":"Label (only I see it as mine)",)__"
-        R"__("color":"Colour","epoch":"Epoch (moves on to revoke every token)","created":"Made"}}})__");
+        R"__("color":"Colour","epoch":"Epoch (moves on to revoke every token)","created":"Made",)__"
+        R"__("scope":"Public (they see it) or local (only me)"}}})__");
     core.register_glyph(
         R"({"glyph":"plaza_gift","label":"A tag I gave","fields":["tag_id","to","to_name","given","revoked"],)"
         R"("hints":{"color":"#ad1457","face":{"w":220,"h":100},"category":"Plaza",)"
@@ -254,7 +260,7 @@ inline Book read_book(const maiz::Scene& sc) {
     for (const auto& n : sc.nodes) {
         auto f = [&](const char* k) { return field_value(n, k); };
         if (n.glyph == "plaza_tag") {
-            Tag t{n.name, f("tag_id"), f("label"), f("color"), 1};
+            Tag t{n.name, f("tag_id"), f("label"), f("color"), 1, f("scope") == "local"};
             const std::string e = f("epoch");
             if (!e.empty() && e.find_first_not_of("0123456789") == std::string::npos && e.size() < 9)
                 t.epoch = std::max(1, std::stoi(e));
@@ -390,7 +396,7 @@ struct Commands {
 };
 
 inline Commands new_tag(const Book& b, const std::string& id, const std::string& label, const std::string& color,
-                        const std::string& today) {
+                        const std::string& today, bool local = false) {
     Commands c;
     if (!is_hex(id, 32)) c.error = "a tag id is 32 hex characters (made by the caller from randombytes)";
     else if (!valid_label(label)) c.error = "a tag's label is 1 to 32 letters, digits, spaces, '-' or '_'";
@@ -401,6 +407,7 @@ inline Commands new_tag(const Book& b, const std::string& id, const std::string&
     c.cmds = {"rune new plaza_tag " + r, "set " + r + " tag_id " + q(id), "set " + r + " label " + q(label),
               "set " + r + " epoch '1'", "set " + r + " created " + q(today), "tag " + r + " +type:plaza_tag"};
     if (!color.empty()) c.cmds.push_back("set " + r + " color " + q(color));
+    if (local) c.cmds.push_back("set " + r + " scope 'local'");
     return c;
 }
 

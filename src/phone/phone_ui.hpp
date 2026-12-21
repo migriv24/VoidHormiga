@@ -66,7 +66,7 @@ enum DocRequest { kDocPhoto = 1, kDocImportMiga = 2, kDocExportMiga = 3, kDocOpe
 struct HormigaApp::PhoneUi {
     hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full; // full, calendar, maps or notes
     int screen = hormiga::phone::kData;
-    int plaza_tab = 0;                // Plaza: 0 people, 1 databases (Migas), 2 sharing (Migos)
+    int db_tab = 0;                   // Hormiga Plaza's Databases: 0 the databases, 1 sharing (Migos)
     int before_home = hormiga::phone::kData; // where the Hormiga button was pressed
     hormiga::phone::Stack stacks[hormiga::phone::kScreens];
     std::vector<int> bar;             // the navigation bar's slots (screen ids)
@@ -203,7 +203,10 @@ struct HormigaApp::PhoneUi {
     static void profile(HormigaApp& app, PhoneUi& ph, Frame& f);
     static void migos(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_migos.cpp: the network
     static void migas(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_migas.cpp: the databases
-    static void plaza(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_plaza.cpp: me, my tags, given to me
+    static void plaza(HormigaApp& app, PhoneUi& ph, Frame& f);     // phone_plaza.cpp: the square's routes; "tags"
+    static void plaza_square(HormigaApp& app, PhoneUi& ph, Frame& f); // phone_square.cpp: who is around me
+    static void plaza_card(HormigaApp& app, PhoneUi& ph, Frame& f, const std::string& sid); // …and one of them
+    static void advanced(HormigaApp& app, PhoneUi& ph);            // phone_more.cpp: Settings > Advanced
     static void add_button(HormigaApp& app, PhoneUi& ph, Frame& f); // the screen's + (if it has one)
     /* Hormiga Calendar's whole frame: its own top bar, drawer and views in
      * place of the screens and the bar (phone/calapp.cpp). */

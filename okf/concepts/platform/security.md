@@ -34,7 +34,7 @@ checked) and built by our own CMake on every platform (Q67).
   credentials). **The threat model changed, and this is it:** whoever can read
   this person's profile folder can open the vault, which is the model of saved
   logins in most applications, and weaker than a passphrase only a person
-  knows. **Log out** (the Profile window, typed to confirm) deletes the profile,
+  knows. **Log out** (Settings > Advanced since 2026-12-20, typed to confirm) deletes the profile,
   so every credential sealed with it becomes unrecoverable, which is what the
   author asked logging out to mean. No hardcoded fallback secret exists, ever:
   the key is random per profile.

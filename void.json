@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -80,6 +80,17 @@
       "link": "static",
       "note": "the family networking since 2026-10-17. Required since Void Maiz's main carried the move (2026-11-02): Maiz's voidmaiz/lan.hpp forwards to voidhammer/lan.hpp, and Hormiga's sync does not compile without it. Public since 2026-11-02, with a manifest; it has no release tag yet, so this edge takes its default branch.",
       "repository": "https://github.com/migriv24/VoidHammer"
+    },
+    {
+      "name": "voidbuzz",
+      "kind": "runtime",
+      "version": "*",
+      "sibling": "../Void Buzz",
+      "cmake_var": "VOIDBUZZ_ROOT",
+      "link": "static",
+      "optional": true,
+      "note": "OPTIONAL, since 2026-12-20: Void Buzz's locate (voidbuzz/locate.hpp) places the people on the plaza from who hears whom (plaza.md §3). Found at ../Void Buzz (this folder's name on the author's machine) or ../VoidBuzz (the repository's name, as CI would clone it); a build without it defines no HORMIGA_HAVE_LOCATE and places each person at the distance its own radio reads, in a direction of their own. No release tag yet, so this edge takes its default branch.",
+      "repository": "https://github.com/migriv24/VoidBuzz"
     }
   ],
   "_vendors_unversioned_note": "BLAKE3, Lucide and the typefaces carry no version string in the vendored drop, so they carry none here. `mago doctor` is right that nothing can then tell whether ours is the same copy anybody else has -- but a version invented to silence a note is the wrong answer to exactly the question the field exists to ask. The fix is to record the version at the next re-vendor, when it is a fact rather than a reconstruction.",
@@ -94,6 +105,16 @@
       "path": "vendor/sqlite",
       "link": "source",
       "note": "the default Data holiday: state plus normalized rows, compiled as one C file. Built with SQLITE_OMIT_LOAD_EXTENSION (no runtime extension loading, and no libdl) and SQLITE_DQS=0 (double-quoted string literals are refused rather than silently read as identifiers)."
+    },
+    {
+      "name": "BIP39 English word list",
+      "version": "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda",
+      "version_source": "vendor/bip39/README.md",
+      "license": "MIT",
+      "upstream": "https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt",
+      "path": "vendor/bip39",
+      "link": "source",
+      "note": "2048 words: a Plaza pin is read and typed as twelve of them, and the join code as three (sync/pin_words.hpp, 2026-12-20). Only the list; none of BIP39's seed derivation."
     },
     {
       "name": "libsodium",
@@ -280,35 +301,42 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.7.0",
-    "previous": "0.6.0",
+    "version": "0.8.0",
+    "previous": "0.7.0",
     "change": "compatible",
-    "date": "2026-12-19",
-    "summary": "Hormiga Pagina, a sixth app; Plaza becomes the hub for your databases and people; Calendar orders tasks by priority; Hormiga Server installs on Windows",
+    "date": "2026-12-20",
+    "summary": "IN TESTING: Hormiga Plaza shows who is around you over Bluetooth, as figures on a square; pins become twelve words; a figure maker on the Profile",
     "adds": [
-      "Hormiga Pagina, a sixth app (Windows, Linux AppImage, Android): pages written in a prose editor whose words can point at your events, people and places, printed or exported as plain text",
-      "Hormiga Plaza is now the hub: one screen with People (your card and the tags you give), Databases (what is on this device) and Sharing (who you share with, nearby devices and stations)",
-      "A tag that opens every database now means the ones you have today; tick \"and any database made later\" to include future ones",
-      "Avatars: anyone without a picture is drawn as an ant grown from their name and colour, the same on every device; servers are drawn as boxes",
-      "Hormiga Calendar: an Order button moves tasks up and down, kept as a priority in the database; filters can hide as well as show",
-      "Hormiga Notes: the daily note belongs to the same day the Calendar shows",
-      "Hormiga Server on Windows: `server install` (as administrator) runs each organization as its own Windows service; `server doctor` checks it",
-      "Every app gets a Linux AppImage; Maps, Notes and Plaza on a desktop hand the database back and forth with the other open apps"
+      "THIS RELEASE IS IN TESTING. The plaza over Bluetooth has been tested on one computer with stand-in radios, not yet on phones: expect it to need fixes once it meets real devices",
+      "Hormiga Plaza's centre button is the plaza: everyone near you with Hormiga open, as figures with their names above, closer people closer; drag, zoom, tap someone for their card",
+      "A card says what kind of device someone is (phone, tablet, laptop, computer, or a station drawn as a box) and roughly how far; never which databases they hold",
+      "Give a tag from someone's card: they read you their pin, you tap a tag. A tag can be only yours, a note they never see",
+      "A pin is now twelve words, easy to read aloud (the first four letters of each are enough); the join code is also shown as three words",
+      "The Profile opens on a figure maker: head, shirt, pattern and colours, each chosen by tapping the figure it makes. Also from the command line: `plaza look`, `plaza device`",
+      "Hormiga Plaza's bar: Profile, the plaza in the centre, Databases; Settings is a gear. Databases says whether the open database has a station",
+      "`voidhormiga-cli --json --allow-effects=plaza-near effect plaza-near` lists who is near, how far, and how far apart the others are"
     ],
     "behavior_changes": [
       {
-        "what": "A NOTE LONGER THAN 16 KB WAS CUT SHORT ON A PHONE, and the first keystroke saved the cut version. Long notes are now kept whole.",
-        "who_is_affected": "Anyone who wrote very long notes in Hormiga Notes on a phone: check them against another device."
+        "what": "WHILE THE PLAZA IS ON, ANYONE NEAR YOU WITH HORMIGA SEES YOUR NAME, YOUR FIGURE AND WHAT KIND OF DEVICE THIS IS, until you close the app. It is off until you tap to turn it on. There is no hidden mode.",
+        "who_is_affected": "Anyone who turns on the plaza in Hormiga Plaza or the full app's Plaza screen."
       },
       {
-        "what": "TURNING A TASK INTO AN EVENT NO LONGER COPIES THE TASK'S PRIVATE HISTORY into the event's public summary.",
-        "who_is_affected": "Anyone who published events that began as tasks: their summaries may hold task notes; check them."
+        "what": "LOG OUT MOVED to Settings > Advanced, on the phone and the desktop. Arranging the phone's bar moved there too.",
+        "who_is_affected": "Anyone looking for log out on the Profile."
+      },
+      {
+        "what": "THE LIGHT/DARK CHOICE IS GONE for now; every app is light.",
+        "who_is_affected": "Anyone who used dark mode."
+      },
+      {
+        "what": "A PERSON WITHOUT A PICTURE IS DRAWN AS A FIGURE (head and shoulders), not an ant, on the plaza and the Profile. Choosing one is optional: one is grown from your pin.",
+        "who_is_affected": "Everyone, visually only."
       }
     ],
     "read_more": [
       "okf/concepts/sections/plaza.md",
-      "okf/concepts/sections/pagina.md",
-      "okf/concepts/platform/station.md"
+      "okf/concepts/sections/mobile.md"
     ]
   },
   "update": {

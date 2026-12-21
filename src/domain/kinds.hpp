@@ -350,13 +350,17 @@ inline bool withheld(const maiz::SceneNode& dn) {
     if (dn.glyph == "note" || dn.glyph == "task" || dn.glyph == "trashed") return true; // and the trash's receipts
     if (dn.glyph == "pagina" || dn.glyph == "para") return true;
     if (dn.glyph == "priority") return true; // a person's own ordering (domain/priority.hpp)
+    /* A DEVICE AND ITS RELIABILITY (2026-12-20): a profile and the measures
+     * it is linked to describe when a person's device is on, the
+     * internal-notes class (reliability.md §5). Never an output. */
+    if (dn.glyph == "profile" || dn.glyph == "reliability") return true;
     return is_own(dn) && !has_tag(dn, "clearance:public");
 }
 
 inline bool on_public_map(const maiz::SceneNode& dn) {
     if (dn.glyph == "contact" || dn.glyph == "map" || dn.glyph == "image" || dn.glyph == "note" ||
         dn.glyph == "task" || dn.glyph == "trashed" || dn.glyph == "refpoint" || dn.glyph == "pagina" ||
-        dn.glyph == "para" || dn.glyph == "priority")
+        dn.glyph == "para" || dn.glyph == "priority" || dn.glyph == "profile" || dn.glyph == "reliability")
         return false;
     const Kind* k = current().find(dn.glyph);
     if (k && !k->builtin) return has_tag(dn, "clearance:public");

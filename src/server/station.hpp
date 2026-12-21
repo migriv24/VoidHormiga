@@ -190,6 +190,14 @@ struct Check {
 };
 std::vector<Check> doctor(const Layout& L, const Config& c);
 
+/* How much this tenant's `server run` can be counted on (okf/concepts/
+ * platform/reliability.md): its own record, in its profile under the tenant's
+ * folder (a service's; a `server run` in a terminal keeps it in the person's
+ * profile instead: `voidhormiga-cli reliability`). One line for a person,
+ * "" when there is no record; `reliable` is set when the tier is dependable
+ * or always, `tier` to its name. */
+std::string tenant_reliability(const Layout& L, const Tenant& t, bool* reliable = nullptr, std::string* tier = nullptr);
+
 /* ── systemd's notify socket, without libsystemd ───────────────────────────── */
 
 /* READY=1, WATCHDOG=1, STOPPING=1, STATUS=... to $NOTIFY_SOCKET when systemd
@@ -212,6 +220,7 @@ struct RunTarget {
     std::string tenant;
     std::string host;  // the station's name, for the line members add
     int rns_port = 0;  // the station's transit, which the tenant dials on loopback; 0 = none
+    bool rns_open = false;  // its port is forwarded or public (reticulum.open): for the reliability record's reach
     std::filesystem::path dir;     // its folder: the profile lives in dir/profile
     int handshakes = 0, links = 0; // its profile's limits (systemd's drop-in sets them on Linux)
 };

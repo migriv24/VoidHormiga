@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Hormiga Plaza — giving people tags, and letting the tags share
-description: "Opened 2026-12-09. Hormiga Plaza is the app for sharing: a local, visible plaza of the people nearby (Bluetooth first, never the internet), where instead of friending someone you GIVE them a tag only you chose, and a separate page maps tags to whole databases with a right (view, edit, share). Once set, sharing happens by itself, over a station first, the LAN second and Bluetooth last. It is also the device's manager of databases: where each came from, who gave it, with what right, and whether it reaches a station. The book of tags and grants is built (domain/plaza.hpp, `voidhormiga-cli plaza`), and so is the first enforcement of a right: the sharer's book decides a joiner's right, and a device holding less than share will not pass a database on. The plaza's radio, the giving moment, online-only view, the tunnel and the policy as Allomone are designed here and not built. Second round the same day: the author's answers (Q181, Q182, Q184, Q187, Q189, Q190) are folded in."
+description: "Opened 2026-12-09. Hormiga Plaza is the app for sharing: a local, visible plaza of the people nearby (Bluetooth first, never the internet), where instead of friending someone you GIVE them a tag only you chose, and a separate page maps tags to whole databases with a right (view, edit, share). Once set, sharing happens by itself, over a station first, the LAN second and Bluetooth last. It is also the device's manager of databases: where each came from, who gave it, with what right, and whether it reaches a station. The book of tags and grants is built (domain/plaza.hpp, `voidhormiga-cli plaza`), and so is the first enforcement of a right: the sharer's book decides a joiner's right, and a device holding less than share will not pass a database on. Since 2026-12-20 the open plaza is built (untested on phones): a square of who is near over Bluetooth, placed by Void Buzz, with figures, cards, pins as words and local tags. The giving moment, online-only view, the tunnel and the policy as Allomone are designed here and not built. Second round the same day: the author's answers (Q181, Q182, Q184, Q187, Q189, Q190) are folded in."
 tags: [status:current, audience:all, confidence:asserted]
 timestamp: 2026-12-09T00:00:00Z
 ---
@@ -154,64 +154,69 @@ voidhormiga-cli plaza book | tags | ungrant
 in different folders are one name to the book (Q188; lean: its id, once it
 has one).
 
-# 3. The open plaza (designed, not built)
+# 3. The open plaza (built 2026-12-20, untested on phones)
 
-A one-hop Bluetooth LE presence, over Void Hammer's radio holiday. The
-Fruta swarm's design (`plans/fruta-plaza-2026-12-09/`) is the starting point.
+A one-hop Bluetooth LE presence, over Void Hammer's radio holiday. **Rebuilt on
+2026-12-20** from the author's fourteen points: *"the plaza button is meant for
+'who is arround me?' and a visual representation of that"*, *"we should not be
+sharing confidential information such as what databases a user is actually a
+part of ... users in a single plaza aren't necesarily friends. they still see
+each other though. There is no 'ghost mode'"*. The design below replaces the
+2026-12-09 one (a near-silent advertisement and a card fetched over GATT) where
+they differ; what changed and what it costs is said at the end.
 
-- **The advertisement says almost nothing**: a Plaza service UUID (not the
-  room service's), a version byte, and an 8-byte random value. It carries no
-  name, no pin and no stable identifier. The value changes every minute, the
-  advertising interval is jittered, and both come from a key held only in
-  memory, so a sensor at a door cannot follow one phone by its rhythm (the red
-  team's finding: ten minutes and a fixed cadence were enough to).
-- **The card is fetched, not broadcast.** After connecting, a device reads the
-  other's card over GATT: name, colour, a 16-byte procedural avatar (parts and
-  colours; it crosses Bluetooth at a few KB/s and must never be a picture
-  someone else drew), and what the device can do (hosts, has a station, has a
-  radio).
-- **The card never carries the long-term key.** It carries a **throwaway
-  X-Wing key**, made in memory when Plaza opens and erased when it closes, and
-  the pattern drawn from that. A stranger who reads my card today cannot
-  recognise me tomorrow. My real pin is revealed only inside §4's session,
-  after the code matches (the red team: a long-term key on an open card turns
-  a ten-minute handle into a lifelong tracking key).
-- **People who already know each other still recognise each other**, silently.
-  At a gift both phones keep a pairwise secret. On a later meeting, the phone
-  that reads a card answers its random challenge with a MAC under each pairwise
-  secret it holds (tens of them, never a database's worth), and a match opens
-  protocol 3 between the real pins. A stranger matches nothing and learns
-  nothing.
-- **Being on the plaza is being visible, and that is a choice.** A phone is
-  on the plaza **while Plaza is open** (Q182, answered: *"while plaza is open
-  of course"*). It does not advertise a card in the background. Any person can
-  *hide me* and *block this pin*. There are no guarded profiles: nothing can
-  verify who is a child, and the audience is adults (Q189, answered).
-- **Two devices make one connection.** Each compares a day-scoped rank, the
-  lower one dials, and a tie is broken by pin. This is the room radio's rule,
-  moved to the plaza.
-- **No relaying, enforced where the bytes go**: the radio-to-Reticulum bridge
-  refuses to carry the Plaza service at all (a filter in Void Hammer's
-  `rnsradio`, not a note in the app). Reticulum may still carry a database's
-  traffic over a Bluetooth pipe ([radios](/concepts/platform/radios.md)); it
-  never carries a plaza card.
-- **A crowd is not a reason to stop working.** Cheap checks come before any
-  post-quantum work: the version byte, a fresh advertisement seen by this phone,
-  and a nonce round trip. Then caps: three connections at once, timeouts, and
-  backoff per address. The plaza shows at most a screenful of the nearest cards
-  and says so when it is unusually crowded. When it is being interfered with,
-  it says that, rather than showing an empty page.
-- **"Local" cannot be proven by the radio**: signal strength is not distance,
-  and a fast relay can make a remote phone look near. What makes it local is
-  §4's moment: the code on two screens, compared by two people who can see
-  each other.
-- **iOS has no radio yet.** Void Maiz has an iOS shell; the CoreBluetooth half
-  of the radio holiday is unwritten. On iOS a backgrounded peripheral moves
-  service UUIDs to the overflow area and drops its name, and background
-  scanning must name the service, which suits a plaza that is mostly in the
-  foreground. Android needs `BLUETOOTH_SCAN` (`neverForLocation`),
-  `ADVERTISE` and `CONNECT`, which `MaizRadio.java` already requests. Both
-  needs go upstream as messages to Void Hammer and Void Maiz.
+- **The beacon** (`domain/plaza_square.hpp`, pure). Thirteen bytes under the
+  Plaza service UUID `6d61697a-0004-…`, in the scan response of a
+  non-connectable advertisement (`MaizRadio.java`, API 26+). A device turns
+  pages every half second: byte 0 is a version and a page type, bytes 1–4 a
+  **session id** (random each time the app opens, never stored), bytes 5–12 the
+  page. Page 0, *who*: the device's kind, its look (4 bytes), whether it serves
+  and its [reliability](/concepts/platform/reliability.md) tier, the name's
+  length and the strength read at one metre. Pages 1–3: the name, 24 bytes at
+  most. Pages 8–11: *what I hear*, up to the eight nearest, each three bytes of a
+  session id and a dBm. A receiver puts the pages back into a card.
+- **The card says who, never what they hold**: a name, a figure, a kind of
+  device, whether it serves. **Never** a pin, a key, an address, a database or a
+  room (Q199, and the author's point 5). The e2e test checks that no pin crosses
+  (`tests/plaza_near_e2e.sh`). To give a tag, the other person reads their pin
+  aloud (§4, and the pin as words below): nothing in the air is enough to name
+  someone.
+- **Where everyone stands** is Void Buzz's locate (`voidbuzz/locate.hpp`, Q203,
+  the author: *"this functionality belongs to Void Buzz"*): each device's own
+  readings and the readings each neighbour pages out, smoothed per link (a
+  median, then a half-life average), turned into metres by the log-distance
+  model, laid out by stress majorization, aligned to the last frame so the
+  square never spins, and glided. Weaker means further, roughly: *"we don't need
+  this to be super accurate right now"*. GPS stays out (point 6). A build
+  without Void Buzz places each person at the distance my own radio reads, in a
+  direction of their own.
+- **On from a tap until the app closes** (Q205, adopted): the first visit asks
+  for Bluetooth (Android's Nearby devices) and says what being on means. **No
+  ghost mode**, and "hide me" is dropped; "block this pin" on my own square
+  stays designed. A station is on whenever it runs.
+- **A crowd is bounded**: the nearest 24 are drawn and the screen says how many
+  more it hears. The locate engine holds at most 32.
+- **The CLI sees the same square**: `voidhormiga-cli --json --allow-effects=plaza-near
+  effect plaza-near [seconds] json` prints who is near, their kind, look,
+  distance and uncertainty, and the distances between the others.
+- **The desktop stand-in**: `HORMIGA_SIM_BEACON="listen:P;to:P1,P2;rssi:dBm"`
+  makes the loopback radio send beacons as datagrams on 127.0.0.1, so three
+  processes on one computer stand in a square (the e2e test, and the phone
+  harness on a desktop).
+- **"Local" still cannot be proven by the radio**: signal strength is not
+  distance, and a relay can make a far phone look near. §4's moment stays what
+  proves it.
+- **iOS has no radio yet**, as before.
+
+**What changed from 2026-12-09, and what it costs.** The card is broadcast,
+not fetched: a phone that only listens learns the names and looks around it
+without connecting, which is what the author asked the plaza to be. The session
+id lasts for one opening of the app, not a minute, so a listener can follow a
+phone **for as long as the app is open** (the red team's finding stands for
+that span), and cannot link two openings. The throwaway X-Wing key, the
+silent recognition between people who know each other, and the one-connection
+rule are not built: the plaza no longer connects at all. Whether to rotate the
+session id within an opening is Q210.
 
 **Stations on the plaza.** A station runs in the background, so it is
 visible **whenever it runs** (Q182: *"servers should be visible too, but like,
@@ -223,7 +228,9 @@ square: it has its own row, *servers you reach*. Its card shows its tier
 now (LAN, tunnel, Reticulum), and its pq pin as a pattern. The card and the
 row are not built; the box is (2026-12-18, `render/avatar.hpp`): a crate on a
 rounded square, its proportions, vents, mast and light grown from the
-station's fingerprint, and the Sharing tab draws it.
+station's fingerprint, and the Sharing tab draws it. Since 2026-12-20 a station
+near enough to hear stands in the square as its box, and its card says what it
+is and its tier.
 
 # 4. Giving a tag: one moment, face to face (designed, not built)
 
@@ -504,7 +511,8 @@ The author's order is now the rule for every database on a device:
 3. **Bluetooth**: the radio, as built for rooms, and slow.
 
 `maiz::Network` already carries a member over whichever link is up and lets an
-idle one take over. The ladder adds a **rank**: when a better path appears,
+idle one take over. The ladder adds a **rank** (since 2026-12-19 by measured tier first, then
+by kind of link: [reliability](/concepts/platform/reliability.md) §6): when a better path appears,
 traffic moves to it, and the person sees nothing change. A database with no
 station is shown as such, because that is the one thing a person can fix.
 
@@ -530,21 +538,52 @@ the stations other members know.
 # 8. The pages
 
 Phone first, finger-sized, within the safe area
-([the author's phone](/concepts/sections/mobile.md)).
+([the author's phone](/concepts/sections/mobile.md)). Since 2026-12-20,
+Hormiga Plaza has four places (Q202, answered: *"1 left, Plaza, 1 right"*):
+**Profile** on the bar's left, **Plaza** the locked centre button (Material's
+`all_out`, drawn: the author, *"plaza is the central button, not the hormiga
+button"*), **Databases** on the right, and **Settings** a gear on the app bar.
+The bar is fixed in Hormiga Plaza; the full app keeps the Hormiga button and
+its arrangeable bar, and its Plaza screen is the same square.
 
 | page | what it shows | what it dispatches |
 |---|---|---|
-| **Plaza** | the people nearby as avatars; tap one for their card, the tags I gave them, and a big **Give a tag** | a gift (§4), via `plaza give` |
-| **Me** | the avatar maker (parts and colours, 16 bytes), my name, my pin as a small pattern of colours | profile changes |
-| **Tags** | my tags; for each, who holds it and what it opens | `plaza tag new`, `retire`, `grant`, `ungrant` |
-| **Databases** (Migas, grown) | each database: where it came from and who gave it, my right, **whether it reaches a station**, which path carries it now, when it last synced | transfers, adding a station line |
-| **Given to me** | tags others gave me, with their label and their avatar | keeping or dismissing one |
+| **Plaza** (the square) | me in the middle, everyone near as figures with their names above, stations as boxes; drag to move, zoom, a button back to me (*"take inspiration from the Mii menu"*) | nothing: who is around is the radio's, not the database's |
+| **A card** (tap a figure) | the figure, large; the kind of device (phone, tablet, laptop, computer, station) and its tier when it serves; *right next to you* … *at the edge of hearing*; then their pin typed from what they read out, the tags I gave them, one tap to give another, and a new tag made and given at once, public or only mine | `plaza give`, `plaza take-back`, `plaza tag new [--local]` |
+| **Tags** (the square's tag button) | my pin as words and pattern; my tags, each with who holds it and what it opens; tags given to me | `plaza tag new`, `grant`, `ungrant`, `give`, `take-back` |
+| **Profile** | the **maker** (a big figure, then each part as a row of figures to tap: head, shirt, pattern, pattern colour; *Surprise me*; *Back to my own*), the device's kind on the plaza, username, colour, a picture for where people work together, my pin as words | profile changes (not commands: a profile is the device's, not a database's) |
+| **Databases** | the databases on this device and how the open one is shared (two sides, the second is Migos); **whether the open one has a station**, and what this device has seen of it | transfers, adding a station line |
+| **Settings** | files from others, this device, *Something wrong?*, and **Advanced** closed: arranging the bar (the full app), the profile this phone's Hormiga apps share, and **log out** (the author: *"logging out should be hidden in an advance settings tab"*). No dark mode toggle (*"no dark mode for now"*); the theme code stays | — |
+
+**The figure** (Q209, adopted): head and shoulders, a patterned shirt
+(`render/avatar.hpp`, `domain/look.hpp`). The look is five bytes, versioned
+(version, head 0–7, shirt 0–11, pattern 0–7, pattern colour 0–11), kept as ten
+hex in the profile and paged on the beacon; a person who never chose gets one
+grown from their pin. Six skin tones and two that are no one's. The same bytes
+can be drawn otherwise later (a 3D character, perhaps with Void Squid) without
+anyone choosing again. The ant stays as the app's emblem. The CLI makes the
+same figure: `plaza look set head= shirt= pattern= pattern-color=`, `plaza look
+reset`, `plaza device phone|tablet|laptop|desktop|auto`.
+
+**The pin as words** (Q204, answered: one list for all). A pin is 128 bits and
+public, so it can be easy to say: **twelve words** from the BIP39 English list
+(2048 words, vendored with its MIT licence), with a four-bit check, shown in
+three groups of four (`sync/pin_words.hpp`). Typing accepts each word's first
+four letters, and still the 32 hex. A swipe pattern was weighed and set aside:
+about eighteen bits cannot stand for a pin. The handshake's six-letter code is
+also shown as three words. `plaza pin` prints the words, `plaza pin --hex` the
+hex; `give`, `take-back` and `access` accept either.
 
 **Two people called mark2424.** A name and a look can be copied. So every card
 also draws the **pin as a pattern** (a few cells coloured from the pin's
-bytes), and a person I have given a tag to is marked as such: their pin is in
-my book. A copy can match the name and the look but not the pattern, and it
-cannot pass the handshake.
+bytes) once the pin is known, and a person I have given a tag to is marked as
+such: their pin is in my book. A copy can match the name and the look but not
+the pattern, and it cannot pass the handshake.
+
+**Local tags** (the author, point 7: *"Some tags can be just for you, local and
+not public"*): a tag made *only for me* is my own note on a person. It is never
+sent and carries no token; it may still open databases here, since the book is
+mine. Public tags stay the ones designed around.
 
 # 9. Hormiga Server as a shell over any backend (designed, not built)
 
@@ -553,7 +592,8 @@ profiles and transit, run by `voidhormiga-cli server`. What it lacks is a
 **backend**: where the station runs. **The Cloudflare tunnel comes first**
 (Q187, answered: *"its much cheaper"*).
 
-**Stations come in sizes** (the author: *"different levels of needs from a
+**Stations come in sizes** (a size is a role, what a station offers; how
+much it can be counted on is its measured tier, [reliability](/concepts/platform/reliability.md)) (the author: *"different levels of needs from a
 server"*):
 
 | tier | what it does | runs on |
@@ -707,10 +747,12 @@ is not built and is not needed: deriving is enough.
 | tag keys and tokens (symmetric, bound to tag, pin, epoch and giver) | **built**, `sync/plaza_token.cpp`, tested |
 | `voidhormiga-cli plaza ...`, including `plaza databases`: per database, whether it reaches a station, its members, whom the book opens it to, and what this device holds | **built**, `main/plaza_verbs.cpp` |
 | view (5a): the book decides a joiner's right, the vault stays below share, the right is recorded, hosting, granting and *Send a copy* refuse below share | **built 2026-12-09**, `app/plaza_device.cpp`, `tests/plaza_join_e2e.sh` |
-| the open plaza on Bluetooth (Android) | designed (§3); needs a Plaza service in `MaizRadio.java` (Void Maiz) and the radio holiday (Void Hammer) |
+| the open plaza on Bluetooth (Android) | **built 2026-12-20, untested on phones** (§3): the beacon and its pages (`domain/plaza_square.hpp`), `MaizRadio.java`'s advertising set and scan, Void Hammer's `beacon()`, Void Buzz's locate, the square and the card (`phone/phone_square.cpp`), `effect plaza-near`; tested on one computer over the loopback stand-in (`tests/plaza_near_e2e.sh`) |
 | the plaza on iOS | designed; needs the CoreBluetooth radio (Void Maiz, Void Hammer) |
 | stations as box figures | **built 2026-12-18** as a drawn crate on a rounded square, grown from the station's fingerprint (`render/avatar.hpp`); Sharing lists a database's stations and draws a station member as one. On the plaza itself, designed (§3) |
-| a person's avatar | **built 2026-12-18**: without a picture, an ant on their colour, grown from their name and colour (`render/avatar.hpp`, `tests/avatar_smoke.cpp`); the avatar maker (parts chosen by hand) is designed (§8) |
+| a person's avatar | **built 2026-12-18**: without a picture, an ant on their colour; **since 2026-12-20 a person is a figure** (head, patterned shirt) with a look of five bytes, chosen in the Profile's maker or with `plaza look`, grown from the pin until chosen (§8) |
+| the pin as words | **built 2026-12-20**: twelve BIP39 words, prefixes accepted, the hex still accepted; the join code as three words (§8) |
+| local tags | **built 2026-12-20**: `plaza tag new --local`, "Only for me" on the phone (§8) |
 | the giving moment over protocol 3 | designed (§4); the handshake and its code exist |
 | grants acting on their own (the join by policy) | designed (§5) |
 | edit at the first hop; then signed changes | designed (5b); signatures wait on Q191 |
@@ -720,7 +762,7 @@ is not built and is not needed: deriving is enough.
 | **Hormiga Plaza, the app** (its own APK and desktop entry) and the **Plaza screen** in every Hormiga: my pin as text and pattern, tags I give (who holds each, what it opens, give by pin, take back, open and close), tags given to me | **built 2026-12-10**, `phone/phone_plaza.cpp`, the `plaza` flavour; changes go through `plaza::change_book`, the same commands as the CLI |
 | online view as a right | **built 2026-12-10** as a right (none < online view < view < edit < share); a joiner with only online view is turned away until the live view is served |
 | post-quantum signatures | **built 2026-12-10** (§10); nothing signs yet |
-| Plaza as the hub of the device | **built 2026-12-18**: the Plaza screen's People, Databases and Sharing tabs; Databases is the Migas screen and Sharing the Migos screen, drawn in Plaza (the screens stay for routes that name them); Plaza's bar is Plaza, Profile, Settings. Per-database facts beyond Migas's (where it came from, who gave it, which app opened it) are designed (§8) |
+| Plaza as the hub of the device | **built 2026-12-18**, **rearranged 2026-12-20**: Profile, the square in the centre, Databases (its Sharing side is Migos), Settings as a gear (§8). Per-database facts beyond Migas's (where it came from, who gave it, which app opened it) are designed; whether the open one has a station is shown |
 | `*` and databases made later (Q190) | **built 2026-12-18**: "every database" is written as the names here now (`plaza::freeze`); `*` stays only with "and any database made later" (`--and-new`) |
 | backends, tunnel, provisioning | designed (§9, Q193) |
 | the policy as Allomone | designed (§11) |

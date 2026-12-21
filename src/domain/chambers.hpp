@@ -54,14 +54,25 @@ inline void register_glyphs(maiz::Core& core) {
     core.register_glyph(
         R"({"glyph":"profile","label":"Profile","kind":"entity",)"
         R"("fields":["username","color","device","platform","serves_local","always_on",)"
-        R"("fingerprint","role","first_seen","last_opened"],)"
+        R"("fingerprint","role","first_seen","last_opened","serves","tier","measured","schedule"],)"
         R"("hints":{"color":"#6b7a8f","face":{"w":210,"h":56},"category":"Network",)"
         R"("editors":{"device":"combo:desktop,phone,station","role":"combo:admin,editor,viewer",)"
         R"("serves_local":"combo:yes,no","always_on":"combo:yes,no"},)"
         R"__("labels":{"username":"Username","color":"Colour","device":"Device","platform":"Platform",)__"
         R"__("serves_local":"Can serve a local address","always_on":"Always on",)__"
         R"__("fingerprint":"Key fingerprint","role":"Role","first_seen":"First seen",)__"
-        R"__("last_opened":"Last opened this database"}}})__");
+        R"__("last_opened":"Last opened this database",)__"
+        R"__("serves":"Serves others (station or host)","tier":"Reliability, as it measured itself",)__"
+        R"__("measured":"Measured on","schedule":"Usually on"}}})__");
+    /* RELIABILITY (2026-12-20, domain/reliability_graph.hpp): six measure
+     * runes a serving device links its profile to, the weight its value
+     * (Void Core SPEC §3.7.1, as a task's priority). Withheld from every
+     * output by kind. */
+    core.register_glyph(
+        R"({"glyph":"reliability","label":"Reliability measure","kind":"measure",)"
+        R"("fields":["title"],)"
+        R"("hints":{"color":"#4f7a6b","face":{"w":170,"h":48},"category":"Network",)"
+        R"("labels":{"title":"Title"}}})");
     core.register_glyph(
         R"({"glyph":"chamber_doc","label":"Document","kind":"entity",)"
         R"("fields":["kind","of","title","mount","last_published","published_to","gone"],)"

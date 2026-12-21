@@ -389,7 +389,7 @@ void HormigaApp::PhoneUi::person_sync(HormigaApp& app, PhoneUi& ph) {
 
 /* Profile's own section: where the person is shared, and the two errands. */
 void HormigaApp::PhoneUi::profile_folder(HormigaApp& app, PhoneUi& ph) {
-    ImGui::SeparatorText("Your other Hormiga apps");
+    ImGui::SeparatorText("Your other Hormiga apps on this phone");
     const std::string folder = pref("profile.folder");
     if (folder.empty()) {
         maiz::dim_wrapped("Calendar, Maps, Notes and Hormiga each keep a profile. Share this one into a folder and "

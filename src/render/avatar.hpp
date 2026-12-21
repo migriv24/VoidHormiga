@@ -14,7 +14,7 @@
  *
  * Pure and view-free (render/ holds no ImGui, tools/check_layering.py): the
  * look is numbers, and `ant_shape` / `box_shape` turn it into primitives in a
- * unit square ([-1, 1] on both axes, y down). ui/avatar_draw.hpp draws them with
+ * unit square ([-1, 1] on both axes, y down). app/avatar_draw.hpp draws them with
  * ImDrawList; a rasteriser could draw the same list into a PNG later.
  * O(1) per avatar: cheap at any number of people. */
 #pragma once
@@ -26,25 +26,10 @@
 #include <string>
 #include <vector>
 
+#include "domain/look.hpp"  // the look's bytes, and seed_bytes
+
 namespace hormiga::avatar {
 
-/* Sixteen stable bytes from any string: FNV-1a, then splitmix64 to spread it. */
-inline std::array<std::uint8_t, 16> seed_bytes(const std::string& seed) {
-    std::uint64_t h = 1469598103934665603ull;
-    for (unsigned char ch : seed) h = (h ^ ch) * 1099511628211ull;
-    std::array<std::uint8_t, 16> out{};
-    for (int k = 0; k < 2; ++k) {
-        std::uint64_t z = (h += 0x9e3779b97f4a7c15ull);
-        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-        z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-        z ^= z >> 31;
-        for (int i = 0; i < 8; ++i) out[(std::size_t)(k * 8 + i)] = (std::uint8_t)(z >> (i * 8));
-    }
-    return out;
-}
-
-/* The seed for a person: their pin if known (the same everywhere), else what
- * they show (name and colour), so an avatar exists before a key does. */
 inline std::string person_seed(const std::string& pin, const std::string& name, const std::string& color) {
     return pin.empty() ? "name:" + name + "|" + color : "pin:" + pin;
 }
@@ -207,6 +192,105 @@ inline std::vector<Prim> box_shape(const BoxLook& L) {
     led.x = (L.light & 1) ? x1 - 0.12f : x0 + 0.12f;
     led.y = (L.light & 2) ? y1 - 0.12f : (y0 + lid) * 0.5f;
     out.push_back(led);
+    return out;
+}
+
+/* ── the person figure (2026-12-20, Q209): its look is data, in domain/look.hpp;
+ * here, the shapes that draw it. ── */
+/* What to draw, in the unit square ([-1, 1], y down). `slot` picks the colour:
+ * 0 the head, 1 the shirt, 2 the pattern, 3 a soft outline. Shapes are convex
+ * polygons, discs and the shoulders' half-disc, so any 2D renderer can draw
+ * them without clipping. */
+struct Shape {
+    enum Kind { Disc, HalfDisc, Poly } kind = Disc;
+    float x = 0, y = 0, r = 0;   // Disc, HalfDisc (the upper half of a disc)
+    std::vector<float> pts;      // Poly: x0, y0, x1, y1, ... (convex)
+    int slot = 0;
+};
+
+namespace detail_person {
+inline constexpr float kHeadX = 0.0f, kHeadY = -0.36f, kHeadR = 0.32f;  // resting on the shoulders (2026-12-20: it floated)
+inline constexpr float kBodyY = 0.78f, kBodyR = 0.86f;  // the shoulders: the top half of this disc
+/* the half-disc's width at height y (y above kBodyY), as half a chord */
+inline float half_chord(float y) {
+    const float d = kBodyY - y;
+    return d <= 0 || d >= kBodyR ? 0.0f : std::sqrt(kBodyR * kBodyR - d * d);
+}
+/* a band of the shirt between two heights, as one convex polygon (the arc
+ * sampled), inset by `in` from the edge */
+inline Shape band(float y0, float y1, float in, int slot) {
+    Shape s;
+    s.kind = Shape::Poly, s.slot = slot;
+    const int n = 6;
+    for (int i = 0; i <= n; ++i) {  // down the right edge
+        const float y = y0 + (y1 - y0) * (float)i / n;
+        s.pts.push_back(std::max(0.0f, half_chord(y) - in)), s.pts.push_back(y);
+    }
+    for (int i = n; i >= 0; --i) {  // up the left
+        const float y = y0 + (y1 - y0) * (float)i / n;
+        s.pts.push_back(-std::max(0.0f, half_chord(y) - in)), s.pts.push_back(y);
+    }
+    return s;
+}
+inline Shape quad(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy, int slot) {
+    Shape s;
+    s.kind = Shape::Poly, s.slot = slot, s.pts = {ax, ay, bx, by, cx, cy, dx, dy};
+    return s;
+}
+}  // namespace detail_person
+
+inline std::vector<Shape> person_shape(const PersonLook& L) {
+    using namespace detail_person;
+    std::vector<Shape> out;
+    Shape body;
+    body.kind = Shape::HalfDisc, body.x = 0, body.y = kBodyY, body.r = kBodyR, body.slot = 1;
+    out.push_back(body);
+    const float top = kBodyY - kBodyR;  // the shoulders' highest point
+    switch (L.pattern % kPatterns) {
+    case 1:  // stripes: three across
+        for (int i = 0; i < 3; ++i) {
+            const float y = top + 0.16f + 0.2f * (float)i;
+            out.push_back(band(y, y + 0.08f, 0.0f, 2));
+        }
+        break;
+    case 2: {  // dots, inside the shirt
+        const float d[][2] = {{-0.42f, 0.62f}, {0.0f, 0.5f}, {0.42f, 0.62f}, {-0.22f, 0.8f}, {0.22f, 0.8f}, {0.0f, 0.25f}};
+        for (auto& p : d) {
+            Shape c;
+            c.kind = Shape::Disc, c.x = p[0], c.y = p[1], c.r = 0.065f, c.slot = 2;
+            out.push_back(c);
+        }
+        break;
+    }
+    case 3:  // chevron: a V on the chest, as two bars
+        out.push_back(quad(-0.42f, 0.38f, -0.32f, 0.33f, 0.05f, 0.62f, -0.05f, 0.7f, 2));
+        out.push_back(quad(0.42f, 0.38f, 0.32f, 0.33f, -0.05f, 0.62f, 0.05f, 0.7f, 2));
+        break;
+    case 4:  // band: one wide band across the chest
+        out.push_back(band(top + 0.34f, top + 0.52f, 0.0f, 2));
+        break;
+    case 5:  // diagonal: a sash from the left shoulder down
+        out.push_back(quad(-0.5f, 0.33f, -0.34f, 0.24f, 0.55f, 0.9f, 0.3f, 0.92f, 2));
+        break;
+    case 6:  // diamond: an emblem on the chest
+        out.push_back(quad(0.0f, 0.36f, 0.15f, 0.54f, 0.0f, 0.72f, -0.15f, 0.54f, 2));
+        break;
+    case 7: {  // split: the left half another colour
+        Shape s;
+        s.kind = Shape::Poly, s.slot = 2;
+        s.pts = {0.0f, kBodyY, 0.0f, top};
+        for (int i = 1; i <= 8; ++i) {  // the left quarter's arc, from the top round to the side
+            const float a = 3.14159265f * 0.5f + 3.14159265f * 0.5f * (float)i / 8.0f;
+            s.pts.push_back(kBodyR * std::cos(a)), s.pts.push_back(kBodyY - kBodyR * std::sin(a));
+        }
+        out.push_back(s);
+        break;
+    }
+    default: break;  // plain
+    }
+    Shape head;
+    head.kind = Shape::Disc, head.x = kHeadX, head.y = kHeadY, head.r = kHeadR, head.slot = 0;
+    out.push_back(head);
     return out;
 }
 

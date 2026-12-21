@@ -75,6 +75,9 @@ jobs:
           # Void Hammer: the networking (2026-10-17), which Void Maiz's main
           # forwards to and Hormiga's sync needs. Public since 2026-11-02.
           git clone --depth 1 https://github.com/migriv24/VoidHammer.git VoidHammer
+          # Void Buzz: the plaza's positioning (2026-12-20). Optional to CMake;
+          # cloned so CI builds and tests the square as it ships.
+          git clone --depth 1 https://github.com/migriv24/VoidBuzz.git VoidBuzz
 
       # The vendored libsodium is a ucrt64 (MSYS2 GCC) build, and so is every
       # Windows release. Visual Studio's linker cannot link it (___chkstk_ms),

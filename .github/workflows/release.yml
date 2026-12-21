@@ -80,6 +80,9 @@ jobs:
           # Void Maiz's main forwards networking to it, so Hormiga's sync does
           # not compile without it.
           git clone --depth 1 https://github.com/migriv24/VoidHammer.git   VoidHammer
+          # Void Buzz (2026-12-20): where the plaza places people. Optional to
+          # CMake; without it the archives place them by one reading only.
+          git clone --depth 1 https://github.com/migriv24/VoidBuzz.git     VoidBuzz
 
       # GLFW 3.4 builds both an X11 and a Wayland backend by default, so
       # configure needs both sets of headers even on a machine with no display.

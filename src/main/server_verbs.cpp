@@ -2,6 +2,7 @@
 #include "main/server_verbs.hpp"
 
 #include "platform/miga.hpp"   // `server adopt`: a joined bundle, unpacked
+#include "app/reliability_log.hpp"
 #include "server/station.hpp"  // the station's model and its CLI
 #include "server/transit.hpp"  // `server transit`: the station on Reticulum
 
@@ -29,6 +30,11 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
     /* Kept alive after the return: the rewritten argv points into them. */
     static std::vector<std::string> station_argv;
     static std::vector<char*> station_ptrs;
+    /* `reliability`: this device's own record (okf/concepts/platform/
+     * reliability.md). A fact about the device, not a database, so it is a
+     * verb of the process like `server`, and needs no session. */
+    if (argc >= 2 && std::string_view(argv[1]) == "reliability")
+        return hormiga::reliability::run_cli(argc - 1, argv + 1);
     /* ── `server`: A STATION (server/station.hpp) ────────────────────────────
      * Every verb but `run` is a verb of the process, like `update`: no
      * session, no document. `run` is the one that keeps a database, so it is
@@ -125,6 +131,9 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
             std::cerr << "  [error] " << t.error << '\n';
             return 1;
         }
+        /* What this server's reliability record says about its reach: members
+         * dial it by a name, and the person said its port is open. */
+        hormiga::reliability::declare_reach(!t.host.empty(), t.rns_open);
         /* `--service <name>` (Windows, 2026-12-18): the Service Control
          * Manager started this, and nothing set the environment systemd's
          * unit sets on Linux, so it is set here from station.json. */
@@ -142,9 +151,24 @@ int server_verbs_main(int& argc, char**& argv, const std::filesystem::path& ship
                 setenv(k, v.c_str(), 0);
 #endif
             };
-            set_default("HORMIGA_PROFILE_DIR", (t.dir / "profile").string());
             if (t.handshakes > 0) set_default("HORMIGA_HANDSHAKES", std::to_string(t.handshakes));
             if (t.links > 0) set_default("HORMIGA_LINKS", std::to_string(t.links));
+        }
+        /* THE ORGANIZATION'S OWN PROFILE, IN A TERMINAL TOO (2026-12-19). Until
+         * now only a service was given it, so `server run` in a terminal ran
+         * with the person's own profile: the key of their app, on the same
+         * laptop. The join in `server guide` gives the station its own profile
+         * under the organization's folder; the run must use the same one, or
+         * one machine holds two copies under one identity. Its reliability
+         * record lives there too, where `server status` reads it. Set by hand,
+         * HORMIGA_PROFILE_DIR still wins. */
+        if (!std::getenv("HORMIGA_PROFILE_DIR")) {
+            const std::string prof = (t.dir / "profile").string();
+#ifdef _WIN32
+            _putenv_s("HORMIGA_PROFILE_DIR", prof.c_str());
+#else
+            setenv("HORMIGA_PROFILE_DIR", prof.c_str(), 0);
+#endif
         }
         if (!std::getenv("HORMIGA_SYNC_PORT") && t.port > 0) {
             const std::string port = std::to_string(t.port);

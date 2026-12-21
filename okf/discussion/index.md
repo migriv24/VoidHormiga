@@ -112,3 +112,15 @@ entry itself stays as it was written.
   0.5.5 and 0.6.0 went out with the Linux and macOS archives only; no Windows
   installer, no APK, no update feed, so every update check answered 404. Found
   by a release audit. A release check now fails on any missing asset.
+- [2026-12-20 — the starting history nobody read](/discussion/2026-12-20-the-starting-history-nobody-read.md):
+  from 2026-09-19 a joiner's sync history started empty: the older sync path
+  read and deleted the host's history, and the network replica never looked
+  for it, so a card deleted between the copy and the first sync came back.
+  Found by the reliability end-to-end test. Fixed, and two tests now delete
+  in that window.
+- [2026-12-20 — the layering rule that never fired](/discussion/2026-12-20-the-layering-rule-that-never-fired.md):
+  from 2026-09-24 the check that keeps the phone out of desktop panels could
+  not fail: its patterns kept the include's quote, the path they were matched
+  against had none. 0.7.0 shipped a phone screen including `ui/`. Found while
+  adding a second one. Fixed; a new lint rule now gets one deliberate
+  violation before it is trusted.

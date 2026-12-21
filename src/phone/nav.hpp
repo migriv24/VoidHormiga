@@ -55,11 +55,19 @@ bool nav_bar(const std::vector<NavItem>& items, int& current);
  * the screen on show is not on the bar. Returns the slot tapped, kCentreTapped,
  * or -1. `centre_on` draws the centre as the current destination. */
 inline constexpr int kCentreTapped = -2;
-int nav_bar_centred(const std::vector<NavItem>& items, int current, bool centre_on);
-
-/* The centre button's face: an ant, drawn (no icon font has one), in `col` on
- * a disc of `bg`. Also the gallery's header, so the two read as one thing. */
+/* What the centre button shows: drawn into a disc of `bg` at `centre`. */
+using CentreFace = void (*)(ImDrawList* dl, ImVec2 centre, float radius, ImU32 bg, ImU32 col);
 void draw_ant_button(ImDrawList* dl, ImVec2 centre, float radius, ImU32 bg, ImU32 col);
+int nav_bar_centred(const std::vector<NavItem>& items, int current, bool centre_on,
+                    CentreFace face = draw_ant_button);
+
+/* The centre button's faces, drawn (no icon font has either), in `col` on a
+ * disc of `bg`. The ant is Hormiga's: also the gallery's header, so the two
+ * read as one thing. ALL OUT is the plaza's (2026-12-20, the author: "the plaza
+ * symbol should be the 'all out' symbol or something similar"; Material's
+ * `all_out`, which Font Awesome lacks): a ring with four corners pointing
+ * outwards, someone in the middle of everyone around them. */
+void draw_all_out_button(ImDrawList* dl, ImVec2 centre, float radius, ImU32 bg, ImU32 col);
 
 /* ── the app bar ────────────────────────────────────────────────────────────
  * A back chevron when `can_back`, then a title. Returns true when back is

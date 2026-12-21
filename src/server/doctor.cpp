@@ -4,6 +4,8 @@
  * its length budget. */
 #include "server/station.hpp"
 
+#include "domain/reliability.hpp"
+
 #ifdef _WIN32
 #define hz_popen _popen
 #define hz_pclose _pclose
@@ -16,6 +18,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -67,7 +70,43 @@ bool resolves(const std::string& host) {
 #endif
 }
 
+int utc_offset_now(std::int64_t now) {
+    const std::time_t t = std::time_t(now);
+    std::tm g{};
+#ifdef _WIN32
+    gmtime_s(&g, &t);
+#else
+    gmtime_r(&t, &g);
+#endif
+    g.tm_isdst = -1;
+    const std::time_t back = std::mktime(&g);
+    return back == std::time_t(-1) ? 0 : int(std::int64_t(t) - std::int64_t(back));
+}
+
 }  // namespace
+
+std::string tenant_reliability(const Layout& L, const Tenant& t, bool* reliable_out, std::string* tier_out) {
+    namespace rel = hormiga::reliability;
+    if (reliable_out) *reliable_out = false;
+    if (tier_out) tier_out->clear();
+    const fs::path f = L.tenant_dir(t.name) / "profile" / "reliability.json";
+    std::error_code ec;
+    if (!fs::exists(f, ec)) return {};
+    rel::Ledger led;
+    std::string why;
+    if (!rel::from_json(slurp(f), led, &why)) return "its record is damaged (" + why + "); it starts again on the next start";
+    const std::int64_t now = std::int64_t(std::time(nullptr));
+    const rel::Measures m = rel::measure(led, now, utc_offset_now(now));
+    const rel::Tier tr = rel::tier(m);
+    if (reliable_out) *reliable_out = rel::reliable(tr);
+    if (tier_out) *tier_out = rel::tier_name(tr);
+    char line[96];
+    std::snprintf(line, sizeof line, ", on %d%% of the last 30 days, %.1f hours between stops",
+                  int(m.availability * 100 + 0.5), m.mtbf_hours);
+    std::string out = std::string(rel::tier_name(tr)) + line;
+    if (const std::string hb = rel::holding_back(m); !hb.empty()) out += "; held back by: " + hb;
+    return out;
+}
 
 std::vector<Check> doctor(const Layout& L, const Config& c) {
     std::vector<Check> out;
@@ -97,6 +136,19 @@ std::vector<Check> doctor(const Layout& L, const Config& c) {
                 t.name + ": database " + (t.state.empty() ? std::string("(not set)") : t.state),
                 "bring it here (voidhormiga-cli server guide, \"Bringing the database\"), then: "
                 "voidhormiga-cli server adopt " + t.name + " <the joined .miga>");
+            /* MEASURED, NOT DECLARED (reliability.md): a warning, never a
+             * failure. A laptop that serves while it is open is a server too;
+             * members are told what they can count on, not refused. */
+            {
+                bool rel = false;
+                std::string tier;
+                const std::string says = tenant_reliability(L, t, &rel, &tier);
+                if (!says.empty())
+                    add(t.name + ".reliability", rel, t.name + ": reliability " + says,
+                        "keep it on mains and awake (and see voidhormiga-cli reliability on this machine); members "
+                        "in other places cannot sync while it is off",
+                        true);
+            }
             if (on_linux()) {
                 const std::string st = capture("systemctl is-active " + unit + " 2>/dev/null");
                 add(t.name + ".service", st == "active", t.name + ": service " + unit + " is " + (st.empty() ? "unknown" : st),

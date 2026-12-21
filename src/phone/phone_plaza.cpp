@@ -1,26 +1,30 @@
-/* phone/phone_plaza.cpp — the Plaza screen: who I am, the tags I give, and
+/* phone/phone_plaza.cpp — Plaza's tags page: who I am, the tags I give, and
  * the tags given to me (2026-12-10, okf/concepts/sections/plaza.md §8).
  *
- * It is Hormiga Plaza's home and a screen of the full app (the author, Q181:
- * "the base hormiga application can do what plaza can do"). It reads the book
- * from the profile (`plaza.json`, app/plaza_device.hpp) and changes it only
- * through the commands domain/plaza.hpp makes, the same ones `voidhormiga-cli
- * plaza` runs, so a change made here and one made at the CLI are one thing.
+ * It is Hormiga Plaza's and a screen of the full app (the author, Q181: "the
+ * base hormiga application can do what plaza can do"). It reads the book from
+ * the profile (`plaza.json`, app/plaza_device.hpp) and changes it only through
+ * the commands domain/plaza.hpp makes, the same ones `voidhormiga-cli plaza`
+ * runs, so a change made here and one made at the CLI are one thing.
  *
- * Its Databases and Sharing tabs are the Migas and Migos screens (the hub,
- * 2026-12-18).
+ * SINCE 2026-12-20 THE SQUARE IS THE SCREEN (phone_square.cpp, the author: "the
+ * middle button is the plaza, where it shows people ... within bluetooth
+ * distance"). This page is a route of it, "tags", reached from the square's
+ * bar. Databases and sharing left Plaza's tabs for their own screen.
  *
- * WHAT IT DOES NOT DO YET, said on the screen: nobody nearby appears (the
- * plaza's radio is not built), so a tag is given to a pin the other person
- * reads out, and it reaches them the next time they join a database this
+ * A tag is given to a pin the other person reads out (twelve words): nobody's
+ * pin crosses the air. It reaches them the next time they join a database this
  * device shares, which is where the book already decides their right. A tag
  * taken back stops opening anything new; what they already joined stays with
  * them until the room key rotates (AGENT-GUIDE.md, plaza §5). */
-#include "phone/phone_ui.hpp"
+#include "phone/plaza_book.hpp"
 
 #include "app/lan_internal.hpp"   // LanRuntime: my profile and avatar
 #include "app/plaza_device.hpp"   // the book on this device
+#include "app/plaza_live.hpp"     // my look
+#include "app/avatar_draw.hpp"    // draw_person
 #include "platform/profile.hpp"
+#include "sync/pin_words.hpp"     // a pin as words
 #include "sync/plaza_token.hpp"   // new_tag_id
 
 #include <algorithm>
@@ -31,41 +35,14 @@
 using namespace hormiga::phone;
 namespace pz = hormiga::plaza;
 
-namespace {
+namespace hormiga::phone::plazabook {
 
-struct PlazaState {
-    pz::Book book;
-    std::vector<std::string> dbs;  // what a grant may name here
-    std::string pin;
-    double loaded = -1e9;
-    char new_tag[40] = {};
-    std::string open;          // the tag shown open, by label
-    char give_pin[96] = {};
-    char give_name[40] = {};
-    int grant_db = 0;          // 0 = every database; then dbs[i - 1]
-    int grant_right = 2;       // index into kRights
-    bool and_new = false;      // "every database" also opens the ones made later (Q190)
-    std::string confirm;       // "label\npin" of a take-back being confirmed
-};
-
-PlazaState& state() {
-    static PlazaState s;
+State& state() {
+    static State s;
     return s;
 }
 
-struct RightRow {
-    pz::Right right;
-    const char* name;
-    const char* what;
-};
-const RightRow kRights[] = {
-    {pz::Right::online_view, "Online view", "Read it live from a station, never a copy. Not served yet: they are turned away for now."},
-    {pz::Right::view, "View", "A copy they can read. Hormiga will not pass it on for them."},
-    {pz::Right::edit, "Edit", "A copy they can change. Hormiga will not pass it on for them."},
-    {pz::Right::share, "Share", "Everything: they can change it and give it to others."},
-};
-
-void reload(PlazaState& s) {
+void reload(State& s) {
     s.book = pz::load_book();
     s.dbs = pz::passable_databases();
     if (s.pin.empty()) s.pin = pz::my_pin();
@@ -73,9 +50,11 @@ void reload(PlazaState& s) {
     if (s.grant_db > (int)s.dbs.size()) s.grant_db = 0;
 }
 
-/* Make commands from the book as it is on disk now (the CLI may have changed
- * it), run them, say what happened. */
-bool change(HormigaApp::PhoneUi& ph, PlazaState& s, const std::function<pz::Commands(const pz::Book&)>& make,
+void fresh(State& s) {
+    if (ImGui::GetTime() - s.loaded > 2.0) reload(s);
+}
+
+bool change(HormigaApp::PhoneUi& ph, State& s, const std::function<pz::Commands(const pz::Book&)>& make,
             const std::string& said) {
     maiz::Core core = pz::open_book();
     const pz::Commands cmds = make(pz::book_of(core));
@@ -86,8 +65,6 @@ bool change(HormigaApp::PhoneUi& ph, PlazaState& s, const std::function<pz::Comm
     return ok;
 }
 
-/* A pin as sixteen coloured cells, one per byte: what a copied name and a
- * copied look cannot match (plaza §8). */
 void pin_pattern(const std::string& pin, float size) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -104,7 +81,40 @@ void pin_pattern(const std::string& pin, float size) {
     ImGui::Dummy(ImVec2(size, size));
 }
 
-std::string short_pin(const std::string& pin) { return pin.size() > 8 ? pin.substr(0, 4) + " " + pin.substr(4, 4) + "..." : pin; }
+std::string short_pin(const std::string& pin) {
+    const auto w = hormiga::pinwords::words_of_pin(pin);
+    if (w.size() >= 2) return w[0] + " " + w[1] + "...";
+    return pin.size() > 8 ? pin.substr(0, 4) + " " + pin.substr(4, 4) + "..." : pin;
+}
+
+std::string pin_words(const std::string& pin) { return hormiga::pinwords::pin_as_words(pin); }
+
+std::string typed_pin(const char* typed, std::string* why) {
+    if (!typed || !typed[0]) return {};
+    std::string w;
+    const std::string pin = hormiga::pinwords::pin_from_typed_words(typed, &w);
+    if (why) *why = pin.empty() ? w : std::string();
+    return pin;
+}
+
+}  // namespace hormiga::phone::plazabook
+
+namespace {
+
+using namespace hormiga::phone::plazabook;
+using PlazaState = State;
+
+struct RightRow {
+    pz::Right right;
+    const char* name;
+    const char* what;
+};
+const RightRow kRights[] = {
+    {pz::Right::online_view, "Online view", "Read it live from a station, never a copy. Not served yet: they are turned away for now."},
+    {pz::Right::view, "View", "A copy they can read. Hormiga will not pass it on for them."},
+    {pz::Right::edit, "Edit", "A copy they can change. Hormiga will not pass it on for them."},
+    {pz::Right::share, "Share", "Everything: they can change it and give it to others."},
+};
 
 std::string grant_line(const pz::Grant& g) {
     std::string where;
@@ -119,11 +129,9 @@ std::string grant_line(const pz::Grant& g) {
 
 void me_card(HormigaApp& app, HormigaApp::PhoneUi& ph, PlazaState& s) {
     LanRuntime& rt = LanRuntime::of(app);
-    const float sz = ImGui::GetFontSize() * 3.0f;
+    const float sz = ImGui::GetFontSize() * 3.4f;
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    // the initial is the username's; with none yet, a plain disc (not "(no username yet)"'s bracket)
-    LanRuntime::draw_avatar(app, hormiga::profile::avatar_path(rt.me).string(), rt.me.username, rt.me.color, at.x,
-                            at.y, sz);
+    hormiga::avatar::draw_person(ImGui::GetWindowDrawList(), at.x, at.y, sz, hormiga::plazalive::my_look(app));
     ImGui::Dummy(ImVec2(sz, sz));
     ImGui::SameLine();
     ImGui::BeginGroup();
@@ -133,22 +141,25 @@ void me_card(HormigaApp& app, HormigaApp::PhoneUi& ph, PlazaState& s) {
     ImGui::EndGroup();
     if (!s.pin.empty()) {
         ImGui::TextDisabled("Your pin, to read out to someone giving you a tag:");
-        ImGui::TextWrapped("%s", pz::pin_for_reading(s.pin).c_str());
+        ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.1f);
+        ImGui::TextWrapped("%s", pin_words(s.pin).c_str());
+        ImGui::PopFont();
     }
-    maiz::dim_wrapped("A name and a picture can be copied; the pin and its pattern cannot. Someone who gives you a "
-                      "tag names you by this pin.");
+    maiz::dim_wrapped("A name and a look can be copied; the pin and its pattern cannot. Someone who gives you a "
+                      "tag names you by these words. They are not a password: say them out loud.");
     (void)ph;
 }
 
 void give_section(HormigaApp::PhoneUi& ph, PlazaState& s, const pz::Tag& t) {
     ImGui::TextDisabled("Give \"%s\" to someone", t.label.c_str());
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputTextWithHint("##pin", "Their pin (they read it from their Plaza)", s.give_pin, sizeof s.give_pin);
+    ImGui::InputTextWithHint("##pin", "Their pin: the twelve words on their Plaza", s.give_pin, sizeof s.give_pin);
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##name", "What to call them (a note, optional)", s.give_name, sizeof s.give_name);
-    const std::string pin = pz::pin_from_typed(s.give_pin);
+    std::string why;
+    const std::string pin = typed_pin(s.give_pin, &why);
     if (pin.empty()) {
-        if (s.give_pin[0]) ImGui::TextDisabled("A pin is 32 letters and digits (0-9, a-f).");
+        if (s.give_pin[0]) maiz::dim_wrapped(why.empty() ? "Twelve words, or their first four letters each." : why.c_str());
         return;
     }
     if (pin == s.pin) {
@@ -297,21 +308,16 @@ void holders_section(HormigaApp::PhoneUi& ph, PlazaState& s, const pz::Tag& t) {
 
 } // namespace
 
-/* THE HUB (2026-12-18): Plaza is where a person manages their databases and
- * who they reach, so the Migas and Migos screens are its tabs rather than
- * neighbours on the bar. They are the same screens, drawn here: whatever one
- * does, the other does (the screens stay reachable for routes that name them). */
+/* THE SQUARE IS PLAZA'S ROOT (2026-12-20): who is around me, drawn
+ * (phone_square.cpp). A figure tapped opens its card; the tags page is a route.
+ * Databases and sharing were Plaza's tabs from 2026-12-18; they are a screen of
+ * their own now (the author: "databases is its own screen and button"). */
 void HormigaApp::PhoneUi::plaza(HormigaApp& app, PhoneUi& ph, Frame& f) {
-    int tab = ph.plaza_tab;
-    if (maiz::segmented("##plaza-tab", {ICON_FA_TAGS "  People", ICON_FA_DATABASE "  Databases", ICON_FA_USERS "  Sharing"},
-                        tab))
-        ph.plaza_tab = tab;
-    ImGui::Spacing();
-    if (ph.plaza_tab == 1) return migas(app, ph, f);
-    if (ph.plaza_tab == 2) return migos(app, ph, f);
+    if (f.route.rfind("card:", 0) == 0) return plaza_card(app, ph, f, f.route.substr(5));
+    if (f.route != "tags") return plaza_square(app, ph, f);
 
     PlazaState& s = state();
-    if (ImGui::GetTime() - s.loaded > 2.0) reload(s);  // the CLI or another app may have changed it
+    fresh(s);  // the CLI or another app may have changed it
 
     me_card(app, ph, s);
 
@@ -327,8 +333,8 @@ void HormigaApp::PhoneUi::plaza(HormigaApp& app, PhoneUi& ph, Frame& f) {
         for (const auto& g : s.book.grants) grants += g.tag_id == t.id;
         const bool open = s.open == t.label;
         char head[160];
-        std::snprintf(head, sizeof head, "%s  %s   %d person(s), opens %d", open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT,
-                      t.label.c_str(), holders, grants);
+        std::snprintf(head, sizeof head, "%s  %s%s   %d person(s), opens %d", open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT,
+                      t.label.c_str(), t.local ? "  (only you see it)" : "", holders, grants);
         if (ImGui::Selectable(head, open)) {
             s.open = open ? std::string() : t.label;
             s.confirm.clear();
@@ -350,10 +356,14 @@ void HormigaApp::PhoneUi::plaza(HormigaApp& app, PhoneUi& ph, Frame& f) {
     ImGui::SetNextItemWidth(-FLT_MIN);
     const bool go = ImGui::InputTextWithHint("##newtag", "Its name, e.g. family", s.new_tag, sizeof s.new_tag,
                                              ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::Checkbox("Only for me", &s.new_local);
+    maiz::dim_wrapped(s.new_local ? "A note of yours on the people you give it: they never see it."
+                                  : "Public: the people you give it to see it, and what it opens they can join.");
     if ((go || ImGui::Button(ICON_FA_PLUS "  Make the tag", ImVec2(-FLT_MIN, 0))) && s.new_tag[0]) {
         const std::string label = s.new_tag, id = hormiga::sync::plaza::new_tag_id();
+        const bool local = s.new_local;
         if (id.empty()) maiz::show_snackbar(ph.snack, "No randomness on this device");
-        else if (change(ph, s, [&](const pz::Book& b) { return pz::new_tag(b, id, label, "", pz::iso_today()); },
+        else if (change(ph, s, [&](const pz::Book& b) { return pz::new_tag(b, id, label, "", pz::iso_today(), local); },
                         "Made the tag \"" + label + "\"")) {
             s.open = label;
             s.new_tag[0] = 0;
@@ -376,6 +386,6 @@ void HormigaApp::PhoneUi::plaza(HormigaApp& app, PhoneUi& ph, Frame& f) {
 
     ImGui::SeparatorText("How it reaches them");
     maiz::dim_wrapped("What a tag opens applies when its person joins a database this device shares: they get the "
-                      "right your tags give them, never more than you hold. Finding people nearby and handing a tag "
-                      "over face to face come with Plaza's radio, which is not built yet.");
+                      "right your tags give them, never more than you hold. On the square, tap someone near you to "
+                      "give them one: they read you their pin.");
 }

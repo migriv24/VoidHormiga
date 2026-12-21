@@ -31,72 +31,11 @@ void HormigaApp::PhoneUi::antfarm(HormigaApp& app, PhoneUi& ph, Frame& f) { farm
 
 /* ── SETTINGS: this app, on this phone ─────────────────────────────────── */
 void HormigaApp::PhoneUi::settings(HormigaApp& app, PhoneUi& ph, Frame&) {
-    const float dp = ph.dp;
-    /* THE NAVIGATION BAR (the author, 2026-09-25): "should be customizable ...
-     * in the mobile settings", any of the screens, with the centre button
-     * locked. A preview, then every screen with a pin and arrows. The choice
-     * is this phone's, saved with its settings, never the database's. */
-    ImGui::SeparatorText("Navigation bar");
-    maiz::dim_wrapped("Up to four screens sit on the bar, two each side of the Hormiga button. The button "
-                      "itself always stays in the middle, and opens every screen.");
-    bool changed = false;
-    for (int s : flavor_screens(ph.flavor)) {
-        const ScreenInfo& in = screen_info(s);
-        auto it = std::find(ph.bar.begin(), ph.bar.end(), s);
-        const bool on = it != ph.bar.end();
-        const int at = on ? (int)(it - ph.bar.begin()) : -1;
-        ImGui::PushID(s);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(in.icon);
-        ImGui::SameLine(34.0f * dp + ImGui::GetStyle().WindowPadding.x);
-        ImGui::TextUnformatted(in.label);
-        if (on) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("(%d)", at + 1);
-        }
-        const float bw = ImGui::GetFrameHeight();
-        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw * 3 - ImGui::GetStyle().ItemSpacing.x * 2);
-        ImGui::BeginDisabled(!on || at == 0);
-        if (ImGui::Button(ICON_FA_ARROW_UP, ImVec2(bw, 0))) {
-            std::swap(ph.bar[at], ph.bar[at - 1]);
-            changed = true;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!on || at == (int)ph.bar.size() - 1);
-        if (ImGui::Button(ICON_FA_ARROW_DOWN, ImVec2(bw, 0))) {
-            std::swap(ph.bar[at], ph.bar[at + 1]);
-            changed = true;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::Button(ICON_FA_THUMBTACK, ImVec2(bw, 0))) {
-            if (on) {
-                ph.bar.erase(it);
-                changed = true;
-            } else if (ph.bar.size() >= 4) {
-                maiz::show_snackbar(ph.snack, "The bar holds four. Unpin one first.");
-            } else {
-                ph.bar.push_back(s);
-                changed = true;
-            }
-        }
-        if (on) ImGui::PopStyleColor();
-        ImGui::PopID();
-    }
-    if (ImGui::Button("Back to the defaults")) {
-        ph.bar = flavor_default_bar(ph.flavor);
-        changed = true;
-    }
-    if (changed) save_bar(ph.bar, ph.flavor);
-
-    ImGui::SeparatorText("Look");
-    if (ImGui::Button(app.light_mode ? ICON_FA_MOON "  Dark mode" : ICON_FA_SUN "  Light mode")) {
-        app.light_mode = !app.light_mode;
-        app.apply_theme();
-    }
-
+    /* No Look section (2026-12-20, the author: "no dark mode for now"): the
+     * theme code stays, the toggle went. The bar moved to Advanced ("modifying
+     * the navigation bar is like, a perk ... i don't think the average user will
+     * really want to use it"). */
+    if (folders_page(app, ph)) return; // Advanced's profile folder, being chosen
     ImGui::SeparatorText("Files from others");
     bool cautious = app.net_settings.cautious_files;
     if (ImGui::Checkbox("Ask before downloading pictures", &cautious)) {
@@ -147,11 +86,87 @@ void HormigaApp::PhoneUi::settings(HormigaApp& app, PhoneUi& ph, Frame&) {
         maiz::dim_wrapped("Send this to whoever helps you with Hormiga. It says which Hormiga this is and "
                           "nothing about your database.");
     }
+    advanced(app, ph);
 }
 
-/* ── PROFILE: the desktop's own body ───────────────────────────────────── */
+/* ── PROFILE: the desktop's own body, the maker at its top ──────────────── */
 void HormigaApp::PhoneUi::profile(HormigaApp& app, PhoneUi& ph, Frame&) {
     if (folders_page(app, ph)) return; // choosing the folder the person is shared through
     LanRuntime::draw_profile_body(app);
-    profile_folder(app, ph); // phone_folders.cpp: the same person in every Hormiga app
+}
+
+/* ── SETTINGS > ADVANCED (2026-12-20): what most people never need ────────
+ * Arranging the bar, the profile the Hormiga apps on this phone share, and
+ * logging out. Closed until opened. */
+void HormigaApp::PhoneUi::advanced(HormigaApp& app, PhoneUi& ph) {
+    const float dp = ph.dp;
+    ImGui::Spacing();
+    if (!ImGui::CollapsingHeader(ICON_FA_SCREWDRIVER_WRENCH "  Advanced")) return;
+    if (ph.flavor != Flavor::Plaza) { // Hormiga Plaza's bar is fixed
+        /* THE NAVIGATION BAR (the author, 2026-09-25): "should be customizable ...
+         * in the mobile settings", any of the screens, with the centre button
+         * locked. A preview, then every screen with a pin and arrows. The choice
+         * is this phone's, saved with its settings, never the database's. */
+        ImGui::SeparatorText("Navigation bar");
+        maiz::dim_wrapped("Up to four screens sit on the bar, two each side of the Hormiga button. The button "
+                          "itself always stays in the middle, and opens every screen.");
+        bool changed = false;
+        for (int s : flavor_screens(ph.flavor)) {
+            const ScreenInfo& in = screen_info(s);
+            auto it = std::find(ph.bar.begin(), ph.bar.end(), s);
+            const bool on = it != ph.bar.end();
+            const int at = on ? (int)(it - ph.bar.begin()) : -1;
+            ImGui::PushID(s);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(in.icon);
+            ImGui::SameLine(34.0f * dp + ImGui::GetStyle().WindowPadding.x);
+            ImGui::TextUnformatted(in.label);
+            if (on) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("(%d)", at + 1);
+            }
+            const float bw = ImGui::GetFrameHeight();
+            ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw * 3 - ImGui::GetStyle().ItemSpacing.x * 2);
+            ImGui::BeginDisabled(!on || at == 0);
+            if (ImGui::Button(ICON_FA_ARROW_UP, ImVec2(bw, 0))) {
+                std::swap(ph.bar[at], ph.bar[at - 1]);
+                changed = true;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!on || at == (int)ph.bar.size() - 1);
+            if (ImGui::Button(ICON_FA_ARROW_DOWN, ImVec2(bw, 0))) {
+                std::swap(ph.bar[at], ph.bar[at + 1]);
+                changed = true;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            if (ImGui::Button(ICON_FA_THUMBTACK, ImVec2(bw, 0))) {
+                if (on) {
+                    ph.bar.erase(it);
+                    changed = true;
+                } else if (ph.bar.size() >= 4) {
+                    maiz::show_snackbar(ph.snack, "The bar holds four. Unpin one first.");
+                } else {
+                    ph.bar.push_back(s);
+                    changed = true;
+                }
+            }
+            if (on) ImGui::PopStyleColor();
+            ImGui::PopID();
+        }
+        if (ImGui::Button("Back to the defaults")) {
+            ph.bar = flavor_default_bar(ph.flavor);
+            changed = true;
+        }
+        if (changed) save_bar(ph.bar, ph.flavor);
+
+    }
+    /* THE PROFILE THE APPS SHARE, here and no longer on Profile (2026-12-20, the
+     * author: "let's actually just not include 'share user' to have 'the same
+     * user' on multiple devices"). It is for this phone's Hormiga apps; the keys
+     * stay in each. Several devices get the same tags instead. */
+    profile_folder(app, ph);
+    LanRuntime::draw_log_out(app);
 }

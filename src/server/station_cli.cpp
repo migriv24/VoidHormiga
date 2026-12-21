@@ -352,9 +352,24 @@ int run_cli(int argc, char** argv, const fs::path& ship_dir) {
         for (const auto& t : c.tenants) {
             json jt{{"name", t.name}, {"custody", t.custody}, {"profile", t.profile}, {"port", t.port},
                     {"state", t.state}, {"admit", t.admit}, {"sites", json::array()}};
-            if (!js)
+            if (t.custody == "host") {
+                bool rel = false;
+                std::string tier;
+                const std::string says = tenant_reliability(L, t, &rel, &tier);
+                jt["reliability"] = {{"tier", tier.empty() ? "unmeasured" : tier}, {"reliable", rel}, {"says", says}};
+            }
+            if (!js) {
                 std::cout << t.name << "  custody " << t.custody << ", profile " << t.profile
                           << (t.custody == "host" ? ", sync port " + std::to_string(t.port) : std::string()) << "\n";
+                if (t.custody == "host") {
+                    const std::string says = jt["reliability"]["says"].get<std::string>();
+                    std::cout << "  reliability: "
+                              << (says.empty() ? "no record under its folder (a server run in a terminal keeps it in your "
+                                                 "profile: voidhormiga-cli reliability)"
+                                               : says)
+                              << "\n";
+                }
+            }
             for (const auto& s : t.sites) {
                 const std::string cur = current_release(L, t, s);
                 const auto rel = releases(L, t, s);
@@ -620,6 +635,7 @@ RunTarget run_target(int argc, char** argv) {
     r.tenant = t->name;
     r.host = c.domain;
     r.rns_port = c.reticulum.port;
+    r.rns_open = c.reticulum.open;
     r.dir = L.tenant_dir(t->name);
     if (const Profile* p = profile_named(t->profile)) r.handshakes = p->handshakes, r.links = p->links;
     r.ok = true;
