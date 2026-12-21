@@ -10466,3 +10466,49 @@ not in what they test:
   it failed after 131 s and passed alone in 12 s, as `headless_smoke` did
   earlier. Two network tests that are slow to fail under load; not changed
   for this release, noted so the next one is not a surprise.
+
+## 0.8.0 shipped, in testing (2026-12-20)
+
+The author: *"lets release with everything … we should clarify in this release
+that this is still in testing"*, then *"make sure i have a local version of
+these applications as well … and a desktop shortcut to all the hormiga
+things"*.
+
+- **Commits** `cec8992` (the work and the version), `1aec586` (two test
+  fixes), `2f478dd` (the word list's licence, above); **tag `v0.8.0`** on
+  `2f478dd`, after CI passed on all three systems for both later commits.
+  Sibling commits first: Void Palabra `bb6b648`, Void Hammer `8325fae`, Void
+  Buzz `9370740`, Void Maiz `2a9557a`.
+- **In testing, said where it is read**: the release notes open with it and
+  the feed's summary starts `IN TESTING:`. Not a GitHub pre-release: the feed
+  and the README link `releases/latest/download`, which a pre-release never is,
+  so marking it one would have left every installed copy on 0.7.0.
+- **Built from the commit in a folder of its own**, as 0.7.0: 101 tests, one
+  failure under load (`rnslink_smoke`, above), passed alone.
+- **Windows installer:** `a95a82a5…`, 21,098,255 bytes. By hand in the
+  `.nsi`, now by a script beside the release folder: the five Start-menu
+  shortcuts and their removal, and `LICENSE.exe` back to `LICENSE` (the Mago
+  naming bug, still open). Carries the BIP39 licence.
+- **APKs:** six, version code 800, the Hormiga key (`37d0ee24…`), id and label
+  read from each: Hormiga `eaed2292…`, Calendar `4f745a8c…`, Maps `e716445c…`,
+  Notes `012f104f…`, Plaza `a450db68…`, Pagina `7c505d38…`. The Plaza APK asks
+  for `BLUETOOTH_SCAN` (never for location), `_ADVERTISE` and `_CONNECT`.
+- **Runners:** linux-x64 (`adc56287…`; the downloaded archive matched the
+  runner's sum) with six AppImages, macos-arm64 and macos-x64, all built and
+  attached.
+- **Feed:** `latest 0.8.0`, hashes for the installer and the archive.
+  `tools/check_release.py v0.8.0`: every app on every platform, 32 assets,
+  and the feed says it (the first read 404'd for a minute after the upload:
+  propagation).
+- **On the author's laptop:** installed per user beside the earlier versions,
+  six Start-menu entries, and six desktop shortcuts to the same binary
+  (`--app calendar|maps|notes|plaza|pagina`). The installed CLI made a pin as
+  words in a scratch folder, and the Plaza app opened.
+- **Found while installing, not fixed:** `--state` naming a folder that does
+  not exist answers *"held by another session (human, since unknown)"*. The
+  lock beside the state file cannot be created, and Void Maiz's headless
+  session reads every failed create as someone else's claim. It should say
+  the folder is missing. A Void Maiz fix.
+
+**Not done:** the plaza on two real phones (what this release is for); the
+AppImages on a Linux screen; macOS run by a person.
