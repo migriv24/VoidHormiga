@@ -92,8 +92,10 @@ h site connect our-garden > "$E/c2.txt" 2>&1
 grep -q "garden-web" "$E/c2.txt" && pass "site connect wires the web domain" || { fail "connect to the web domain"; cat "$E/c2.txt"; }
 
 h --allow-effects=farm-preview site preview our-garden > "$E/pv1.txt" 2>&1
-idx=$(find "$E" -path "$E/cache" -prune -o -name index.html -print | head -1)
-[ -n "$idx" ] && grep -q "<title>Our Garden" "$idx" && pass "site preview builds it" || { fail "site preview"; cat "$E/pv1.txt"; }
+# the folder it says it built into (a find picked another index.html first on Linux: directory order)
+out=$(sed -n 's/^built into \(.*\):$/\1/p' "$E/pv1.txt" | head -1)
+idx="$out/index.html"
+[ -n "$out" ] && grep -q "<title>Our Garden" "$idx" && pass "site preview builds it" || { fail "site preview"; cat "$E/pv1.txt"; }
 
 h site publish our-garden > "$E/pub.txt" 2>&1 && fail "publish ran without the grant" \
   || { grep -q "PUBLISHES" "$E/pub.txt" && pass "site publish is refused without the grant, with what it would do" || { fail "refused, but not for that"; cat "$E/pub.txt"; }; }

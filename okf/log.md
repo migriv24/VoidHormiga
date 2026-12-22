@@ -10615,3 +10615,10 @@ a true website builder now … both for a user and an agent."*
   domain, previews it (and a second one taking the preview over), and has
   publish refused without the grant, rehearsed with `--dry-run-effects`, and
   refused on a taken domain. Asked: Q211, Q212, Q213 (forms).
+- **CI on Linux failed the new site test, not the code**: it looked for the
+  preview with `find … | head -1`, and Linux lists a folder in another order
+  than Windows, so it read another `index.html` in the sandbox. It reads the
+  folder the preview says it built into now. The same run failed
+  `hormiga_station_rns` ("bob is not in the station's copy") after the sync had
+  reached the station: it reads the station's file 4 s later, a race of its
+  own, first seen here.
