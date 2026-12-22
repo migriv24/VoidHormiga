@@ -10622,3 +10622,43 @@ a true website builder now … both for a user and an agent."*
   `hormiga_station_rns` ("bob is not in the station's copy") after the sync had
   reached the station: it reads the station's file 4 s later, a race of its
   own, first seen here.
+
+## 0.9.0 shipped, in testing (2026-12-22)
+
+The author asked for this release with the work above: *"after you've thought
+about these other things, make sure to commit and give a new release."*
+
+- **Commits** `b116f78` (the work and the version), `68cc922` (the site test on
+  Linux, above); **tag `v0.9.0`** on `68cc922`, after CI passed on Windows and
+  Linux. macOS CI got no runner twice ("not acquired … capacity"); the
+  release workflow's macOS legs did run. Sibling commit first: Void Rancho
+  `f38cc95` (`glyph_counts`). Maiz, Palabra, Hammer, Buzz unchanged since 0.8.0.
+- **In testing**, said in the notes' first line and the feed's summary, as
+  0.8.0.
+- **Built from the commit in 0.8.0's release folder** (its worktree moved to
+  the commit; the clean Maiz and Palabra copies reused, unchanged; junctions
+  to the rest). Its suite, run beside the APK builds: 103 of 104, and
+  `hormiga_station_seen` failed with *"a conflict is standing"* (a card
+  deleted after the copy, present on the other side); alone it passed. It
+  passed in both full runs in the working tree. A merge that loses a race under
+  load is worth a look of its own; not changed for this release.
+- **Windows installer:** `cb72cf46…`, 21,343,795 bytes, staged by Mago from the
+  commit, `.nsi` patched by the same script (five Start-menu shortcuts and
+  their removal, `LICENSE.exe` back to `LICENSE`). The staged folder carries
+  the new OKF pages and AGENT-GUIDE.md.
+- **APKs:** six, version code 900, the Hormiga key (`37d0ee24…`), id and label
+  read from each: Hormiga `952b5efe…`, Calendar `e0049e9b…`, Maps
+  `1dd0336a…`, Notes `9950f1fa…`, Plaza `b5ebefa4…`, Pagina `38a56d0c…`.
+- **Runners:** linux-x64 (`9818785f…`; the downloaded archive matched the
+  runner's sum) with six AppImages, and macos-arm64; macos-x64 still building
+  when the feed went up.
+- **Feed:** `latest 0.9.0`, hashes for the installer and the archive.
+  `tools/check_release.py v0.9.0`: every app on every platform, 32 assets,
+  and the feed says it.
+- **On the author's laptop:** installed per user beside 0.8.0; the Start menu
+  and the six desktop shortcuts open 0.9.0. The installed CLI answered `guide`
+  and `site templates`.
+
+**Not done:** the website screen used by a person (it was driven by a script
+and photographed: the rail, an open site, Check); a publish to a real web
+domain (rehearsed with `--dry-run-effects` only); the plaza on two real phones.
