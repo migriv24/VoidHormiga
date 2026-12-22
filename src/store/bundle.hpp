@@ -52,7 +52,10 @@ BundleResult pack_v4(Store& store, const std::filesystem::path& base_dir, const 
  * (replaced). Its pictures go under `assets_dir` and its other files under
  * `base_dir`. A path that would land outside them — absolute, or climbing with
  * ".." — is refused and counted, never written: a bundle is a file from
- * somewhere else. */
+ * somewhere else.
+ *
+ * `assets_dir` empty: the store only, no file written beside it (2026-12-21,
+ * `plaza search`: an index of names and tags has no use for the pictures). */
 BundleResult open_bundle(const std::filesystem::path& in, const std::filesystem::path& store_path,
                          const std::filesystem::path& base_dir, const std::filesystem::path& assets_dir,
                          const Progress& progress = {});

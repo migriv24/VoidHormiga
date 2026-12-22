@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 # does not produce a missing answer, it produces a confident wrong one. It is
 # also what the running binary reports to the update client, which is the other
 # reason it cannot be a literal typed into a third place.
-project(voidhormiga VERSION 0.8.0 LANGUAGES CXX C)
+project(voidhormiga VERSION 0.9.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -285,7 +285,7 @@ endfunction()
 
 set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/app/plaza_live.cpp
-  src/ui/data.cpp src/ui/notes_tab.cpp src/ui/pagina_tab.cpp src/ui/documents.cpp src/render/site.cpp
+  src/ui/data.cpp src/ui/notes_tab.cpp src/ui/pagina_tab.cpp src/ui/pagina_site.cpp src/ui/documents.cpp src/render/site.cpp
     src/render/index.cpp src/render/email.cpp
     src/render/web_common.cpp src/render/web_directory.cpp src/render/web_events.cpp
     src/render/web_gallery.cpp src/render/web_extra.cpp src/render/web_layers.cpp vendor/icons/lucide_icons.cpp
@@ -296,7 +296,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
   src/app/database.cpp src/app/notes_app.cpp src/app/tasks_app.cpp src/app/working_store.cpp src/app/store_check.cpp src/app/verbs.cpp src/app/sync_ops.cpp src/app/folder_sync.cpp src/render/map_png.cpp
   src/app/translate.cpp src/app/busy.cpp src/app/save_writer.cpp src/app/reliability_log.cpp src/domain/reliability.cpp src/report/report.cpp src/update/update.cpp src/update/cli.cpp
-  src/app/plaza_device.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp src/server/transit.cpp
+  src/app/plaza_device.cpp src/app/plaza_search.cpp src/server/station.cpp src/server/station_cli.cpp src/server/station_windows.cpp src/server/doctor.cpp src/server/device_probe.cpp src/server/transit.cpp
   src/publish/publish.cpp src/publish/cloudflare.cpp src/publish/aws.cpp src/publish/push.cpp src/publish/panel.cpp
   src/publish/github.cpp
   src/platform/storage.cpp src/platform/vault.cpp src/platform/backup.cpp
@@ -471,7 +471,7 @@ add_custom_target(hormiga_sibling_apps ALL
 # is one struct. The Output domain itself is view-free (section_web.cpp has zero
 # ImGui references), so nothing here ever needs a context — the cost is binary
 # size, and the alternative was a second renderer.
-add_executable(voidhormiga-cli src/main/headless.cpp src/main/farm_cli.cpp src/main/server_verbs.cpp src/main/plaza_verbs.cpp src/platform/stb_impl.cpp ${HORMIGA_APP_SOURCES})
+add_executable(voidhormiga-cli src/main/headless.cpp src/main/farm_cli.cpp src/main/server_verbs.cpp src/main/plaza_verbs.cpp src/main/miga_cli.cpp src/main/miga_read.cpp src/main/site_cli.cpp src/platform/stb_impl.cpp ${HORMIGA_APP_SOURCES})
 target_include_directories(voidhormiga-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../VoidCore/core/include)
 target_compile_definitions(voidhormiga-cli PRIVATE HORMIGA_VERSION="${PROJECT_VERSION}"
   HORMIGA_PLATFORM="${HORMIGA_PLATFORM_TAG}" HORMIGA_REPOSITORY="${HORMIGA_REPOSITORY}")
@@ -943,6 +943,14 @@ if(TARGET voidpalabra_reticulum)
              COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/plaza_near_e2e.sh
                      $<TARGET_FILE_DIR:voidhormiga-cli>)
     set_tests_properties(hormiga_plaza_near PROPERTIES TIMEOUT 120 LABELS network)
+    # An agent on a .miga, and `plaza search` across databases (main/miga_cli.hpp).
+    add_test(NAME hormiga_miga_cli
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/miga_cli_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli>)
+    # An agent builds a website and sends it through the Antfarm (main/site_cli.hpp).
+    add_test(NAME hormiga_site_cli
+             COMMAND ${BASH_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/site_cli_e2e.sh
+                     $<TARGET_FILE_DIR:voidhormiga-cli>)
     # All four join on port 47733 and sync on 479xx: never at the same time
     # (under ctest -j they failed each other, 2026-12-09).
     set_tests_properties(hormiga_rns_members hormiga_station_rns hormiga_plaza_join hormiga_station_seen
@@ -1264,3 +1272,17 @@ function(hormiga_test_timeout dir)
   endforeach()
 endfunction()
 hormiga_test_timeout("${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Every test of ours gets its own per-user data folder (settings.json and the
+# list of known databases). Without it, `hormiga_store_check` opened its test
+# database through the app's own path and added it to the person's real list,
+# once per build folder (2026-12-21; platform/device_paths.hpp).
+get_property(_hormiga_tests DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY TESTS)
+foreach(_t IN LISTS _hormiga_tests)
+  # and Void Rancho's caches and keepsakes (working copies, backups), which
+  # are per user too
+  set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT
+               "HORMIGA_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-data/${_t}"
+               "RANCHO_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-data/${_t}/cache"
+               "RANCHO_KEEP_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-data/${_t}/keep")
+endforeach()

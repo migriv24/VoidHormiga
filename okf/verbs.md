@@ -118,6 +118,18 @@ Still planned, not built:
 - `effect send <issue> <holiday>` — email dispatch through Courier-class
   holidays, with the Q9 image resolver chosen at this seam.
 
+## Subcommands of the process (2026-12-22)
+
+Families that run outside a session's verb table, each with its own usage:
+`guide [topic]` (the map, `main/guide_text.hpp`), `miga info|list|show|forget`
+(reading a `.miga` a piece at a time, `main/miga_read.cpp`), `site …` (a
+website, with its own session, `main/site_cli.cpp`), `plaza …`, `farm …`,
+`server …`, `report`, `update`. See
+[agents and databases](/concepts/foundation/agents-and-databases.md) and
+[the builder](/concepts/website/builder-for-everyone.md). The app's console
+verbs (`doc`, `note`, `task`, `bulk`, `map`) are NOT among them: they run only
+inside the application.
+
 ## The colony & the farm (phases C–F)
 
 - `colony create|unlock|lock` — the `.miga` v2 lifecycle: passphrase KDF,

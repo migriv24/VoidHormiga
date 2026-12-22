@@ -67,6 +67,19 @@ timestamp: 2026-11-18T00:00:00Z
   - carousel arrows that cannot move are disabled, and hidden when the row fits;
   - the live preview keeps its scroll and carousel positions across a reload.
 
+## Built (2026-12-22): Pagina builds websites, and agents can too
+
+- ✅ **Hormiga Pagina's Websites**: New website (from a template or a blank
+  page), the Builder's own windows under a strip with Check, Preview, Publish
+  and the Antfarm ([builder for everyone](/concepts/website/builder-for-everyone.md)).
+- ✅ **`site` for agents**: new with a template, outline, page, add, set, move,
+  rm, theme, check, connect, preview, publish.
+- ✅ **A pre-flight check** read off the model (`site check`).
+- ✅ Fixed: a website made from a template was a newsletter to the Antfarm; an
+  agent could not apply a template.
+- ⬜ **Forms** a visitor sends back (Q213), **several websites on one domain**
+  (Q211), editing a website on a phone.
+
 ## Next
 
 - ⬜ **Variable fonts**: a weight axis for `weight-wave` and a scroll-driven

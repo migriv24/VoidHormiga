@@ -159,6 +159,7 @@ BundleResult open_bundle(const fs::path& in, const fs::path& store_path, const f
             Store st(tmp);
             JsonStream js(in.string());
             const auto stats = st.import(js, progress, [&](const std::string& path, const std::string& bytes) {
+                if (assets_dir.empty()) return; // the store only
                 fs::path to;
                 if (place(path, base_dir, assets_dir, to)) mirror_file(to, bytes);
                 else ++r.refused;
@@ -181,7 +182,7 @@ BundleResult open_bundle(const fs::path& in, const fs::path& store_path, const f
         if (!st.ok()) {
             r.error = "could not open the copied database: " + st.error();
         } else {
-            const auto paths = st.blob_paths();
+            const auto paths = assets_dir.empty() ? std::vector<std::string>{} : st.blob_paths();
             for (std::size_t i = 0; i < paths.size(); ++i) {
                 fs::path to;
                 if (!place(paths[i], base_dir, assets_dir, to)) {

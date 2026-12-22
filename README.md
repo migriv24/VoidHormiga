@@ -24,7 +24,7 @@ seen by all the others, on every member's device.
 | **Hormiga Maps** | The organization's territory: a map with layers and shapes you draw to tag what falls inside. |
 | **Hormiga Notes** | Notes in markdown, with `[[links]]` to anything in the database and a daily note for each day of the calendar. |
 | **Hormiga Plaza** | Who is around you, as figures on a square, over Bluetooth (in testing since 0.8.0); the tags you give people and which databases each tag opens, with what right; your databases, and your pin as twelve words. |
-| **Hormiga Pagina** | Documents: pages written in a prose editor whose words can point at anything in the database. |
+| **Hormiga Pagina** | Documents: pages written in a prose editor whose words can point at anything in the database. Websites: start from a template, edit pages and blocks, check, preview and publish through the Antfarm (in testing since 0.9.0). |
 | **Hormiga Server** | A machine that never sleeps: it keeps an organization's database in sync for members in other places, and hosts its websites. Part of `voidhormiga-cli`, on Windows and Linux. |
 
 ## Installing
@@ -111,12 +111,15 @@ Working software, still before 1.0. What runs today:
 - **One database, many front-ends.** The six apps on a desktop or a phone, and a
   headless CLI so an agent in another folder can drive the same database. None
   is a second code path: the newsletter an agent builds is byte-identical to the
-  one the button builds.
+  one the button builds. `voidhormiga-cli guide` is where an agent starts: it
+  reads a large database a section and a page at a time, and withholds what is
+  personal, internal or secret unless the run asks for it.
 - **Data:** contacts, events, organizations, tasks, notes and resources
   as tagged runes, over an embedded SQLite spine with CSV import.
 - **The Builder:** documents as a canvas of snapping block runes with a live
   preview, rendering to bilingual email HTML and a multi-page static website.
-  **Pagina** writes pages as prose instead.
+  **Pagina** writes pages as prose, and builds websites with the Builder's
+  blocks (`site` on the CLI does the same).
 - **Territory:** a native map with layers, drawn shapes that tag what they
   cover, and PNG export.
 - **Allomone:** a rules language over the rune graph, derive-only, where two

@@ -4,6 +4,7 @@
 #include "app/app_internal.hpp" // the mantle names
 #include "app/reliability_log.hpp" // a serving device publishes how much it can be counted on
 #include "domain/chambers.hpp"   // the Assets, Network and Documents mantles
+#include "domain/site_build.hpp" // is_website: a document with pages
 #include "domain/date_query.hpp" // query_matches: the ONE tag+date matcher every renderer uses
 #include "platform/profile.hpp"
 #include "platform/vault.hpp"
@@ -122,11 +123,17 @@ std::vector<std::string> chamber_commands(maiz::Core& core, const std::filesyste
     for (const auto& m : names) {
         if (!is_document_mantle(m)) continue;
         ch::DocFact d{m, "newsletter", ""};
-        for (const auto& n : project(core, m).nodes)
+        const maiz::Scene ds = project(core, m);
+        for (const auto& n : ds.nodes)
             if (n.glyph == "document") {
                 if (!field_value(n, "kind").empty()) d.kind = field_value(n, "kind");
                 d.title = field_value(n, "title");
             }
+        /* A DOCUMENT WITH PAGES IS A WEBSITE (2026-12-22). Only the showcase
+         * wrote a `document` rune, so every site built from a template or the
+         * Builder's New was filed here as a newsletter, and could not be
+         * published as a site (okf/discussion/2026-12-22-the-websites-filed-as-newsletters.md). */
+        if (d.kind == "newsletter" && hormiga::site::is_website(ds)) d.kind = "website";
         docs.push_back(d);
     }
     for (const auto& n : data.nodes) {
@@ -537,8 +544,10 @@ MigratePlan migrate_plan(maiz::Core& core) {
     for (const auto& m : mantle_names(core)) {
         if (!is_document_mantle(m)) continue;
         std::string kind = "newsletter";
-        for (const auto& n : project(core, m).nodes)
+        const maiz::Scene ds = project(core, m);
+        for (const auto& n : ds.nodes)
             if (n.glyph == "document" && !field_value(n, "kind").empty()) kind = field_value(n, "kind");
+        if (kind == "newsletter" && hormiga::site::is_website(ds)) kind = "website"; // pages: a website
         if (kind == "screen") continue; // a tab inside Hormiga, never published (okf/concepts/platform/shell.md)
         const std::string d = safe_name("doc-" + m);
         add(kind == "website" ? "farm_website" : "farm_newsletter", d);
@@ -867,6 +876,114 @@ std::string key_set(hormiga::Vault& vault, const std::filesystem::path& vault_fi
     vault.set(entry, value);
     if (!vault.save(vault_file.string())) return "could not write the vault: " + vault.error();
     return "stored in this device's vault (sealed). It is never written to a field, the log or an export.";
+}
+
+SiteLink site_link(maiz::Core& core, const std::string& doc) {
+    SiteLink l;
+    if (!farm_exists(core)) return l;
+    const farm::Graph g = farm::read(project_farm(core));
+    for (const auto& n : g.nodes) {
+        if (!n.kind) continue;
+        if (n.kind->id == "local-domain") l.local_domains.push_back(n.name);
+        if (n.kind->id == "web-domain") l.web_domains.push_back(n.name);
+        if (n.kind->id == "website" && l.node.empty()) {
+            const std::string want = n.field("document");
+            if (want == doc || want == hormiga::chambers::doc_name({doc, "website", ""})) l.node = n.name;
+        }
+    }
+    if (l.node.empty()) return l;
+    for (const farm::Wire* w : g.into(l.node, "data")) l.data_from = w->from + "." + w->out;
+    for (const farm::Wire* w : g.out_of(l.node, "preview")) l.preview_to = w->to;
+    for (const farm::Wire* w : g.out_of(l.node, "publish")) l.publish_to = w->to;
+    return l;
+}
+
+std::string connect_site(maiz::Core& core, const std::string& doc, const std::string& web, const std::string& back,
+                         const std::function<bool(const std::vector<std::string>&)>& apply, bool& ok,
+                         bool wire_publish) {
+    ok = false;
+    if (!farm_exists(core)) return "this database has no Antfarm yet (`farm init` makes the default one)\n";
+    std::string said;
+    SiteLink l = site_link(core, doc);
+    if (l.node.empty()) { // its node, named after it
+        std::string name = "site-" + hormiga::chambers::detail::safe(doc);
+        farm::Graph g = farm::read(project_farm(core));
+        for (int i = 2; g.find(name); ++i) name = "site-" + hormiga::chambers::detail::safe(doc) + "-" + std::to_string(i);
+        const farm::VerbResult r = farm::run({"add", "website", name, "document=" + doc}, g, true, nullptr);
+        if (!r.ok) return r.text;
+        if (!apply(farm::in_farm(r.commands, back))) return "the Antfarm refused the new website node";
+        said += "added the website node " + name + "\n";
+        l = site_link(core, doc);
+        if (l.node.empty()) return said + "the new node is not found; nothing else was wired";
+    }
+    const farm::Graph g = farm::read(project_farm(core));
+    std::vector<std::string> cmds;
+    auto plug = [&](const std::string& a, const std::string& b) -> bool {
+        const farm::VerbResult r = farm::run({"plug", a, b}, g, true, nullptr);
+        if (!r.ok) {
+            said += r.text;
+            return false;
+        }
+        cmds.insert(cmds.end(), r.commands.begin(), r.commands.end());
+        said += "plugged " + a + " into " + b + "\n";
+        return true;
+    };
+    if (l.data_from.empty()) { // what the other documents are granted, else the Data chamber
+        std::string src;
+        for (const auto& n : g.nodes)
+            if (src.empty() && n.kind && n.kind->stratum == farm::Stratum::Chambers && n.name != l.node &&
+                (n.kind->id == "website" || n.kind->id == "newsletter" || n.kind->id == "calendar" || n.kind->id == "map"))
+                for (const farm::Wire* w : g.into(n.name, "data")) src = w->from + "." + w->out;
+        for (const auto& n : g.nodes)
+            if (src.empty() && n.kind && n.kind->id == "separate") src = n.name + ".data";
+        if (src.empty()) return said + "there is nothing to grant it data from (no chambers node)";
+        if (!plug(src, l.node + ".data")) return said;
+    }
+    /* ONE WEBSITE AT A DOMAIN'S ROOT. Every website renders into site/ and
+     * mounts at `/`, so a domain serves one (the face fails "two documents are
+     * mounted at /"). A PREVIEW is this person looking at the site in front of
+     * them, so the local domain is handed to it: the website it previewed
+     * before is unplugged from it (only its preview; it keeps everything else).
+     * A PUBLISH is the world's address, never taken over: a web domain that
+     * already publishes another website is refused, by name. */
+    auto other_sites = [&](const std::string& domain, const char* port) {
+        std::vector<std::string> v;
+        for (const farm::Wire* w : g.into(domain, "renditions"))
+            if (w->out == port && w->from != l.node)
+                if (const farm::Node* o = g.find(w->from); o && o->kind && o->kind->id == "website") v.push_back(o->name);
+        return v;
+    };
+    const std::string here = !l.preview_to.empty() ? l.preview_to : l.local_domains.empty() ? std::string() : l.local_domains.front();
+    if (!here.empty()) {
+        for (const auto& o : other_sites(here, "preview")) {
+            const farm::VerbResult r = farm::run({"unplug", o + ".preview", here + ".renditions"}, g, true, nullptr);
+            if (r.ok) {
+                cmds.insert(cmds.end(), r.commands.begin(), r.commands.end());
+                said += "the local domain " + here + " previews this site now (it showed the website node " + o + ")\n";
+            }
+        }
+        if (l.preview_to.empty()) plug(l.node + ".preview", here + ".renditions");
+    }
+    if (!wire_publish) {
+        if (!cmds.empty() && !apply(farm::in_farm(cmds, back))) return said + "the Antfarm refused the wiring";
+        ok = true;
+        return said;
+    }
+    std::string to = web;
+    if (to.empty() && l.web_domains.size() == 1) to = l.web_domains.front();
+    const std::vector<std::string> taken = to.empty() ? std::vector<std::string>{} : other_sites(to, "publish");
+    if (l.publish_to.empty() && !taken.empty())
+        said += to + " already publishes " + taken.front() + ": a web domain serves one website. Add another web "
+                "domain for this one (`farm add web-domain <name> host=github target=<owner/repo>`)\n";
+    else if (l.publish_to.empty() && !to.empty()) plug(l.node + ".publish", to + ".renditions");
+    else if (l.publish_to.empty() && l.web_domains.empty())
+        said += "no web domain yet: add one (`farm add web-domain <name> host=github target=<owner/repo>`, "
+                "then `farm key add github <key>`), then connect again\n";
+    else if (l.publish_to.empty())
+        said += "several web domains: name one to publish to\n";
+    if (!cmds.empty() && !apply(farm::in_farm(cmds, back))) return said + "the Antfarm refused the wiring";
+    ok = true;
+    return said.empty() ? std::string("already connected\n") : said;
 }
 
 } // namespace hormiga::farmhost

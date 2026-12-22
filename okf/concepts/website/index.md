@@ -65,6 +65,7 @@ can be.
 | [themes](/concepts/website/themes.md) | presets (now including Studio and Hub), tokens, a document's own theme, fonts, `custom.css` |
 | [templates](/concepts/website/templates.md) | Community Hub, Studio, Spotlight, Storefront; how a template is made; the cat colony's four test sites |
 | [privacy](/concepts/website/privacy.md) | what a website may publish, and the mechanisms that hold it |
+| [builder for everyone](/concepts/website/builder-for-everyone.md) | **since 2026-12-22**: Hormiga Pagina builds websites; every website-builder feature and where it is, what is missing, the `site` verbs for an agent, and how a site meets the Antfarm |
 | [recipe](/concepts/website/recipe.md) | **for an agent building a website**: the commands, in order, and how to check the result |
 | [roadmap](/concepts/website/roadmap.md) | what is built, what is next, and what is honestly not done |
 

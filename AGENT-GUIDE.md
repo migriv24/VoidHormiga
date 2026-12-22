@@ -21,6 +21,12 @@ The headless binary is the same application with no window attached. It opens
 the same document the person's GUI opens, so **your work is there when they next
 launch it.**
 
+**Start with the map:** `voidhormiga-cli guide` lists every family of tools
+(reading databases, changing them, websites, the Antfarm, the plaza) and the
+three rules that come before all of them; `guide <topic>` is each in short
+(`guide privacy` before you read anything of a person's). It needs no database
+and touches nothing.
+
 ## 2. Setup
 
 **A database is a folder.** Inside it sits one state document — `<name>.state.json`
@@ -33,6 +39,49 @@ launch it.**
 
 `--state` sets both the document *and* the folder, so it does not matter where
 you run from. The binary is at `<hormiga-repo>/build/bin/voidhormiga-cli.exe`.
+
+### A `.miga` file: how a person's databases usually are (since 2026-12-21)
+
+The app keeps each database as one `.miga` file (`plaza databases --json`
+lists every one on the device, with its `path`). **Name the `.miga` itself:**
+
+    voidhormiga-cli --state "/path/to/Their Org.miga" ls
+    voidhormiga-cli --state "/path/to/Their Org.miga" rune new contact ana
+
+The command line works on it as the app does: in a working copy of its own
+(a per-user cache, never beside the file), and **a run that changed something
+is saved back into the `.miga`**, after a copy of the file as it was goes
+among the app's backups (the newest ten are kept). A run that only reads
+leaves the file byte for byte as it was.
+
+- **If the person has it open** in any Hormiga app, a run that could write is
+  refused before it starts: *"A person is working on it; an agent does not
+  save over a database a person has open."* Add `--no-save` to read it anyway,
+  or ask them to close it. Do not work around this.
+- If the file was saved by someone else while your run worked, nothing is
+  written into it: your result is kept among the backups as a
+  `<name>-agent-edits-<time>.state.json`, and the run says so.
+- A `.miga` that does not exist is refused. To make a new database, build a
+  `<name>.state.json` (below) and `effect pack-database` it.
+
+**Finding a card when you do not know which database holds it:**
+
+    voidhormiga-cli plaza search maria --json          # part of a card's name, every database here
+    voidhormiga-cli plaza search volunteer --tag       # a tag expression, as `ls --tag` reads it
+    voidhormiga-cli plaza search maria --in "Their Org.miga" --per-db 50 --limit 200
+
+Each hit says the database, its `path`, the card's `name` (what `get` takes),
+its `kind` and the `label` a person reads. It matches **names**, not display
+text: `ana_ruiz` is found by `ruiz`, but a card named `c_0412` whose display
+name is "Ana Ruiz" is not; use a tag, or read that database. Every `.miga` is
+only read. The first search of a database reads it once into an index in the
+per-user cache (it says so on stderr); later ones ask the index and cost
+little, until the file changes.
+
+**To try something without touching the person's files**, give the run a
+sandbox: `HORMIGA_DATA_DIR=<empty folder>` moves the settings, the list of
+databases, the profile and the databases folder there, and
+`RANCHO_CACHE_DIR` / `RANCHO_KEEP_DIR` move the working copies and backups.
 
 **If nobody told you where the database lives, ask.** Do not guess: with no
 `--state`, the tool falls back to `demo-org.json` in your current directory,
@@ -66,6 +115,60 @@ fields, the mantles that exist, the actions, the Allomone predicates, the
 effects with their consequences, and a pointer to the OKF design bundle. **Read
 it before writing anything.** It is generated from the running application, so
 it cannot go stale the way this page can.
+
+### Reading a large database a piece at a time (since 2026-12-22)
+
+**Never read a `.miga` whole.** Not with `cat`, an editor, a JSON parser or
+`--state X.miga get`/`ls` over everything: a v3 file is one JSON line with
+the pictures inside it, a v4 is SQLite, either can be gigabytes, and either is
+someone's private record. Read the least that answers the question:
+
+    voidhormiga-cli miga info "Their Org.miga"                    # size, format, who has it open, its sections and kinds
+    voidhormiga-cli miga list "Their Org.miga" --kind event --count
+    voidhormiga-cli miga list "Their Org.miga" --kind contact --limit 20          # one page
+    voidhormiga-cli miga list "Their Org.miga" --kind contact --limit 20 --offset 20
+    voidhormiga-cli miga list "Their Org.miga" --tag 'volunteer & !archived'
+    voidhormiga-cli miga list "Their Org.miga" --name ruiz --mantle demo-org
+    voidhormiga-cli miga show "Their Org.miga" ana_ruiz                # one card
+    voidhormiga-cli miga forget "Their Org.miga"                       # remove this machine's index of it
+
+A database is named by path or by the name `plaza databases` gives. `--json`
+on every one; a page in `--json` says `next_offset` when there is more.
+`miga info` lists the **sections** (mantles): the organization's data, each
+website or newsletter, the Antfarm (`farm`) and its chambers, each with cards
+counted by kind, so you can pick the one you need. None of these writes to the
+`.miga`, takes its lock or needs the person to close it. They read through the
+index `plaza search` builds (the first read says *"reading X once, into an
+index"*); `miga help` has the full usage.
+
+### Sensitive data: what to read, and what never to spread (since 2026-12-22)
+
+`miga show` sorts every field into a class and shows only what you ask for:
+
+| class | e.g. | shown |
+|---|---|---|
+| plain | names, titles, dates, an event's venue | always |
+| personal | email, phone, address, birthday; on a person, where they are, their age, guardian | `--reveal personal` |
+| internal | a contact's `notes`, a note's or a page's text | `--reveal internal` |
+| secret | keys, tokens, passwords | never |
+
+A hidden field reads `[personal, 18 bytes: --reveal personal]`. Reveal a class
+only when the task needs it (`--reveal personal --fields email` for one
+field). Core's own `get` prints every field: prefer `miga show`.
+
+And the rules, which no flag enforces for you:
+
+- **What you read stays on this machine.** Not into a web search, an issue, a
+  commit, a chat with another service, or a file outside the database's folder.
+  Report counts and kinds; name people only to the person you work for.
+- **Consent is the person's to give.** Never add `clearance:public` or
+  `clearance:contact` on your own judgement.
+- **Say what a change reaches.** A shared database syncs every change to its
+  members; a publish is a one-way door. Ask first.
+- **Keep no copies.** Do not copy a `.miga`, unpack it beside a repository, or
+  leave your exports behind; `miga forget --all` removes the indexes.
+
+The reasoning is in `okf/concepts/foundation/agents-and-databases.md`.
 
 ### Where the database's folders are, and how to move them
 
@@ -446,6 +549,41 @@ Four things to know before you start:
 - **Look at what you built.** Render, then screenshot it with a headless
   browser at desktop and phone width. Two defects shipped for months because
   every check read the output as text.
+
+### With `site`: the commands Hormiga Pagina's Websites screen uses (since 2026-12-22)
+
+    h() { voidhormiga-cli --state "Their Org.miga" "$@"; }   # one database, every line
+    h site templates                                   # community-hub, studio, spotlight, storefront, ...
+    h site new "Garden Club" --template community-hub  # a site, marked as one, with its own theme
+    h site outline garden-club                         # pages, rows, blocks, their first words
+    h site page garden-club add join --title-en "Join us" --title-es "Únete"
+    h site add garden-club narrative --page join text_en="Come plant with us" text_es="Ven a sembrar"
+    h site set garden-club hm-hero subtitle_en="Every Saturday" subtitle_es="Cada sábado"
+    h site move garden-club hm-hero down                # its row swaps with the one below
+    h site theme garden-club accent=#2e6b4f motion=1
+    h site check garden-club                           # what would look wrong; exit 1 on a warning
+    h site connect garden-club                         # its Antfarm node, data, local preview, web domain
+    h --allow-effects=farm-preview site preview garden-club   # build it here, then LOOK at it
+    h --allow-effects=farm-publish site publish garden-club   # PUBLISH: only after the person says so
+
+`site blocks` lists every block (`--describe` has their fields); `site rm`
+removes one (`undo` brings it back). **Before `site new` existed an agent could
+not apply a template at all** (it was a method of the app's window), and a site
+made from one was filed by the Antfarm as a newsletter; both are fixed, and
+`site mark <site>` makes an older site say it is a website.
+
+**Publishing needs a web domain in the Antfarm** with its key:
+
+    h farm add web-domain garden-web host=github target=<owner>/<repo>
+    h farm key add github garden-key
+    echo "<token>" | h farm key set garden-key         # standard input, never an argument
+    h farm plug garden-key.key garden-web.key          # the key the web domain signs in with
+    h site connect garden-club --to garden-web
+    h --dry-run-effects site publish garden-club       # rehearse: says where it would go
+
+A web domain publishes one website; a second one is refused by name. Preview
+hands the local domain to the site you preview. The whole design is in
+`okf/concepts/website/builder-for-everyone.md`.
 
 ## 7. Building a newsletter
 
@@ -1743,10 +1881,25 @@ a name, which anyone can copy. Design: `okf/concepts/sections/plaza.md`.
     voidhormiga-cli plaza grant family '*' --except personal.miga --right view
     voidhormiga-cli plaza give family <pin> --dry-run      # what it would open, giving nothing
     voidhormiga-cli plaza access <pin> --json              # what the book opens to them here, and why
-    voidhormiga-cli plaza databases --json                 # per database: does it reach a station?
+    voidhormiga-cli plaza databases --json                 # per database: its path; does it reach a station?
+    voidhormiga-cli plaza search <part of a name> --json   # a card in every database here (section 2)
 
-Today the book only records. Nothing is sent: delivering a gift and acting
-on a grant need the plaza's radio, which is not built. **`take-back` is not
+**Since 0.8.0** (in testing): a pin is shown and typed as **twelve words**
+(`plaza pin`; the first four letters of each word are enough when you pass
+one to `give` or `access`, and `plaza pin --hex` prints the old form). A tag
+can be **only for the person** (`plaza tag new <label> --local`): a note
+nobody they give it to ever sees. `plaza look` and `plaza device <kind>`
+set the figure and the kind of device others see on the plaza, and
+
+    voidhormiga-cli --json --allow-effects=plaza-near effect plaza-near 12 json
+
+turns the plaza on for 12 seconds and lists who is around: names, figures,
+kinds of device, rough distances. It is an effect because **it shows this
+person's name, figure and kind of device to everyone nearby** while it runs:
+ask before you run it. Nothing else crosses: never a pin, key or database.
+
+The book still only records. Nothing is sent: delivering a gift and acting
+on a grant need the giving moment over the radio, which is not built. **`take-back` is not
 revocation yet**: what someone already joined stays with them until the room
 key rotates.
 

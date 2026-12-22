@@ -3,7 +3,7 @@
   "name": "voidhormiga",
   "display_name": "Void Hormiga",
   "kind": "application",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "MIT",
   "repository": "https://github.com/migriv24/VoidHormiga",
   "description": "The outreach organization's application: people, events, images and resources as tagged runes, composed into newsletters and static websites as snapping content blocks.",
@@ -302,42 +302,37 @@
   "platforms_note": "`platforms` is a SHIPPING RECORD - what has been built, run by a person and handed to somebody - not a claim about what compiles. Void Hormiga 0.1.0 shipped for windows-x64 on 2026-09-08 and that is the only entry this array has earned. What COMPILES is broader and is measured rather than asserted: .github/workflows/ci.yml builds the library, the CLI, the GUI and the tests on windows-latest, macos-latest and ubuntu-latest. The distinction is Void Maiz's, adopted here the day they stated it (their platforms_note, 2026-09-08), and it is load-bearing rather than pedantic - no runner has a display, so CI cannot witness a window opening, and `it ran there` for a GUI means a person watched it. The download page states all three platforms and says `no build yet` on two of the cards; this field is what that sentence is true because of. An entry moves in here when somebody has looked at a screen. linux-x64 moved in on 2026-09-15: the author ran the Linux archive on a Linux machine and built newsletters and websites, used the map and the rest of the application, and reported it working as well as on Windows (file dialogs aside, fixed the same day).",
   "_release_note": "The `release` block is what turns an update prompt from \"a new version is available\" into something worth reading -- Void Mago asked for it on 2026-09-04 and the update client renders every field of it. `behavior_changes` is specifically the category a version number cannot express and a dependency resolver structurally cannot see: nothing broke, no signature moved, and somebody's data is quietly different.",
   "release": {
-    "version": "0.8.0",
-    "previous": "0.7.0",
+    "version": "0.9.0",
+    "previous": "0.8.0",
     "change": "compatible",
-    "date": "2026-12-20",
-    "summary": "IN TESTING: Hormiga Plaza shows who is around you over Bluetooth, as figures on a square; pins become twelve words; a figure maker on the Profile",
+    "date": "2026-12-22",
+    "summary": "IN TESTING: Hormiga Pagina builds websites and publishes them through the Antfarm; an agent reads a large database a piece at a time, with personal data withheld",
     "adds": [
-      "THIS RELEASE IS IN TESTING. The plaza over Bluetooth has been tested on one computer with stand-in radios, not yet on phones: expect it to need fixes once it meets real devices",
-      "Hormiga Plaza's centre button is the plaza: everyone near you with Hormiga open, as figures with their names above, closer people closer; drag, zoom, tap someone for their card",
-      "A card says what kind of device someone is (phone, tablet, laptop, computer, or a station drawn as a box) and roughly how far; never which databases they hold",
-      "Give a tag from someone's card: they read you their pin, you tap a tag. A tag can be only yours, a note they never see",
-      "A pin is now twelve words, easy to read aloud (the first four letters of each are enough); the join code is also shown as three words",
-      "The Profile opens on a figure maker: head, shirt, pattern and colours, each chosen by tapping the figure it makes. Also from the command line: `plaza look`, `plaza device`",
-      "Hormiga Plaza's bar: Profile, the plaza in the centre, Databases; Settings is a gear. Databases says whether the open database has a station",
-      "`voidhormiga-cli --json --allow-effects=plaza-near effect plaza-near` lists who is near, how far, and how far apart the others are"
+      "THIS RELEASE IS IN TESTING, as 0.8.0 was: the plaza on real phones is still untried, and the website screen is new",
+      "Hormiga Pagina builds websites: New website (blank or from a template), the list beside your documents, and the Builder's pages, blocks, inspector and style under a strip that says where the site goes",
+      "Check reads a website for what would look wrong (no heading, no description for search engines, missing Spanish, pictures without alt text, links to pages that do not exist); Preview builds it here; Publish asks first",
+      "Connect puts a website in the Antfarm: its own node, the organization's public data, the local preview and a web domain. A web domain publishes one website; a second one is refused by name",
+      "`voidhormiga-cli guide`: where an agent starts, with topics for databases, privacy, websites, the Antfarm, the plaza and changes",
+      "`voidhormiga-cli miga info|list|show|forget`: what a database holds by section and kind, one page of cards at a time, one card; never the whole file at once",
+      "`voidhormiga-cli site ...`: every step of the website screen from the command line, templates included"
     ],
     "behavior_changes": [
       {
-        "what": "WHILE THE PLAZA IS ON, ANYONE NEAR YOU WITH HORMIGA SEES YOUR NAME, YOUR FIGURE AND WHAT KIND OF DEVICE THIS IS, until you close the app. It is off until you tap to turn it on. There is no hidden mode.",
-        "who_is_affected": "Anyone who turns on the plaza in Hormiga Plaza or the full app's Plaza screen."
+        "what": "AN AGENT READING A CARD DOES NOT SEE PERSONAL OR INTERNAL FIELDS (email, phone, address, health, money, notes) unless its run asks for them by class, and never sees a password, token or key.",
+        "who_is_affected": "Anyone whose agents read their databases with `voidhormiga-cli miga show`."
       },
       {
-        "what": "LOG OUT MOVED to Settings > Advanced, on the phone and the desktop. Arranging the phone's bar moved there too.",
-        "who_is_affected": "Anyone looking for log out on the Profile."
+        "what": "A WEBSITE MADE FROM A TEMPLATE IS FILED BY THE ANTFARM AS A WEBSITE, not a newsletter; an older one with pages is recognised as a website too.",
+        "who_is_affected": "Anyone with websites in the Antfarm's Documents chamber."
       },
       {
-        "what": "THE LIGHT/DARK CHOICE IS GONE for now; every app is light.",
-        "who_is_affected": "Anyone who used dark mode."
-      },
-      {
-        "what": "A PERSON WITHOUT A PICTURE IS DRAWN AS A FIGURE (head and shoulders), not an ant, on the plaza and the Profile. Choosing one is optional: one is grown from your pin.",
-        "who_is_affected": "Everyone, visually only."
+        "what": "AN ANTFARM CHANGE MADE FROM THE COMMAND LINE ON A .miga IS SAVED INTO IT; before, it was lost when the run ended.",
+        "who_is_affected": "Anyone who ran `voidhormiga-cli --state <file>.miga farm ...`."
       }
     ],
     "read_more": [
-      "okf/concepts/sections/plaza.md",
-      "okf/concepts/sections/mobile.md"
+      "okf/concepts/website/builder-for-everyone.md",
+      "okf/concepts/foundation/agents-and-databases.md"
     ]
   },
   "update": {

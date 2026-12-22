@@ -386,7 +386,7 @@ BUDGET = {
     # main/server_verbs.cpp rather than raising this further.
     # 1517 -> 1519 (2026-12-09): the include and the one line that hands
     # `plaza` to main/plaza_verbs.cpp, Hormiga Plaza's book.
-    'src/main/headless.cpp': 1519,  # +4: `store-check` (2026-11-03, app/store_check.cpp); +3: a database's own kinds, at load, in effects' fresh cores, and the render's (2026-10-07); +6: the catalogue rows of home, lan-remove-member and lan-leave (2026-10-18)
+    'src/main/headless.cpp': 1518,  # -1: `miga`, `guide` and `site` subcommands, in their own files (2026-12-22); +4: `store-check` (2026-11-03, app/store_check.cpp); +3: a database's own kinds, at load, in effects' fresh cores, and the render's (2026-10-07); +6: the catalogue rows of home, lan-remove-member and lan-leave (2026-10-18)
     # NEW ENTRY 2026-09-02 (was on the 1000 default): the Data tab lost 168 lines
     # to `ui/widgets.cpp` the same afternoon -- the rune-rename control (shared
     # with the Notes tab, which is why a note could not be renamed at all), the

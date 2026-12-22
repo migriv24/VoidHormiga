@@ -9,11 +9,22 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+struct HormigaApp;
+
 namespace hormiga {
+
+/* Pagina's websites (ui/pagina_site.cpp): the rail's list and New website, and
+ * the open website, which is the Builder's own windows under a strip that says
+ * where the site goes (the Antfarm) with Check, Preview and Publish. */
+void pagina_websites_rail(HormigaApp& app, const std::function<bool()>& leave);
+bool pagina_site_frame(HormigaApp& app); // true: a website is open, and it drew it
+void pagina_site_windows(HormigaApp& app); // its windows outside the page, while one is open
+struct PaginaSite;                         // their helpers, a friend of HormigaApp
 
 struct PaginaUi {
     std::string doc;               // the open document ("" = none)
@@ -37,6 +48,14 @@ struct PaginaUi {
     std::string role_for;          // the role whose picker is open
     std::string error;             // the last commit the core refused
     std::string clicked;           // a chip or a role the page's reader tapped (the phone opens its card)
+    // ── websites (2026-12-22, ui/pagina_site.cpp): Pagina builds them too ──
+    std::string site;              // the open website (a document mantle); "" = the documents
+    char site_title[200] = {};     // a new website's title
+    int site_template = 0;         // 0: a blank home page; then site::templates() in order
+    char site_web[96] = {};        // the web domain to publish to, when there are several
+    bool site_publish_ask = false; // the publish question is open
+    bool site_check_open = false;  // the check's findings window
+    std::string site_said;         // what the last connect, preview or publish said
 };
 
 /* The indexes the page reads, once per model change: each document's

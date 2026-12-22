@@ -50,6 +50,9 @@
 #include "report/report.hpp"                  // `voidhormiga-cli report`
 #include "main/server_verbs.hpp"             // `voidhormiga-cli server` (a station)
 #include "main/plaza_verbs.hpp"              // `voidhormiga-cli plaza` (the person's book)
+#include "main/miga_read.hpp"                // `miga info|list|show`, `guide`: reading, and the map
+#include "main/site_cli.hpp"                 // `site …`: building a website
+#include "main/miga_cli.hpp"                 // `--state X.miga`: the CLI's own working copy of it
 #include "platform/miga.hpp"                  // `server adopt`: a joined bundle, unpacked
 #include "voidmaiz/headless.hpp"
 
@@ -240,11 +243,9 @@ std::vector<std::string> effect_args(std::string_view args) {
  * container format it has never heard of. The host that owns the format owns
  * the sniff.
  *
- * Deliberately a REFUSAL rather than transparent unwrapping. Opening the bundle
- * and re-wrapping on save would be friendlier and would also mean a headless
- * session silently rewriting an archive's envelope, assets and rebuild
- * transcript — which is a lot of somebody's data to touch on an inference about
- * what they meant. Say what is wrong and let a person decide.
+ * A refusal until 2026-12-21, when the author chose that an agent may open a
+ * .miga and save into it: main/miga_cli.cpp unpacks it into a working copy
+ * first, so this sees only what that cannot open (a v2 vault).
  *
  * `miga::looks_like_miga` is not used: it only checks for a leading `{`, which
  * every state document has, so it would reject valid input. */
@@ -267,7 +268,7 @@ maiz::HostApp build_app() {
     maiz::HostApp h;
     h.id = "hormiga";
     h.label = "Void Hormiga";
-    h.version = "0.1";
+    h.version = HORMIGA_VERSION;  // was "0.1" until 0.8.0: the briefing told agents the wrong version
     h.okf_root = shipped("okf");   // beside the BINARY; see shipped()
 
     /* THE AGENT'S TOOL LIST. Void Maiz built `ActionRegistry` in July so that
@@ -1324,8 +1325,6 @@ std::string HormigaApp::render_from_state(const std::string& state_json,
     return path;
 }
 
-
-
 /* THE STATE FILE MUST BE THE ONE THE GUI OPENS, and this is the whole of the
  * "when I open the app it should be updated" story.
  *
@@ -1348,10 +1347,13 @@ int main(int argc, char** argv) {
      * ends here; `run` rewrites argv into the session it needs. */
     if (const int rc = hormiga::server_verbs_main(argc, argv, g_ship_dir); rc >= 0) return rc;
     if (const int rc = hormiga::plaza_verbs_main(argc, argv); rc >= 0) return rc;  // main/plaza_verbs.cpp
+    if (const int rc = hormiga::miga_read_main(argc, argv); rc >= 0) return rc;    // main/miga_read.cpp
     std::vector<char*> args(argv, argv + argc);
     std::string given_state;
     for (int i = 1; i + 1 < argc; ++i)
         if (std::string_view(argv[i]) == "--state") given_state = argv[i + 1];
+    hormiga::migacli::Run miga_run;
+    if (!hormiga::migacli::redirect(args, given_state, miga_run)) return 2;
 
     /* ── `--restore-backup`, AND WHY IT IS A FLAG RATHER THAN AN EFFECT ──────
      *
@@ -1415,8 +1417,10 @@ int main(int argc, char** argv) {
         if (std::string_view(argv[i]) == "update")
             return hormiga::update::run_cli(argc - i, argv + i, shell_capture);
 
-    if (const int rc = hormiga::farm_cli_main(build_app(), argc, argv, given_state, g_base_dir, g_state_name, g_ship_dir); rc >= 0)
-        return rc; // `farm` (the Antfarm): a subcommand of the process, with its own session
+    // `farm` and `site`: subcommands of the process, each with its own session; a .miga is saved back
+    int sub = hormiga::farm_cli_main(build_app(), argc, argv, given_state, g_base_dir, g_state_name, g_ship_dir);
+    if (sub < 0) sub = hormiga::site_cli_main(build_app(), argc, argv, given_state, g_base_dir, g_state_name);
+    if (sub >= 0) return hormiga::migacli::finish(miga_run, sub, wire);
     static std::string flag = "--state";
     static std::string path = (g_base_dir / "demo-org.json").string();
     if (given_state.empty()) {
@@ -1443,14 +1447,10 @@ int main(int argc, char** argv) {
         if (!bec && !abs.parent_path().empty()) g_base_dir = abs.parent_path();
     }
     g_state_name = state.filename().string();
-    if (is_miga_bundle(state)) {
-        std::cerr << state.string()
-                  << " is a .miga bundle, not a state document.\n"
-                     "Opening it here would merge an empty document into the "
-                     "envelope and shadow the real data.\n"
-                     "Unpack it first and point --state at the unpacked "
-                     "<name>.state.json.\n";
-        return 2;   // a usage error, which is what it is
+    if (is_miga_bundle(state)) { // what migacli::redirect could not open: a v2 vault, or not ours
+        std::cerr << state.string() << " is a .miga Hormiga cannot open here (an encrypted vault?); opening it\n"
+                     "as a state document would merge an empty document into it. Nothing was changed.\n";
+        return 2;
     }
     /* A typo'd --state is otherwise indistinguishable from a first run: the
      * session creates an empty document and reports success. We cannot refuse
@@ -1514,5 +1514,5 @@ int main(int argc, char** argv) {
         }
         std::cerr << "  [info] sync: wrote the merged database to " << dst.string() << "\n";
     }
-    return rc;
+    return hormiga::migacli::finish(miga_run, rc, wire);
 }

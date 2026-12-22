@@ -40,9 +40,11 @@ Paths desktop_defaults() {
     const std::string xdg = env("XDG_CONFIG_HOME");
     p.data = (xdg.empty() ? home / ".config" : fs::path(xdg)) / "voidhormiga";
 #endif
+    const std::string sandbox = env("HORMIGA_DATA_DIR");
+    if (!sandbox.empty()) p.data = sandbox;
     p.profile = p.data / "profile";
     if (const std::string o = env("HORMIGA_PROFILE_DIR"); !o.empty()) p.profile = o;
-    p.databases = home.empty() ? fs::path() : home / "Documents" / "HormigaFiles";
+    p.databases = !sandbox.empty() ? p.data / "HormigaFiles" : home.empty() ? fs::path() : home / "Documents" / "HormigaFiles";
     p.shared = p.databases;
     p.storage = home;
     return p;

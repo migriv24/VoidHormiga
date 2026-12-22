@@ -1362,7 +1362,7 @@ private:
     mutable std::filesystem::path bundle_file, priority_dir; // from local_note(), across restarts
     mutable bool local_read = false;
     bool win_share = false, win_discover = false, win_profile = false; // LAN sharing (lan_share.cpp)
-    std::shared_ptr<struct LanRuntime> lan; friend struct LanRuntime; // profile, share, join, presence
+    std::shared_ptr<struct LanRuntime> lan; friend struct LanRuntime; friend struct hormiga::PaginaSite; // LAN; Pagina's websites
     /* NETWORKING IS VOID MAIZ'S (their 2026-09-19 message, stage A). Views
      * declare what they show into `surfaces` each frame and draw marks from
      * `roster`; `net_settings` is this device's, not the database's. */

@@ -27,6 +27,7 @@
 #include "main/plaza_verbs.hpp"
 
 #include "app/plaza_device.hpp"  // the book file, and what this device holds
+#include "app/plaza_search.hpp"  // `plaza search`: a card in every database here
 #include "domain/plaza.hpp"
 #include "platform/device_paths.hpp"
 #include "platform/profile.hpp"
@@ -40,6 +41,7 @@
 
 #include "json.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -133,8 +135,8 @@ std::vector<DeviceDatabase> device_databases() {
 
 struct Flags {
     std::vector<std::string> pos;
-    bool json = false, dry_run = false, and_new = false, local = false, hex = false;
-    std::string color, name, right, except;
+    bool json = false, dry_run = false, and_new = false, local = false, hex = false, tag = false;
+    std::string color, name, right, except, in, limit, per_db;
     std::string bad;
 };
 
@@ -151,6 +153,10 @@ Flags parse(int argc, char** argv, int from) {
         else if (a == "--and-new") f.and_new = true;
         else if (a == "--local") f.local = true;
         else if (a == "--hex") f.hex = true;
+        else if (a == "--tag") f.tag = true;
+        else if (a == "--in") val(f.in);
+        else if (a == "--limit") val(f.limit);
+        else if (a == "--per-db") val(f.per_db);
         else if (a == "--color") val(f.color);
         else if (a == "--name") val(f.name);
         else if (a == "--right") val(f.right);
@@ -208,7 +214,8 @@ int usage() {
                  "         book | tags | tag new <label> [--color #rrggbb] [--local] |\n"
                  "         tag retire <label> | give <label> <pin> [--name <note>] [--dry-run] | take-back <label> <pin> |\n"
                  "         grant <label> <db,...|*> --right online-view|view|edit|share [--except db,...] [--and-new] |\n"
-                 "         ungrant <label> --right <right> | access <pin> | who <db> | databases   (each takes --json)\n";
+                 "         ungrant <label> --right <right> | access <pin> | who <db> | databases |\n"
+                 "         search <text> [--tag] [--in db,...] [--limit N] [--per-db N]   (each takes --json)\n";
     return 2;
 }
 
@@ -493,6 +500,51 @@ int plaza_verbs_main(int argc, char** argv) {
                                                            std::to_string(d["book_opens_to"].size()) + " person(s)")
                       << '\n';
         }
+        return 0;
+    }
+    /* A card in every database on this device (app/plaza_search.hpp): by part
+     * of its name, or by tag expression with --tag. Read-only; each database
+     * through an index in the per-user cache, built the first time. */
+    if (verb == "search" && f.pos.size() == 1) {
+        hormiga::plazasearch::Options o;
+        o.text = f.pos[0];
+        o.tag = f.tag;
+        try {
+            if (!f.limit.empty()) o.total = std::stoll(f.limit);
+            if (!f.per_db.empty()) o.per_db = std::stoll(f.per_db);
+        } catch (...) {
+            return fail("--limit and --per-db take a number", f.json);
+        }
+        const auto only = f.in.empty() ? std::vector<std::string>{} : pz::split_list(f.in);
+        std::vector<std::pair<std::string, std::string>> dbs;
+        for (const auto& d : device_databases())
+            if (only.empty() || std::find(only.begin(), only.end(), d.name) != only.end()) dbs.emplace_back(d.name, d.path);
+        if (dbs.empty()) return fail(only.empty() ? "no databases on this device yet" : "no database here by that name", f.json);
+        const auto r = hormiga::plazasearch::search(dbs, o, [](const std::string& db) {
+            std::cerr << "  reading " << db << " once, to search it...\n";
+        });
+        json hits = json::array(), searched = json::array();
+        for (const auto& h : r.hits)
+            hits.push_back({{"database", h.database}, {"path", h.path}, {"mantle", h.mantle}, {"name", h.name},
+                            {"kind", h.kind}, {"label", h.label}});
+        for (const auto& d : r.databases)
+            searched.push_back({{"database", d.database}, {"status", d.status}, {"found", d.found}, {"more", d.more}});
+        if (f.json) {
+            std::cout << json{{"ok", true}, {"hits", hits}, {"databases", searched}, {"stopped", r.stopped}}.dump(2) << '\n';
+            return 0;
+        }
+        if (r.hits.empty()) std::cerr << "  nothing matches in " << dbs.size() << " database(s)\n";
+        std::string last;
+        for (const auto& h : r.hits) {
+            if (h.database != last) std::cerr << "  " << (last = h.database) << "\n";
+            std::cerr << "    " << h.name << (h.kind.empty() ? "" : "  (" + h.kind + ")")
+                      << (h.label.empty() || h.label == h.name ? "" : "  " + h.label) << '\n';
+        }
+        for (const auto& d : r.databases) {
+            if (d.status.rfind("not searched", 0) == 0) std::cerr << "  " << d.database << ": " << d.status << '\n';
+            else if (d.more) std::cerr << "  " << d.database << ": more than " << d.found << "; --per-db to see them\n";
+        }
+        if (r.stopped) std::cerr << "  stopped at " << o.total << "; --limit to go on\n";
         return 0;
     }
     if (verb == "who" && f.pos.size() == 1) {

@@ -139,6 +139,7 @@ void HormigaApp::desk_pagina_frame() {
     }
 
     // the desktop's own windows (sharing, profile, the databases) and what every frame needs
+    hormiga::pagina_site_windows(*this); // a website's: templates, style, check, publish (ui/pagina_site.cpp)
     draw_databases();
     draw_share_window(); // also ticks the LAN: members' changes arrive through it
     draw_vault_modal();

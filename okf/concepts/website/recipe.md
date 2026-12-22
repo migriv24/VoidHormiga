@@ -22,15 +22,23 @@ site's construction is a transcript you can keep and replay.
 
 ## 1. Start from a template, or from nothing
 
-From a template: in the Builder, Templates… → Community Hub / Studio /
-Spotlight / Storefront. Headless, a template's commands are in
-`src/domain/site_templates.hpp`; replay them into a new document:
+From a template (since 2026-12-22; before, a template could only be applied
+from the app's window, and this step told an agent to replay it from the source):
 
-    mantle new org-site
-    use org-site
-    # …the template's commands…
+    voidhormiga-cli --state <db> site templates
+    voidhormiga-cli --state <db> site new "Org Site" --template community-hub
 
-From nothing: `mantle new org-site`, `use org-site`, then pages and blocks (step 3).
+That makes a mantle (`org-site`) marked as a website, with the template's
+pages, blocks and theme as the site's own (`org-site:theme.*`), and the home
+hero titled with your title. `--template blank` (or none) is a home page with a
+hero and a footer. Hormiga Pagina's **New website** does the same. The `site`
+verbs are in [the builder](/concepts/website/builder-for-everyone.md); the raw
+commands below still work, and are what those verbs compile to.
+
+From nothing, by hand: `mantle new org-site`, `use org-site`,
+`rune new document site-doc`, `set site-doc kind website` (without it the
+Antfarm reads a site with no pages as a newsletter), then pages and blocks
+(step 3).
 
 ## 2. Shape the data the blocks will read
 
@@ -148,11 +156,22 @@ that stacks wrong, a heading at the wrong size.
 
 ## 6. Publish
 
-The Publish tab (WHAT defaults to a website document, never to a newsletter),
-or an Antfarm host. `effect deploy-site` uploads `site/`. A deploy is a
-one-way door: say so to the person before you take it.
+Through the Antfarm (since 2026-12-22, one step):
+
+    voidhormiga-cli --state <db> site connect org-site [--to <web-domain>]
+    voidhormiga-cli --state <db> --allow-effects=farm-preview site preview org-site
+    voidhormiga-cli --state <db> --allow-effects=farm-publish site publish org-site
+
+`site connect` gives the site its Antfarm node, its data, the local preview and
+the web domain, each through `farm plug`'s checks, and says what is missing (a
+web domain and its key: `guide antfarm`). The Publish tab and `effect
+deploy-site` still work. A deploy is a one-way door: say so to the person
+before you take it.
 
 ## Checklist
+
+`site check <site>` reads most of this off the model (and exits 1 on a warning);
+the screenshots it cannot take.
 
 - [ ] every page has a hero and a footer; the home hero's title is the site's name
 - [ ] every visible string has `_en` and `_es`

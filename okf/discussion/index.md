@@ -124,3 +124,15 @@ entry itself stays as it was written.
   against had none. 0.7.0 shipped a phone screen including `ui/`. Found while
   adding a second one. Fixed; a new lint rule now gets one deliberate
   violation before it is trusted.
+- [2026-12-21 — the tests that wrote into the person's own list](/discussion/2026-12-21-the-tests-that-wrote-into-the-persons-list.md):
+  `hormiga_store_check` opened its test databases through the app's own path
+  and added them to the person's list of databases, on every run, in every
+  build folder: the tests sandboxed the profile and nothing else. Found when
+  a scratch profile still listed the author's databases. Every test now gets
+  a whole per-user sandbox.
+- [2026-12-22 — the websites filed as newsletters](/discussion/2026-12-22-the-websites-filed-as-newsletters.md):
+  the Antfarm decided a document's kind from a `document` rune only its
+  showcase ever wrote, so every website made from a template was a newsletter
+  to it; and applying a template was a GUI method the agent recipe told agents
+  to replay from the source. Found making Pagina a website builder. A document
+  with pages is a website now, and `site new --template` exists.

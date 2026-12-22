@@ -10512,3 +10512,106 @@ things"*.
 
 **Not done:** the plaza on two real phones (what this release is for); the
 AppImages on a Linux screen; macOS run by a person.
+
+## Agents on a person's databases: `.miga` from the CLI, `plaza search` (2026-12-21)
+
+The author, after 0.8.0: *"make sure that like, cli stuff still works and
+agents can also help with managing these files too. maybe plaza should have
+some helper tools for this for database searching and stuff?"* Asked, they
+chose: an agent may **open a `.miga` and save back** into it; a **search of
+names and tags, capped**, across every database on the device; and the test
+entries removed from their list.
+
+- **What the check found.** The CLI's banner and `--describe` briefing said
+  `"version": "0.1"` (a literal since the start; now `HORMIGA_VERSION`).
+  `plaza databases` listed only `.miga` files and every verb refused a
+  `.miga`, so an agent could see a person's databases and open none. And the
+  test suite had been writing into the person's own list of databases
+  ([discussion](/discussion/2026-12-21-the-tests-that-wrote-into-the-persons-list.md)).
+- **`--state X.miga`** ([miga-format](/concepts/platform/miga-format.md), "The
+  command line on a `.miga`"; `main/miga_cli.cpp`): the CLI's own working copy
+  in Rancho's cache, saved back after a run that logged a change, with a
+  backup first; refused before it starts while a person has the file open in
+  any Hormiga app (`--no-save` reads). Driven against the real desktop app
+  holding the file: refused while open, `--no-save` read it, saved once it
+  closed. A v4 file checked by hand (23 MB, 20,000 cards).
+- **The first version repacked on a read**: it judged "changed" by the
+  document's bytes, and every session rewrites the document. Found on a
+  database packed elsewhere; now a run counts as a change only if it logged a
+  command, and the test has that case.
+- **`plaza search <text> [--tag] [--in] [--limit] [--per-db]`**
+  ([plaza §12](/concepts/sections/plaza.md)); `app/plaza_search.cpp`: an index
+  per database in `rancho::cache_root("hormiga-search")`, built from the
+  `.miga` without its pictures (`store::open_bundle` with no assets folder),
+  kept while the file is unchanged.
+- **Sandboxes**: `HORMIGA_DATA_DIR` moves every per-user folder of Hormiga's,
+  and every test gets one, with `RANCHO_CACHE_DIR` and `RANCHO_KEEP_DIR`. A
+  sandboxed search before that change read the author's databases folder;
+  read only, the files checked unchanged.
+- **AGENT-GUIDE.md**: how to work on a `.miga`, the floor, `plaza search`, a
+  sandbox; the Plaza section brought to 0.8.0 (pins as words, `--local` tags,
+  `look`, `device`, `plaza-near` as an effect to ask about first).
+- **Test**: `hormiga_miga_cli` (`tests/miga_cli_e2e.sh`), 11 checks. The
+  2026-08-18 guard in `headless_smoke.sh` ("a .miga bundle is refused")
+  failed, as it should once the refusal went; it now guards what the refusal
+  was for: a read leaves the bundle byte-identical, and an edit lands inside
+  the envelope with no phantom document beside it. Full suite: 103 tests,
+  `rnslink_smoke` failing only under load, as before.
+
+## Agents read a large database a piece at a time; Pagina builds websites (2026-12-22)
+
+The author: *"make sure there are also sufficient help commands and
+documentation in the okf so agents know how to use all these tools … miga
+files can be quite large, so simple listing a miga file isn't exactly the best
+choice, there should be ways to section things, preview the miga file … miga
+files often contain sensative information … make sure that in this release
+that hormiga pagina is also properly set up to actually work with antfarms …
+a true website builder now … both for a user and an agent."*
+
+- **`voidhormiga-cli guide [topic]`** (`main/guide_text.hpp`): the map an agent
+  starts from, with topics databases, privacy, website, antfarm, plaza,
+  changes. AGENT-GUIDE.md opens on it.
+- **`miga info|list|show|forget`** ([agents and
+  databases](/concepts/foundation/agents-and-databases.md);
+  `main/miga_read.cpp`): what a database holds by section and kind, without
+  reading a card (Void Rancho's new `Store::glyph_counts`); one page of cards
+  (25 by default, at most 500, `--offset`, `next_offset` in `--json`) by kind,
+  tag expression or part of a name; one card. All read the search index
+  (`plaza search`'s), never the file twice, and never write it; `forget`
+  drops the indexes. With no `--mantle` they read the organization's data
+  section.
+- **What an agent is not shown** (`domain/sensitive.hpp`): every field is one
+  of four classes. Personal (email, phone, address, birth, health, money; on a
+  person also place, age, guardian …) and internal (notes, the text of notes
+  and tasks) are withheld as `[class, N bytes: --reveal class]` until the run
+  names the class; a secret (password, token, key, credential) is never shown,
+  even with `--reveal all`. Names and tags show: a person's own choice
+  (2026-12-21). What is still open: a log of what an agent read (Q212).
+- **`site`** (`main/site_cli.cpp`, `domain/site_build.hpp`): templates, new
+  (with a template, applied by an agent for the first time: the `doc` verbs
+  are the app's console's), outline, page add, add, set, move, rm, theme,
+  check, mark, connect, preview, publish. Each change one batch, one `undo`.
+- **Pagina's Websites** (`ui/pagina_site.cpp`; [builder for
+  everyone](/concepts/website/builder-for-everyone.md),
+  [Pagina](/concepts/sections/pagina.md)): New website and the list beside the
+  documents; an open site is the Builder's own windows under a strip with its
+  Antfarm wiring, Connect, Check, Templates, Style, Preview and Publish (asked
+  first). In Hormiga's own window a website opens in the Builder tab.
+- **The Antfarm took every website for a newsletter**
+  ([discussion](/discussion/2026-12-22-the-websites-filed-as-newsletters.md)):
+  only the showcase wrote the `document` rune that says *website*. Now a new
+  site and a template write it, and a document with pages counts as a website
+  without it. `connect_site` (`app/farm_host.cpp`) adds the site's node, its
+  data, its local preview (taking the domain over from another site: two at
+  `/` fail) and its web domain, refusing one that already publishes a site
+  (several per domain: Q211). `site` reconciles the chambers itself, so a site
+  made after the Antfarm is in it.
+- **An Antfarm edit on a `.miga` was never saved back**: `farm` returned before
+  the save. Fixed in `headless.cpp`; the test has it.
+- **Tests**: `hormiga_miga_cli` grew the readers, the withheld classes, a
+  secret never printed, `guide`, and the farm save-back;
+  `hormiga_site_cli` (`tests/site_cli_e2e.sh`) builds a site from a template,
+  edits it, checks it, connects it before and after the Antfarm and a web
+  domain, previews it (and a second one taking the preview over), and has
+  publish refused without the grant, rehearsed with `--dry-run-effects`, and
+  refused on a taken domain. Asked: Q211, Q212, Q213 (forms).

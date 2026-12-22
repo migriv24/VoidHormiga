@@ -117,17 +117,22 @@ check $? "title_en is the display title (the rune name mangled acronyms)"
 grep -qi 'words, about' render.out
 check $? "the render reports word count and read time"
 
-# A .miga bundle handed to --state must be REFUSED, not merged into. Regression
-# guard for the P0 found by the first real agent run: the CLI saw no `mantles`
-# key, called the document empty, and wrote a phantom empty document into the
-# bundle's top level beside the envelope.
-printf '{"magic":"MIGA","version":3,"meta":{},"assets":[],"state":{"mantles":[]}}' > b.miga
+# A .miga bundle handed to --state must never be MERGED INTO. Regression guard
+# for the P0 found by the first real agent run: the CLI saw no `mantles` key,
+# called the document empty, and wrote a phantom empty document into the
+# bundle's top level beside the envelope. It was refused until 2026-12-21; now
+# it opens through a working copy of its own (main/miga_cli.cpp), so a read
+# leaves it byte-identical and an edit is packed back INSIDE the envelope.
+printf '{"magic":"MIGA","version":3,"meta":{},"assets":{},"state":{"mantles":[]}}' > b.miga
 before=$(cat b.miga)
 "$CLI" --state b.miga mantles >/dev/null 2>&1
-[ $? -eq 2 ]
-check $? "a .miga bundle is refused as a state document"
+check $? "a .miga bundle opens through a working copy"
 [ "$(cat b.miga)" = "$before" ]
-check $? "...and the bundle is left byte-identical"
+check $? "...a read leaves the bundle byte-identical"
+"$CLI" --state b.miga mantle new guard >/dev/null 2>&1
+PY=$(command -v python3 || command -v python)
+"$PY" -c "import json,sys;d=json.load(open('b.miga'));sys.exit(0 if d.get('magic')=='MIGA' and 'mantles' not in d and any(m.get('name')=='guard' for m in d['state']['mantles']) else 1)"
+check $? "...and an edit lands inside the envelope, with no phantom document beside it"
 
 # The query grammar is EXACT and supports AND/OR/NOT via `ls --tag`. Pinned
 # because a real run mistook `find` (substring search) for the query language

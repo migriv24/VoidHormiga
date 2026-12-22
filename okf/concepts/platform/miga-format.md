@@ -50,9 +50,58 @@ impossible to replace."* The foundation is Void Rancho's
   default if none is set, and copies the old `org.miga` (the credentials vault,
   not a database despite its extension) to `credentials.vault`.
 
-**Unchanged:** `--state <file>` (a working copy of its own, for agents and the
-CLI), the phone, and a scripted harness run that names no `.miga` (so the
-harness can never open or save into a person's own default database).
+**Unchanged:** `--state <file>.state.json` (a working copy of its own, for
+agents and the CLI), the phone, and a scripted harness run that names no
+`.miga` (so the harness can never open or save into a person's own default
+database).
+
+**The command line on a `.miga` (2026-12-21, `main/miga_cli.cpp`).** The
+author, asked whether an agent may write into a person's `.miga`: *open and
+save back*. Before, every verb refused a `.miga` ("unpack it first"), the
+refusal of 2026-08-18 that kept a session from merging an empty document into
+the envelope; and `plaza databases` listed nothing but `.miga` files. Now
+`--state X.miga` makes the CLI one more app taking turns through the file:
+- its own cache, `rancho::cache_root("hormiga-cli")`, filled from the `.miga`
+  (v3 unpacked; v4 opened as a store and its document written out), and
+  re-filled when the file changed;
+- **a run that logged a change** is packed back into the `.miga`, in its own
+  form (v3 or v4), after a backup among the app's keepsakes; a run that only
+  read leaves the file byte for byte as it was. Changed means *a command in
+  the session's log*, not the document's bytes: every session rewrites the
+  document (`config.actor`, empty `scripts` and `_baseline`), and the first
+  version repacked a database packed elsewhere on a plain `ls`;
+- **the floor:** a live `human` claim on any Hormiga app's cache of the same
+  file (`hormiga`, `hormiga-calendar`, … `hormiga-pagina`) refuses a run that
+  could write before it starts; `--no-save` reads. A person who opens it
+  during the run: the edits wait in the CLI's cache, saved by the next run
+  that finds it free. The file saved by someone else during the run: nothing
+  is written, the run's document is kept among the backups as
+  `<name>-agent-edits-<time>.state.json`;
+- a `.miga` that does not exist is refused, never created as plain JSON. The
+  old refusal stays for what this cannot open (a v2 credentials vault).
+
+*Test:* `hormiga_miga_cli` (`tests/miga_cli_e2e.sh`), in a sandbox
+(`HORMIGA_DATA_DIR`, `RANCHO_CACHE_DIR`, `RANCHO_KEEP_DIR`). A v4 file was
+checked by hand on a copy of `store_check`'s `saved.miga` (23 MB, 20,000
+cards): a read left it unchanged, an edit saved it as v4, a fresh open had it.
+Not yet: a merge when both changed (the run's edits are kept aside, as the
+app's diverged case is); a v4 database is read and written whole by the CLI,
+as every `--state` document is, so one larger than the machine still needs
+the app.
+
+**Reading one a piece at a time (2026-12-22, `main/miga_read.cpp`).** The
+author: *"miga files can be quite large, so simple listing a miga file isn't
+exactly the best choice, there should be ways to section things, preview the
+miga file"*. `miga info` (size, format, who has it open, each mantle with its
+cards counted by kind), `miga list` (one page by mantle, kind, tag or name, with
+an offset), `miga show` (one card, its personal and internal fields hidden
+unless asked, its secrets never) and `miga forget` (remove the index). They
+read through the per-user index `plaza search` builds, never the `.miga`
+itself after the first pass, and take no lock. The `--state X.miga` path above
+now also saves what `farm …` and `site …` change: those subcommands returned
+before the save-back, so an agent's Antfarm edits stayed in the working copy
+(found 2026-12-22, before release). See
+[agents and databases](/concepts/foundation/agents-and-databases.md).
 
 **Checked in the window** (cache and keepsake folders in a scratch place): a
 `.miga` opened, two contacts added, the window closed: the file beside the `.miga`
@@ -61,7 +110,7 @@ was among the keepsakes. Reopened: both there, from the cache. The whole cache
 deleted and reopened: both there, from the `.miga`.
 
 **Not yet:** `imgui.ini` (the window layout) is still written to the launch
-folder; the phone and the CLI keep working copies of their own; a relative
+folder; the phone keeps a working copy of its own; a relative
 pointer written after an open (a `download.file` beside the `.miga`) still
 resolves against the cache unless it is bundled; a *diverged* cache (the file
 changed elsewhere after unsaved edits here) keeps the edits and warns, with no

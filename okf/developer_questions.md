@@ -3,13 +3,44 @@ type: Questions
 title: Developer questions
 description: Open decisions for the author, each with a lean. The eight founding questions were answered 2026-07-16; three new ones opened by those answers.
 tags: [status:current, audience:dev, confidence:asserted]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 ---
 
 Open decisions, with leans so a non-answer has a sensible default. Answers
 fold into concepts and clear from here.
 
 # Open
+
+*Q211–Q213 opened 2026-12-22, with Pagina as a website builder and the
+`miga` readers for agents ([the builder](/concepts/website/builder-for-everyone.md),
+[agents and databases](/concepts/foundation/agents-and-databases.md)).*
+
+- **Q211 — several websites on one domain?** Every website renders into
+  `site/` and mounts at `/`, so a domain serves one website: Preview hands the
+  local domain to the site being previewed, and Publish refuses a web domain
+  that already publishes another site. An organization with a main site and an
+  event microsite needs two web domains (two repositories) today. **Lean: keep
+  one website per domain**, and let a second site mount under a path
+  (`/festival/`) once the renderer can write a site into a subfolder with its
+  links relative to it; a custom name per site is what most organizations want
+  anyway.
+
+- **Q212 — log what an agent reads?** The session log records changes; the
+  `miga` readers and `plaza search` read without a session and leave no trace
+  but their index. A person cannot later ask "what did the agent look at?".
+  **Lean: yes, a line per read in a per-user log beside the indexes** (which
+  database, which section or card, which classes were revealed, never the
+  values), shown on the database's screen in the app; reads with `--reveal`
+  first, since those are the ones a person would ask about.
+
+- **Q213 — forms on a website.** A visitor cannot send anything back: a
+  submission is a proposed command transcript (web platform §4) that needs a
+  host to receive it, and the publication plane never writes back. Every
+  website builder has a contact form. **Lean: a `form` block whose submissions
+  go to an inbox the organization already has** (an email address through the
+  mail domain when it is built, or a station that holds them for the next
+  member who connects), never a third-party form service by default; until
+  then a `link` block to an outside form, said plainly in the builder.
 
 *Q202–Q209 opened 2026-12-20 from the author's fourteen points on Plaza as
 the centre; the brainstorm behind them is `plans/plaza-square-brainstorm-2026-12-20.md`

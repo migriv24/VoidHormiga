@@ -33,6 +33,11 @@ If you are reading the OKF for the first time, read this folder before
   all (end-to-end encryption, private runes, the privacy seams, libsodium
   only), the three tests every networking feature must pass, and why every
   other Hormiga user is assumed hostile.
+- [Agents and a person's databases](/concepts/foundation/agents-and-databases.md)
+  — **2026-12-22**: a `.miga` is large and private. Reading it a piece at a
+  time (`miga info`, `list`, `show`, `forget`; `plaza search`; `guide`), the
+  four classes of field (plain, personal, internal, secret) and what each tool
+  shows of each, and the rules an agent keeps with a person's data.
 - [What may be public](/concepts/foundation/what-may-be-public.md) — **read
   before writing down anything a real deployment told you.** Only Hormiga's
   development is committed: no report about a database, no client or person,

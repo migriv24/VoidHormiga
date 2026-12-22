@@ -156,4 +156,25 @@ maiz::WireWriter wire_writer(std::function<const maiz::Scene&()> scene,
 std::string key_set(hormiga::Vault& vault, const std::filesystem::path& vault_file, const std::string& entry,
                     const std::string& value);
 
+/* ── A WEBSITE AND THE ANTFARM (2026-12-22, okf/concepts/website/builder-for-everyone.md) ──
+ * What Pagina's website screen and the CLI's `site` verbs show about where a
+ * website document goes, and the one way both connect it. */
+struct SiteLink {
+    std::string node;                     // its website node; "" when the Antfarm has none for it
+    std::string data_from;                // what grants it data ("" = unwired: it can see nothing)
+    std::string preview_to, publish_to;   // the domains its preview and publish reach ("" = nowhere)
+    std::vector<std::string> local_domains, web_domains; // every one the Antfarm has
+};
+SiteLink site_link(maiz::Core& core, const std::string& doc);
+
+/* Connect website `doc`: a website node made if it has none, granted what the
+ * other documents are granted (or the Data chamber), its preview wired to the
+ * local domain and its publish to `web` ("" = the only web domain, if there
+ * is exactly one). Every step through `farm add` / `farm plug` and their
+ * checks; `apply` dispatches one batch (inside the `farm` mantle, then back to
+ * `back`). Returns what was done, or why not, with `ok`. */
+std::string connect_site(maiz::Core& core, const std::string& doc, const std::string& web, const std::string& back,
+                         const std::function<bool(const std::vector<std::string>&)>& apply, bool& ok,
+                         bool wire_publish = true); // false: only what a preview needs
+
 } // namespace hormiga::farmhost

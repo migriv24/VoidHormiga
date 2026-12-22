@@ -8,9 +8,9 @@
  * list of changes turned into one batch of commands (domain/pagina_prose.hpp),
  * dispatched through the one door, so a page typed here replays headless.
  *
- * It is not the Builder: no canvas, no grid, no palette. It is a window of the
- * full application, closed until opened from Windows, until Pagina is an app of
- * its own (Q168). */
+ * A document is not the Builder: no canvas, no grid, no palette. A WEBSITE is
+ * (2026-12-22): the rail lists them, and one opened is the Builder's own windows
+ * under Pagina's strip (ui/pagina_site.cpp). */
 #include "app/app_internal.hpp"
 #include "domain/date_query.hpp" // local_stamp
 #include "domain/page_templates.hpp"
@@ -99,6 +99,7 @@ bool HormigaApp::pagina_commit() {
 }
 
 void HormigaApp::draw_pagina_body() {
+    if (hormiga::pagina_site_frame(*this)) return; // a website is open: the Builder, under Pagina's strip (ui/pagina_site.cpp)
     pagina_index(pagina, scene, (long long)model_gen);
     // before another page opens: this one's title and paragraphs are written,
     // and a page the core refused stays open with its error (review swarm,
@@ -123,13 +124,14 @@ void HormigaApp::draw_pagina_body() {
             ImGui::SameLine();
             ImGui::TextDisabled("%s", offered[(std::size_t)i]->blurb);
         }
-        ImGui::TextDisabled("Websites and newsletters are made in the Builder.");
+        ImGui::TextDisabled("A website: New website, below.");
         if (ImGui::Button("Make it") && leave() && !pagina_new(pagina.new_title, pagina.new_template).empty()) {
             pagina.new_title[0] = 0;
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }
+    hormiga::pagina_websites_rail(*this, leave); // New website, and the websites (ui/pagina_site.cpp)
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##pagina-search", kSearchHint, pagina.search, sizeof pagina.search);
     ImGui::Separator();

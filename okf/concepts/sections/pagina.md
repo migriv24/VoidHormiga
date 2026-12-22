@@ -523,6 +523,20 @@ Q20.
   page (Back, a card, another screen, the app going to the background) writes
   it. No tables.
 
+## Websites (built 2026-12-22)
+
+The author, 2026-12-22: Pagina *"should be able to act as a true website
+builder now, with all the features of a website builder (plus the things for
+hormiga). both for a user and an agent"*. The `website` template had said
+*"Opens the Builder"* and was hidden from New document. Now the rail has **New
+website** and lists the database's websites above its documents; an open
+website is **the Builder's own four windows** under a strip with Check,
+Templates, Style, Preview, Publish and where the site goes in the Antfarm
+(`ui/pagina_site.cpp`). Pagina inside the full Hormiga opens a website in the
+Builder tab. An agent does the same with `site` (`main/site_cli.cpp`). Both
+build through `domain/site_build.hpp`. The design, the feature list and what is
+missing are in [the builder](/concepts/website/builder-for-everyone.md).
+
 ## The first milestone, revised
 
 1. The model behind tests, no UI: `pagina` and `para` glyphs, `runs`, the order

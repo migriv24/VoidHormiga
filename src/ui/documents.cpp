@@ -28,6 +28,7 @@
  * some time earlier and nothing had told the roadmap.
  */
 #include "app/app_internal.hpp"
+#include "domain/site_build.hpp" // mark_website
 #include "json.hpp" // template bodies and captured documents are JSON
 
 /* Apply a TEMPLATE: clear the current document's elements, set the theme, and
@@ -41,6 +42,9 @@ void HormigaApp::apply_template(const hormiga::DocTemplate& t) {
     std::vector<std::string> batch;
     for (const auto& n : issue.nodes) batch.push_back("rm " + n.name);
     for (const auto& c : t.commands) batch.push_back(c);
+    // a website says so, or the Antfarm files it as a newsletter (domain/site_build.hpp)
+    if (t.kind == "website")
+        for (auto& c : hormiga::site::mark_website(maiz::Scene{}, t.name)) batch.push_back(std::move(c));
 
     pending_cmds.push_back(std::string("use ") + cur_doc);
     pending_cmds.push_back(maiz::compile_commit(batch)); // clear+build, one undo

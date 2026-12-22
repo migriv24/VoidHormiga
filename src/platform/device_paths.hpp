@@ -44,7 +44,13 @@ struct Paths {
 
 /* The desktop's folders, from its environment, as Hormiga has always found
  * them: the profile in the platform's per-user config folder, databases in
- * Documents/HormigaFiles. HORMIGA_PROFILE_DIR still overrides the profile. */
+ * Documents/HormigaFiles. HORMIGA_PROFILE_DIR still overrides the profile.
+ * HORMIGA_DATA_DIR is a whole per-user sandbox: settings.json and the list of
+ * known databases in it, the profile unless that is set too, and the
+ * databases folder as its HormigaFiles. Every test gets one: a test that
+ * opened a database through the app's path added it to the person's own list,
+ * and a sandboxed `plaza search` still found the person's databases folder
+ * (2026-12-21). */
 Paths desktop_defaults();
 
 /* A phone's folders, all inside `app_dir` (Android's internalDataPath), but
