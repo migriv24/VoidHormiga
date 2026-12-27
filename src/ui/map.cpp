@@ -14,6 +14,7 @@
 #include "app/app_internal.hpp"
 #include "domain/bestow.hpp" // one inside-the-shape test
 #include "domain/naming.hpp" // a double-click edits a title
+#include "ui/map_draft.hpp"    // the drafting table: box catch, keys, moving several, pictures
 #include "render/mercator.hpp"
 #include "stb_image_write.h" // decls only - the map exports as a PNG; the ONE implementation lives in app.cpp
 #include "json.hpp" // the position channel is a JSON payload
@@ -1002,6 +1003,7 @@ void HormigaApp::draw_map_section() {
                 b = ImVec2(b.x + d.x, b.y + d.y);
             }
         }
+        if (ImGui::GetIO().KeyShift) hormiga::MapDraft::keep_aspect(a, b, map_shape_mn0, map_shape_mx0, map_shape_edit_idx);
         map_shape_live_mn = ImVec2(std::min(a.x, b.x), std::min(a.y, b.y));
         map_shape_live_mx = ImVec2(std::max(a.x, b.x), std::max(a.y, b.y));
     }
@@ -1024,8 +1026,10 @@ void HormigaApp::draw_map_section() {
     struct ShapeBox { const maiz::SceneNode* node; ImVec2 mn, mx; };
     std::vector<ShapeBox> shape_boxes; // every shape drawn, for box select
     auto to_screen_fn = [&](double la, double lo) { return to_screen(la, lo); };
+    for (int pass = 0; pass < 2; ++pass) // pictures first: a plan's scan lies under what is drawn on it
     for (const auto& node : scene.nodes) {
         if (node.glyph != "mapshape" || !hormiga::canvas::on(node, map_canvas)) continue;
+        if ((hormiga::temper::field_value(node, "kind") == "image") != (pass == 0)) continue;
         const LayerDraw* sld = layer_draw(node);
         if (sld && sld->hidden) continue;
         double la1, lo1, la2, lo2;
@@ -1089,11 +1093,12 @@ void HormigaApp::draw_map_section() {
         ImU32 line = faded((col & 0x00FFFFFF) | (sel ? 0xFF000000 : 0xBB000000), sld);
         // an area is filled; a perimeter is a dashed outline, a little stronger so it reads alone
         if (hormiga::shape::is_perimeter(node)) line = faded((col & 0x00FFFFFF) | 0xFF000000, sld);
+        if (hormiga::MapDraft::draw_picture(*this, dl, node, mn, mx, sld && sld->rune != cur ? sld->op : 1.0f)) fill = 0;
         draw_map_shape(dl, node, ring, mn, mx, fill, line, sel ? 2.5f : (hormiga::shape::is_perimeter(node) ? 2.0f : 1.5f), 1.0f);
         // inside its own region: a narrow aisle's name never runs over the next one
         ImVec2 lmn = mn, lmx = mx;
         shape_label_box(node, ring, lmn, lmx);
-        draw_shape_label(dl, node, lmn, lmx, line, ImGui::GetFontSize(), 4.0f);
+        draw_shape_label(dl, node, lmn, lmx, line, ImGui::GetFontSize(), 4.0f, &ring);
         // the topmost hit wins, as drawn; a perimeter is hit only on its border
         if (hovered && map_shape_hit(node, ring, mn, mx, mouse, 6.0f)) shape_hit = &node;
     }
@@ -1241,6 +1246,11 @@ void HormigaApp::draw_map_section() {
                              if (L.node == n) return at = L.s, true;
                          return false;
                      }};
+    hormiga::DraftView DV{F, cvs, p0, sz, {}, {}}; // what the drafting tools see (ui/map_draft.cpp)
+    for (const auto& L : located_nodes)
+        DV.marks.push_back({L.node, L.s, L.on_screen, !L.ld || L.ld->rune == cur, L.ld ? L.ld->channel : active_channel});
+    for (const auto& sb : shape_boxes)
+        DV.shapes.push_back({sb.node, sb.mn, sb.mx, !layer_draw(*sb.node) || layer_draw(*sb.node)->rune == cur});
     const bool sel_is_poly = sel_shape && (hormiga::shape::kind_of(*sel_shape) == "polygon" ? sel_ring.size() >= 3
                                            : hormiga::shape::is_line(*sel_shape) && sel_ring.size() >= 2);
     const bool vertex_removed =
@@ -1287,20 +1297,26 @@ void HormigaApp::draw_map_section() {
                             std::fabs(map_shape_live_mx.y - map_shape_mx0.y);
         if (moved > 2.0f && map_shape_live_mx.x - map_shape_live_mn.x >= 2 &&
             map_shape_live_mx.y - map_shape_live_mn.y >= 2) {
+            // a picture with Crop on: the frame moved over it, so what it shows changes (ui/map_image.cpp)
+            const std::string crop = hormiga::MapDraft::crop_release(*this, map_shape_edit, map_shape_mn0, map_shape_mx0,
+                                                                     map_shape_live_mn, map_shape_live_mx);
             double la1, lo1, la2, lo2;
             to_geo(map_shape_live_mn, la1, lo1);
             to_geo(map_shape_live_mx, la2, lo2);
             const std::string g1 = hormiga::gis::format_geo(la1, lo1), g2 = hormiga::gis::format_geo(la2, lo2);
-            pending_cmds.push_back(maiz::compile_commit({"set " + map_shape_edit + " geo1 " + text_arg(g1),
-                                                         "set " + map_shape_edit + " geo2 " + text_arg(g2)}));
+            std::vector<std::string> cmds = {"set " + map_shape_edit + " geo1 " + text_arg(g1),
+                                             "set " + map_shape_edit + " geo2 " + text_arg(g2)};
+            if (!crop.empty()) cmds.push_back(crop);
+            pending_cmds.push_back(maiz::compile_commit(cmds));
         }
         map_shape_edit.clear();
         map_shape_edit_idx = -1;
         shape_released = true;
     }
 
+    const bool moved_several = hormiga::MapDraft::move_frame(*this, DV); // several selected, dragged together
     bool was_drawing = (map_draw_shape != 0) || map_shape_dragging || !map_shape_edit.empty() || !map_poly_edit.empty() ||
-                       shape_released;
+                       shape_released || draft.moving || moved_several;
     if (map_draw_shape == 3) map_polygon_tool(F); // click out a polygon (ui/map_shapes.cpp)
     if (map_draw_shape == 1 || map_draw_shape == 2) {
         if (hovered && ImGui::IsKeyPressed(ImGuiKey_Escape)) map_draw_shape = 0;
@@ -1355,7 +1371,8 @@ void HormigaApp::draw_map_section() {
      * canvas both add to or take from the selection, as in a drawing program. */
     bool shift = ImGui::GetIO().KeyShift || ImGui::GetIO().KeyCtrl;
     if (!was_drawing && left_press) {
-        if (hit && !shift) {
+        if (hormiga::MapDraft::press(*this, DV, hit, shape_hit, shift)) { // one of several selected: all move
+        } else if (hit && !shift) {
             map_drag_marker = hit->name; // plain press on a marker → move it
         } else if (ref_hit && !shift) {  // plain press on a gizmo → MOVE it (#4)
             map_drag_ref = ref_hit->name;
@@ -1426,50 +1443,8 @@ void HormigaApp::draw_map_section() {
                 if (!cmds.empty()) pending_cmds.push_back(maiz::compile_commit(cmds));
             }
             map_drag_marker.clear();
-        } else if (map_box_active) { // box select done: gather everything inside
-            /* SHAPES ARE SELECTED LIKE MARKERS (2026-11-14). The author: "shift select
-             * multiple areas/permittier/kinds or objects and do things to them". A
-             * shift-click on a shape toggles it; a shift-drag adds every marker inside
-             * the box and every shape that fits wholly inside it, to what is already
-             * selected (shift adds, as in a drawing program). */
-            ImVec2 a = map_box_start, b = mouse;
-            float x0 = std::min(a.x, b.x), x1 = std::max(a.x, b.x);
-            float y0 = std::min(a.y, b.y), y1 = std::max(a.y, b.y);
-            auto toggle = [&](const std::string& nm) {
-                auto it = std::find(ed.selection.begin(), ed.selection.end(), nm);
-                if (it != ed.selection.end()) ed.selection.erase(it);
-                else ed.selection.push_back(nm);
-            };
-            if (a_click && !map_box_shape.empty()) {
-                toggle(map_box_shape);
-            } else if (x1 - x0 >= 3 || y1 - y0 >= 3) {
-                /* THE ORDER THEY JOIN IN IS A PATH'S ORDER (2026-11-14): a shift-click adds
-                 * one at a time, in the order clicked; a box adds many at once, so they are
-                 * chained nearest-first from what was selected last (or the box's corner). */
-                std::vector<std::pair<std::string, ImVec2>> got;
-                for (const auto& L : located_nodes)
-                    if (L.on_screen && L.s.x >= x0 && L.s.x <= x1 && L.s.y >= y0 && L.s.y <= y1 && !ed.selected(L.node->name))
-                        got.push_back({L.node->name, L.s});
-                for (const auto& sb : shape_boxes)
-                    if (sb.mn.x >= x0 && sb.mx.x <= x1 && sb.mn.y >= y0 && sb.mx.y <= y1 && !ed.selected(sb.node->name))
-                        got.push_back({sb.node->name, ImVec2((sb.mn.x + sb.mx.x) * 0.5f, (sb.mn.y + sb.mx.y) * 0.5f)});
-                ImVec2 from = map_box_start;
-                if (!ed.selection.empty())
-                    for (const auto& L : located_nodes)
-                        if (L.node->name == ed.selection.back()) from = L.s;
-                while (!got.empty()) {
-                    size_t best = 0;
-                    float bd = 1e30f;
-                    for (size_t k = 0; k < got.size(); ++k) {
-                        const float d = (got[k].second.x - from.x) * (got[k].second.x - from.x) +
-                                        (got[k].second.y - from.y) * (got[k].second.y - from.y);
-                        if (d < bd) bd = d, best = k;
-                    }
-                    from = got[best].second;
-                    ed.selection.push_back(got[best].first);
-                    got.erase(got.begin() + (long)best);
-                }
-            }
+        } else if (map_box_active) { // box select done: what it overlaps on the edited layer (ui/map_draft.cpp)
+            hormiga::MapDraft::box_select(*this, DV, map_box_start, mouse, a_click);
             map_box_shape.clear();
             map_box_active = false;
         } else if (a_click && !hit && !shape_hit && !ref_hit && !shift) {
@@ -1509,6 +1484,8 @@ void HormigaApp::draw_map_section() {
         dl->AddRectFilled(a, b, IM_COL32(70, 130, 200, 40));
         dl->AddRect(a, b, IM_COL32(70, 130, 200, 200), 0, 0, 1.5f);
     }
+    hormiga::MapDraft::dimensions(*this, DV); // a selected shape's sizes; two selected: the distance
+    hormiga::MapDraft::keys(*this, DV);       // V R E P I G, Delete, Ctrl+A, arrows
     // drag-and-drop feel (author #3): the picked-up marker GROWS toward the
     // cursor rather than teleporting. marker_anim eases 0->1 while dragging and
     // decays after release. Gated by the "GUI animations" advanced setting —
@@ -1759,11 +1736,11 @@ void HormigaApp::draw_map_section() {
             if (on) ImGui::PopStyleColor(2);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
         };
-        tool(ICON_FA_ARROW_POINTER, "Select and move\n(drag the map to pan; right-click to add)", 0);
-        tool(ICON_FA_VECTOR_SQUARE, "Draw a rectangle: drag across the map (Esc stops)", 1);
-        tool(ICON_FA_CIRCLE, "Draw an ellipse: drag across the map (Esc stops)", 2);
+        tool(ICON_FA_ARROW_POINTER, "Select and move (V)\n(drag the map to pan; Shift-drag selects; right-click to add)", 0);
+        tool(ICON_FA_VECTOR_SQUARE, "Draw a rectangle (R): drag across the map (Esc stops)", 1);
+        tool(ICON_FA_CIRCLE, "Draw an ellipse (E): drag across the map (Esc stops)", 2);
         tool(ICON_FA_DRAW_POLYGON,
-             "Draw a polygon: click each corner; click the first corner,\n"
+             "Draw a polygon (P): click each corner; click the first corner,\n"
              "double-click or press Enter to finish (Backspace undoes a corner, Esc stops)", 3);
         ImGui::Separator();
         /* WHAT THE TOOLS DRAW (2026-11-14): an AREA (filled) or a PERIMETER (a dashed
@@ -1786,12 +1763,13 @@ void HormigaApp::draw_map_section() {
          * until that is built the button says so instead of pretending. */
         ImGui::BeginDisabled(!plan);
         if (toggle(ICON_FA_MAGNET, map_snap && plan,
-                   plan ? (map_snap ? "Snap to the grid: ON\n(corners and handles land on the plan's grid)"
-                                    : "Snap to the grid: off")
+                   plan ? (map_snap ? "Snap to the grid (G): ON\n(corners and handles land on the plan's grid)"
+                                    : "Snap to the grid (G): off")
                         : "Snap to streets: needs street data for this area,\n"
                           "loaded from an OpenStreetMap file (coming next)"))
             map_snap = !map_snap;
         ImGui::EndDisabled();
+        hormiga::MapDraft::tool_extras(*this, DV, b); // a picture, the box's catch, the keys
         ImGui::EndChild();
         ImGui::SetCursorScreenPos(ImVec2(p0.x + sz.x - b - 18, p0.y + sz.y - 2 * b - 34));
         ImGui::BeginChild("##map-zoom", ImVec2(0, 0), cf, ImGuiWindowFlags_NoScrollbar);

@@ -48,6 +48,9 @@ E = Earth only ([worlds](/concepts/sections/gis/worlds.md)).
 | ⬜ | share a map picture from the phone | U | needs the platform's share intent |
 | ✅ | polygons on the desktop: click corners, edit by handles | U | 2026-11-14; drawn on every surface |
 | ✅ | perimeters (a dashed outline that gives as an area does) | U | 2026-11-14 |
+| ✅ | the drafting table: box select by overlap with a tolerance, tool keys, labels that turn to fit, moving several keeps spacing, dimensions, typed sizes in units, pictures (stretch, crop, fade) | U | desktop, 2026-12-24, [drafting](/concepts/sections/gis/drafting.md); Hormiga Maps on a desktop opens this map |
+| ⬜ | a canvas's unit from a list, a scale bar, kept dimensions, constraints, walls | U | [drafting](/concepts/sections/gis/drafting.md) §4 "Waits" |
+| ⬜ | pictures: rotation; on the phone, the PNG export and the website's map | U | [drafting](/concepts/sections/gis/drafting.md) §5 |
 | ✅ | several shapes selected; a menu for them; *Generate perimeter*, *Generate path* | U | 2026-11-14; on the grid when snap is on |
 | ✅ | paths: drawn, edited by their points, giving tags within their reach | U | 2026-11-14 |
 | ✅ | a generated shape's recipe (ordered links) and *Regenerate* | U | 2026-11-14 |

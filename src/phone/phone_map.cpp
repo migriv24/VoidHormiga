@@ -286,7 +286,7 @@ void HormigaApp::PhoneUi::map(HormigaApp& app, PhoneUi& ph, Frame& f) {
         draw_map_shape(dl, n, ring, mn, mx, fill, line, (sel ? 3.0f : 1.8f) * dp, dp);
         ImVec2 lmn = mn, lmx = mx;
         shape_label_box(n, ring, lmn, lmx); // the label on its main outline, not between its parts
-        draw_shape_label(dl, n, lmn, lmx, line, ImGui::GetFontSize(), 6 * dp); // inside its own region, as on the desktop
+        draw_shape_label(dl, n, lmn, lmx, line, ImGui::GetFontSize(), 6 * dp, &ring); // inside its own region, as on the desktop
         if (map_shape_hit(n, ring, mn, mx, mouse, 12 * dp)) shape_hit = &n;
     }
 

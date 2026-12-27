@@ -179,3 +179,6 @@ DO_NOT_MAKE_PUBLIC.txt
 build-*/
 /profile/
 demo-assets/gifs/
+
+# A Void Fruta swarm's orchard: it quotes whole files and this machine's paths.
+*.orchard.*

@@ -259,8 +259,12 @@ void PhoneHarness::inject(ImGuiIO& io) {
                                  : k == "escape"    ? ImGuiKey_Escape
                                  : k == "backspace" ? ImGuiKey_Backspace
                                  : k == "delete"    ? ImGuiKey_Delete // the list contract (2026-11-17)
-                                 : k == "a"         ? ImGuiKey_A      // with `ctrl down`: select all
-                                 : k == "s"         ? ImGuiKey_S      // with `ctrl down`: save (2026-11-18)
+                                 : k == "left"      ? ImGuiKey_LeftArrow // the map's nudge (2026-12-24)
+                                 : k == "right"     ? ImGuiKey_RightArrow
+                                 : k == "up"        ? ImGuiKey_UpArrow
+                                 : k == "down"      ? ImGuiKey_DownArrow
+                                 // a letter: a tool's key on the map; `a` with `ctrl down` selects all, `s` saves
+                                 : k.size() == 1 && k[0] >= 'a' && k[0] <= 'z' ? (ImGuiKey)(ImGuiKey_A + (k[0] - 'a'))
                                                     : ImGuiKey_Enter;
             io.AddKeyEvent(key, true);
             io.AddKeyEvent(key, false);

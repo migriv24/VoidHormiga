@@ -69,8 +69,11 @@ std::string long_date(const std::string& iso) {
     return b;
 }
 
+} // namespace
+
 /* One widget: a rounded, bordered card as tall as what is in it, with its name
- * on top. Returns true the frame its remove button is pressed. */
+ * on top. Returns true the frame its remove button is pressed. Not file-local:
+ * the map's Picture and Size and place cards are cards too (ui/map_draft.cpp). */
 bool card_begin(const char* id, const char* caption, bool removable = false) {
     ImGui::PushID(id);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
@@ -92,6 +95,8 @@ void card_end() {
     ImGui::PopStyleVar(2);
     ImGui::PopID();
 }
+
+namespace {
 
 /* The named colours as a row of swatches, then the wheel behind "Custom".
  * Returns the picked value ("" = nothing this frame): a name, or six hex
@@ -365,6 +370,21 @@ void HormigaApp::draw_label_widget(const maiz::SceneNode& n, std::vector<std::st
         ImGui::PopID();
     }
     ImGui::EndGroup();
+    /* which way it lies (2026-12-24, gis/drafting.md §3): auto is horizontal
+     * whenever it fits and turns along a tall or slanted shape otherwise */
+    {
+        const std::string o = fv("label_orient");
+        static const char* key[3] = {"", "horizontal", "vertical"};
+        static const char* name[3] = {"auto", "horizontal", "along"};
+        static const char* tips[3] = {"horizontal when it fits; along the shape's long side when it does not",
+                                      "always horizontal", "always along the shape's long side"};
+        ImGui::TextDisabled("direction");
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            if (ImGui::RadioButton(name[i], o == key[i])) set("label_orient", key[i]);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tips[i]);
+        }
+    }
     // colour: blank = the shape's own outline colour
     ImGui::TextDisabled("label colour");
     const std::string lc = fv("label_color");

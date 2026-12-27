@@ -2561,6 +2561,10 @@ void HormigaApp::frame() {
         desk_pagina_frame();
         return;
     }
+    if (draft.desk) { // Hormiga Maps' (desk/deskmaps.cpp)
+        desk_maps_frame();
+        return;
+    }
 
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {

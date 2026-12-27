@@ -10662,3 +10662,62 @@ about these other things, make sure to commit and give a new release."*
 **Not done:** the website screen used by a person (it was driven by a script
 and photographed: the rail, an open site, Check); a publish to a real web
 domain (rehearsed with `--dry-run-effects` only); the plaza on two real phones.
+
+## The map as a drafting table; Hormiga Maps gets the desktop map (2026-12-24)
+
+The author's five asks for Hormiga Maps: box select that does not need the
+whole thing inside, keys for the tools, labels that turn to fit a tall room,
+CAD as the model for a floor plan (*"maintain ratio distance, even if I move
+multiple objects"*), and pictures on the map. Asked how, they chose: Maps gets
+the desktop map; Shift-drag stays the box, catching by overlap with a
+tolerance, on the edited layer, on Earth too; moving several keeps spacing,
+dimensions shown, sizes typed (units per canvas later); pictures on Earth and
+plans, stretched, cropped and faded. New page:
+[drafting](/concepts/sections/gis/drafting.md).
+
+- **Box catch** (`domain/map_select.hpp`, `ui/map_draft.cpp`): the share of a
+  shape inside the box, its area clipped to the box (a line: its length);
+  caught when no more than the tolerance lies outside. Default 100 %: touching
+  is enough. Only the edited layer; Shift-click still reaches anything. The
+  old gather moved out of `ui/map.cpp` (1931 → 1909 lines with every hook).
+- **Keys**: V R E P I G, Delete (shapes and pictures), Ctrl+A (the edited
+  layer), arrows nudge (a grid step; Shift ten); only while the pointer is on
+  the map and nothing is typed. Each tool's tooltip says its key; the keyboard
+  button among the tools lists them. The phone harness learned letters and
+  arrows (`key r`, `key left`).
+- **Labels turn** (`domain/label_fit.hpp`, the shared `draw_shape_label`):
+  horizontal when it fits, else along the long side of the smallest rectangle
+  holding the outline; `label_orient` blank/`horizontal`/`vertical`, three
+  radio buttons in the label card. Desktop and phone alike. A turned label is
+  laid out flat first, and ImGui drops glyphs outside the clip rectangle as it
+  lays them out: the first screenshot showed "ha" of "Long hallway". The clip
+  rectangle now holds the flat text too.
+- **CAD**: several selected move by one offset in one batch (a plan's offset
+  in its own units, so spacing is exact; with snap, the pressed one lands on
+  the grid); dimensions for one shape (width and height, a polygon's sides)
+  and between two (centres, dashed); *Size and place* card (centre, width,
+  height; `350 cm`, `12 ft`, `4'6"` converted; keep proportions); Shift on a
+  corner keeps proportions (`domain/map_measure.hpp`).
+- **Pictures** (`ui/map_image.cpp`): `mapshape` `kind=image` with `image`,
+  `crop`, `opacity`; drawn before every other shape; placed by the picture
+  tool at their own proportions; Crop with the handles moves the frame over a
+  picture that stays put (the whole file ghosted while dragging); *Picture*
+  card with change, crop, show all, opacity.
+- **Hormiga Maps on a desktop** (`desk/deskmaps.cpp`): the full map in its own
+  window, a Maps / Edit / Help menu, Ctrl+S, Ctrl+Z/Y, Ctrl+Q, its own cache
+  (`hormiga-maps`) and layout file (`maps-imgui.ini`), turns through the
+  `.miga` on focus. `--phone` still plays the phone's map.
+  `card_begin`/`card_end` left `inspector.cpp`'s anonymous namespace so the
+  map's cards are cards.
+- **Checked** in the harness on a sandbox floor plan with two layers: a box
+  over part of a desk and part of a hallway caught only the desk (the edited
+  layer); dimensions 4 m × 2 m; two selected showed 9.22 m between centres;
+  dragging one of two moved both; R armed the rectangle (and did nothing while
+  the namer had the keyboard); Ctrl+A caught the two things on Furniture;
+  two right arrows moved both 2 m; Delete removed a shape; "20 ft" with keep
+  proportions made 13 × 8 m into 6.1 × 3.75 m; a crop of the bottom edge by
+  1 m wrote `0.1,0.1,0.6,0.4666`. `hormiga_map_draft_smoke`: 31 checks.
+- **Not checked**: the picture tool's file dialog (the harness cannot answer
+  a desktop dialog; the picture was made from the CLI), box select on Earth,
+  a turned label on a slanted polygon on screen (the domain test has it).
+  Asked: Q214 (where the tolerance lives), Q215 (Delete on a marker).

@@ -124,7 +124,7 @@ decision, with its reason; **later** is wanted and not built.
 | PNG export | **left out (later)** | a phone would hand the picture to the system's share sheet; that intent is not built (see mobile.md's platform-intents gap) |
 | draw rectangle / ellipse (`mapshape`) | **built** | *Draw a region instead* in the Add sheet: drag across the map; pinch still zooms |
 | shape colour, delete | **built** | the region's sheet |
-| shape label, `bestows` | **adapted** | *Name, and the tag it gives* opens the region in the detail screen |
+| shape label, `bestows` | **adapted** | *Name, and the tag it gives* opens the region in the detail screen; a label that does not fit turns along a tall shape, as on the desktop (the shared `draw_shape_label`, 2026-12-24, [drafting](/concepts/sections/gis/drafting.md) §3) |
 | apply a shape's tag to what is inside | **built** | one button, the same containment test as the desktop (`domain/bestow.hpp`) |
 | polygons | **later** | not on the desktop either; when built, vertices by direct tap, never by crosshair (research above) |
 | reference points: create, draw gizmo and fan lines | **built** | *Reference point* is one of the Add tiles |

@@ -290,7 +290,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
     src/render/web_common.cpp src/render/web_directory.cpp src/render/web_events.cpp
     src/render/web_gallery.cpp src/render/web_extra.cpp src/render/web_layers.cpp vendor/icons/lucide_icons.cpp
   src/render/theme.cpp src/render/assets.cpp src/ui/allomone.cpp
-  src/ui/builder.cpp src/ui/antfarm.cpp src/ui/map.cpp src/ui/map_panels.cpp src/ui/map_shapes.cpp src/app/shell_app.cpp src/app/working_copy.cpp src/ui/screens.cpp src/platform/device_link.cpp src/ui/inspector.cpp src/ui/calendar.cpp src/ui/calendar_panels.cpp
+  src/ui/builder.cpp src/ui/antfarm.cpp src/ui/map.cpp src/ui/map_panels.cpp src/ui/map_shapes.cpp src/ui/map_draft.cpp src/ui/map_image.cpp src/app/shell_app.cpp src/app/working_copy.cpp src/ui/screens.cpp src/platform/device_link.cpp src/ui/inspector.cpp src/ui/calendar.cpp src/ui/calendar_panels.cpp
   src/ui/calendar_export.cpp src/ui/calendar_toolbar.cpp src/ui/builder_ext.cpp src/ui/builder_motion.cpp
   src/ui/tags.cpp src/ui/store_strip.cpp src/ui/connections.cpp src/domain/connections.cpp src/ui/niche_tools.cpp vendor/qrcodegen/qrcodegen.cpp
   src/ui/style.cpp src/ui/settings.cpp src/ui/widgets.cpp src/ui/many_selected.cpp src/ui/updates.cpp
@@ -309,7 +309,7 @@ set(HORMIGA_APP_SOURCES src/app/app.cpp src/app/app_shared.cpp src/app/paths.cpp
   src/phone/phone.cpp src/phone/nav.cpp src/phone/phone_data.cpp src/phone/phone_more.cpp src/phone/phone_notes.cpp src/phone/phone_tasks.cpp
   src/phone/calapp.cpp src/phone/calapp_views.cpp src/phone/calapp_edit.cpp src/phone/calapp_add.cpp
   src/phone/phone_plaza.cpp src/phone/phone_square.cpp src/phone/calapp_layers.cpp src/phone/calapp_tasks.cpp src/phone/calapp_tags.cpp src/ui/calendar_index.cpp
-  src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp src/desk/deskpagina.cpp src/phone/phone_pagina.cpp
+  src/desk/deskcal.cpp src/desk/deskcal_views.cpp src/desk/deskcal_tasks.cpp src/desk/deskpagina.cpp src/desk/deskmaps.cpp src/phone/phone_pagina.cpp
   src/phone/phone_migos.cpp src/phone/phone_migas.cpp src/phone/phone_folders.cpp src/phone/phone_farm.cpp src/phone/phone_map.cpp
   src/phone/phone_map_sheet.cpp src/phone/phone_map_ground.cpp src/ui/kinds.cpp
   src/antfarm/farm_kinds.cpp src/antfarm/farm_graph.cpp src/antfarm/farm_eval.cpp
@@ -1207,6 +1207,11 @@ add_test(NAME hormiga_blake3_smoke COMMAND hormiga_blake3_smoke)
 add_executable(hormiga_gis_smoke tests/gis_smoke.cpp)
 target_include_directories(hormiga_gis_smoke PRIVATE src)
 add_test(NAME hormiga_gis_smoke COMMAND hormiga_gis_smoke)
+# The map as a drafting table, its pure parts: the box's catch, labels that
+# turn, lengths in a unit (okf/concepts/sections/gis/drafting.md).
+add_executable(hormiga_map_draft_smoke tests/map_draft_smoke.cpp)
+target_include_directories(hormiga_map_draft_smoke PRIVATE src)
+add_test(NAME hormiga_map_draft_smoke COMMAND hormiga_map_draft_smoke)
 
 # THE UPDATE CLIENT, with no network (tests/update_smoke.cpp). Everything it
 # checks is a decision -- version ordering, what the feed says, whether the

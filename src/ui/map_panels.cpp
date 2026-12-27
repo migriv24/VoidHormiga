@@ -24,6 +24,7 @@
  * background, drawn as the bottom row, as a drawing application draws its
  * canvas colour. */
 #include "app/app_internal.hpp"
+#include "ui/map_draft.hpp" // the Picture and Size and place cards
 #include "domain/bestow.hpp"
 #include "domain/bulk.hpp" // the bulk-operation engine (plan §6, §12)
 #include "voidmaiz/mobile.hpp" // dim_wrapped
@@ -134,6 +135,8 @@ void HormigaApp::draw_map_panels() {
             ImGui::Separator();
             // the same form as Data's, as widgets (ui/inspector.cpp, 2026-10-15)
             draw_rune_form(*sn, out, FormAt::Map);
+            hormiga::MapDraft::picture_card(*this, *sn, out); // a picture: change, crop, fade (ui/map_image.cpp)
+            hormiga::MapDraft::size_card(*this, *sn, out);    // a shape's centre and size, typed (ui/map_draft.cpp)
             for (auto& c : out) pending_cmds.push_back(std::move(c));
             if (sn->glyph == "mapshape")
                 maiz::dim_wrapped("Drag the white handles on the map to reshape it, or drag inside it to move it.");

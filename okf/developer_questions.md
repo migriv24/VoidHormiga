@@ -11,6 +11,24 @@ fold into concepts and clear from here.
 
 # Open
 
+*Q214–Q215 opened 2026-12-24, with the map as a drafting table
+([drafting](/concepts/sections/gis/drafting.md)).*
+
+- **Q214 — where the box's tolerance lives.** It is a `config` value in the
+  database (`view.map.select_tolerance`), like the map's open canvas and
+  camera, so everyone who opens that database starts with the same catch. How
+  much a box catches is more a person's hand than the organization's drawing.
+  **Lean: move it to this device's settings** (`app_settings`) once a second
+  person says the shared one surprised them; until then it stays beside the
+  other view settings, where an agent can set it too.
+
+- **Q215 — Delete on a marker.** On the map, Delete removes selected shapes
+  and pictures only. A marker is a contact, an event or a place that lives
+  beyond the map, so deleting it from a key press would remove far more than
+  what is drawn. **Lean: Delete takes a marker off the map** (clears its
+  position in this layer's channel, as the marker menu's "Remove from map" does), never the
+  rune; the rune is deleted where it is edited.
+
 *Q211–Q213 opened 2026-12-22, with Pagina as a website builder and the
 `miga` readers for agents ([the builder](/concepts/website/builder-for-everyone.md),
 [agents and databases](/concepts/foundation/agents-and-databases.md)).*

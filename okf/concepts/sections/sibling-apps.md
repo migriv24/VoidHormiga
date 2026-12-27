@@ -67,9 +67,11 @@ Calendar's bar never rearranges Hormiga's.
 - **Desktop.** `voidhormiga-calendar`, `-maps`, `-notes` and `-plaza` (since
   2026-12-10) are the full `voidhormiga` binary **copied under other names** (`hormiga_sibling_apps` in
   `CMakeLists.txt`); the flavour is read from the name it was started as, and
-  `--app calendar|maps|notes|plaza|full` overrides it on any of them. Maps,
-  Notes and Plaza start in phone mode; **Hormiga Calendar opens a desktop window of its own
+  `--app calendar|maps|notes|plaza|full` overrides it on any of them. Notes
+  and Plaza start in phone mode; **Hormiga Calendar opens a desktop window of its own
   since 2026-12-07** ([calendar-desktop](/concepts/sections/calendar-desktop.md)),
+  Hormiga Pagina since 2026-12-18 and **Hormiga Maps since 2026-12-24** (the
+  full application's map, [drafting](/concepts/sections/gis/drafting.md)),
   and `--phone` still plays the phone's. (They were first written as three
   executables compiled with a define; that compiled the whole application four
   times for one string.)
@@ -193,7 +195,8 @@ desktop's Notes tab, the phone's Notes screen and the `note` verb alike.
 translated for a mouse, with Tasks beside the calendar, over the same `CalUi`;
 on one `.miga` beside the full Hormiga it works in a cache of its own and takes
 turns through the file. **So do Maps, Notes and Plaza on a desktop**
-(2026-12-18): started as themselves they are phone-shaped windows, each with
+(2026-12-18): started as themselves they are phone-shaped windows (Maps
+until 2026-12-24, when it got the desktop map), each with
 a Rancho cache of its own (`hormiga-<app>`) that writes the `.miga` when the
 window loses focus and reads it when it gets focus back (`take_turns`,
 `app/folder_sync.cpp`), and with no window layout file of their own. Every
@@ -206,7 +209,13 @@ Month on opening, Schedule / Day / 3 days / Week / Year in a drawer, **layers**
 notifications ([Q146](/developer_questions.md)), and sharing one layer with
 another device; its UI toolkit is [Q154](/developer_questions.md).
 
-**Maps** is today the phone's map under its own name. Its work is drawing and
+**Maps** on a phone is the phone's map under its own name. **On a desktop it
+is the full application's map since 2026-12-24** (`desk/deskmaps.cpp`): the
+canvas with its Inspector, Overview, Layers and Actions filling a window of
+its own under a menu that holds the database, with a Rancho cache of its own
+(`hormiga-maps`), turns taken through the `.miga` on focus, and its own window
+layout (`maps-imgui.ini`). That map became a drafting table the same day
+([drafting](/concepts/sections/gis/drafting.md)). Its work is drawing and
 annotation — measured shapes, the layer list as the centre of the screen,
 sharing a layer — and no navigation.
 

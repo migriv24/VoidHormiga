@@ -76,6 +76,11 @@ command goes through `map_actions`; a view only draws and compiles commands.
    literature says, what each finding decided, and what to keep in mind (and
    read next) before adding a feature.
 10. [Roadmap](/concepts/sections/gis/roadmap.md) — the do-list, with ✅ / 🔨 / ⬜.
+11. [The drafting table](/concepts/sections/gis/drafting.md) — **2026-12-24.**
+    Hormiga Maps gets the desktop map; the box catches what it overlaps (with a
+    tolerance, on the edited layer); keys for the tools; labels that turn to fit
+    a tall shape; CAD on a floor plan (moving several keeps their spacing,
+    dimensions, typed sizes); pictures laid on the map as shapes.
 
 # Status (2026-10-05)
 

@@ -12,6 +12,7 @@ extern "C" {
 #include "app/app_internal.hpp"
 #include "gis/marker.hpp" // the marker outlines, one geometry for every surface
 #include "domain/shape_geom.hpp" // a map shape's kind, style and ring (2026-11-14)
+#include "domain/label_fit.hpp"  // a label that does not fit turns (2026-12-24)
 
 #include "json.hpp" // unjson_str decodes a setjson-escaped field
 #include "domain/clock.hpp" // parse_clock — ONE time parser, grid and .ics alike
@@ -109,8 +110,11 @@ bool color_wheel(const char* id, unsigned stored, unsigned& out) {
     return commit;
 }
 
+static std::vector<std::pair<std::size_t, std::size_t>> ring_spans(const maiz::SceneNode& n,
+                                                                    const std::vector<ImVec2>& ring);
+
 void draw_shape_label(ImDrawList* dl, const maiz::SceneNode& n, ImVec2 mn, ImVec2 mx, unsigned line, float px,
-                      float pad) {
+                      float pad, const std::vector<ImVec2>* ring) {
     const std::string text = hormiga::temper::field_value(n, "label");
     if (text.empty()) return;
     float scale = 1.0f;
@@ -132,13 +136,41 @@ void draw_shape_label(ImDrawList* dl, const maiz::SceneNode& n, ImVec2 mn, ImVec
     float x = colm == 'l' ? mn.x + pad : colm == 'r' ? mx.x - pad - ts.x : (mn.x + mx.x - ts.x) * 0.5f;
     float y = row == 't' ? mn.y + pad * 0.75f : row == 'b' ? mx.y - pad * 0.75f - ts.y : (mn.y + mx.y - ts.y) * 0.5f;
     if (pos == "c") x = (mn.x + mx.x - ts.x) * 0.5f;
-    dl->PushClipRect(ImVec2(mn.x + 1, mn.y + 1), ImVec2(mx.x - 1, mx.y - 1), true);
+    /* A LABEL THAT DOES NOT FIT TURNS (2026-12-24, domain/label_fit.hpp; gis/
+     * drafting.md §3): horizontal whenever it fits, as before; else along the
+     * shape's long side, centred, reading bottom to top on a tall room. */
+    hormiga::labelfit::Fit turn;
+    if (ring && ring->size() >= 2) {
+        std::vector<hormiga::labelfit::P> outline;
+        const auto spans = ring_spans(n, *ring);
+        for (std::size_t i = spans[0].first; i < spans[0].first + spans[0].second; ++i)
+            outline.push_back({(*ring)[i].x, (*ring)[i].y});
+        turn = hormiga::labelfit::fit(outline, ts.x, ts.y, pad, mn.x, mn.y, mx.x, mx.y,
+                                      hormiga::temper::field_value(n, "label_orient"));
+        if (turn.turned) x = (float)turn.cx - ts.x * 0.5f, y = (float)turn.cy - ts.y * 0.5f;
+    }
+    /* A turned label is laid out flat and then turned, and ImGui drops the glyphs
+     * outside the clip rectangle as it lays them out: so the rectangle holds the
+     * flat text too. Turned, it runs along the box's long side, which the same
+     * rectangle still clips at the box's ends. */
+    ImVec2 c0(mn.x + 1, mn.y + 1), c1(mx.x - 1, mx.y - 1);
+    if (turn.turned)
+        c0 = ImVec2(std::min(c0.x, x), std::min(c0.y, y)), c1 = ImVec2(std::max(c1.x, x + ts.x), std::max(c1.y, y + ts.y));
+    dl->PushClipRect(c0, c1, true);
     const int v0 = dl->VtxBuffer.Size;
     dl->AddText(f, size, ImVec2(x, y), col, text.c_str());
     if (bold) dl->AddText(f, size, ImVec2(x + std::max(1.0f, size / 16.0f), y), col, text.c_str());
     if (italic) { // shear what was just drawn about its baseline: ImGui has no italic face
         const float base = y + size * 0.8f;
         for (int i = v0; i < dl->VtxBuffer.Size; ++i) dl->VtxBuffer[i].pos.x += (base - dl->VtxBuffer[i].pos.y) * 0.2f;
+    }
+    if (turn.turned) { // turn what was just drawn about its centre
+        const float c = (float)std::cos(turn.angle), sn = (float)std::sin(turn.angle);
+        const ImVec2 o((float)turn.cx, (float)turn.cy);
+        for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+            const ImVec2 d(dl->VtxBuffer[i].pos.x - o.x, dl->VtxBuffer[i].pos.y - o.y);
+            dl->VtxBuffer[i].pos = ImVec2(o.x + d.x * c - d.y * sn, o.y + d.x * sn + d.y * c);
+        }
     }
     dl->PopClipRect();
 }

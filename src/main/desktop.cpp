@@ -355,12 +355,14 @@ int main(int argc, char** argv) {
     /* HORMIGA CALENDAR HAS A DESKTOP WINDOW (2026-12-07, desk/deskcal.hpp): the
      * phone's Calendar laid out for a mouse, a keyboard and a wide screen. So
      * `voidhormiga-calendar` and `--app calendar` open it; `--phone` (or a phone
-     * screen) still plays the phone's Calendar, as before. Maps and Notes have
-     * no desktop layout yet and stay phone-shaped. */
+     * screen) still plays the phone's Calendar, as before. Notes has no
+     * desktop layout yet and stays phone-shaped. */
     const bool desk_calendar = flavor == hormiga::phone::Flavor::Calendar && !asked_phone;
     // and Hormiga Pagina (2026-12-18, desk/deskpagina.cpp): a page wants a desk
     const bool desk_pagina = flavor == hormiga::phone::Flavor::Pagina && !asked_phone;
-    if (desk_calendar || desk_pagina) phone_mode = false;
+    // and Hormiga Maps (2026-12-24, desk/deskmaps.cpp): the desktop's drafting table, not the touch map
+    const bool desk_maps = flavor == hormiga::phone::Flavor::Maps && !asked_phone;
+    if (desk_calendar || desk_pagina || desk_maps) phone_mode = false;
     /* A PHONE-SHAPED APP ON A DESKTOP (Maps, Notes, Plaza started as themselves,
      * 2026-12-18): this computer's person and databases (since 2026-12-10), and
      * now this computer's way of holding them too: a Void Rancho cache of its
@@ -379,8 +381,9 @@ int main(int argc, char** argv) {
     const std::string app_label = hormiga::phone::flavor_full_name(flavor);
     GLFWwindow* window = phone_mode
                              ? glfwCreateWindow(sim.window_w(), sim.window_h(), (app_label + " (phone)").c_str(), nullptr, nullptr)
-                             : glfwCreateWindow(desk_calendar ? 1320 : desk_pagina ? 1180 : 1360, desk_calendar ? 840 : 800,
-                                                desk_calendar ? "Hormiga Calendar" : desk_pagina ? "Hormiga Pagina" : "Hormiga",
+                             : glfwCreateWindow(desk_calendar ? 1320 : desk_pagina ? 1180 : 1360, desk_calendar || desk_maps ? 840 : 800,
+                                                desk_calendar ? "Hormiga Calendar" : desk_pagina ? "Hormiga Pagina"
+                                                : desk_maps   ? "Hormiga Maps" : "Hormiga",
                                                 nullptr, nullptr);
     const float font_scale = phone_mode ? sim.density : 1.0f; // a phone's faces, at its density
     if (!window) { glfwTerminate(); return 1; }
@@ -546,7 +549,7 @@ int main(int argc, char** argv) {
         }
     }
     app.on_title = [&](const std::string& t) { // "Hormiga - x.miga - folder", or the Calendar's own name
-        const char* own = desk_calendar ? "Hormiga Calendar" : desk_pagina ? "Hormiga Pagina" : nullptr;
+        const char* own = desk_calendar ? "Hormiga Calendar" : desk_pagina ? "Hormiga Pagina" : desk_maps ? "Hormiga Maps" : nullptr;
         const std::string shown = own && t.rfind("Hormiga", 0) == 0 ? own + t.substr(7) : t;
         glfwSetWindowTitle(window, shown.c_str());
     };
@@ -626,6 +629,10 @@ int main(int argc, char** argv) {
         wc_cache_app() = "hormiga-pagina";
         app.enable_desk_pagina();
     }
+    if (desk_maps) {
+        wc_cache_app() = "hormiga-maps";
+        app.enable_desk_maps();
+    }
     if (phone_shaped_desk) wc_cache_app() = std::string("hormiga-") + hormiga::phone::flavor_key(flavor);
     const bool first_run = !std::filesystem::exists(app.base_dir / app.state_name); // before init makes it
     /* THE WORKING COPY IS A CACHE OF THE .miga (2026-11-18, app/working_copy.cpp;
@@ -654,9 +661,9 @@ int main(int argc, char** argv) {
         if (!phone_mode) { // a phone-shaped app keeps no layout: Hormiga's docks are not its to rewrite
         const std::filesystem::path keep_ini =
             rancho::keep_root("hormiga") /
-            (desk_calendar ? "calendar-imgui.ini" : desk_pagina ? "pagina-imgui.ini" : "imgui.ini"); // not Hormiga's docks
+            (desk_calendar ? "calendar-imgui.ini" : desk_pagina ? "pagina-imgui.ini" : desk_maps ? "maps-imgui.ini" : "imgui.ini"); // not Hormiga's docks
         std::filesystem::create_directories(keep_ini.parent_path(), iec);
-        if (!desk_calendar && !desk_pagina && !std::filesystem::exists(keep_ini, iec) && std::filesystem::is_regular_file("imgui.ini", iec))
+        if (!desk_calendar && !desk_pagina && !desk_maps && !std::filesystem::exists(keep_ini, iec) && std::filesystem::is_regular_file("imgui.ini", iec))
             std::filesystem::copy_file("imgui.ini", keep_ini, iec);
         ini = keep_ini.string();
         ImGui::GetIO().IniFilename = ini.c_str();

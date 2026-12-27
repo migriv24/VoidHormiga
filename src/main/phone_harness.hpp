@@ -17,7 +17,7 @@
  *   scroll DY      a mouse wheel where the finger last was (a canvas zooms)
  *   drag X0 Y0 X1 Y1   press, move over several frames, release
  *   type TEXT      characters into whatever field is active
- *   key enter|back|escape|backspace
+ *   key enter|back|escape|backspace|delete|left|right|up|down|<a letter>
  *   shift down|up  hold or let go of Shift (a desktop's shift-click and shift-drag)
  *   ctrl down|up   hold or let go of Ctrl (Ctrl+click; with `key a`, select all; with `key s`, save)
  *   wait N         N frames

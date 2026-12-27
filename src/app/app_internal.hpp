@@ -159,7 +159,7 @@ bool color_wheel(const char* id, unsigned stored, unsigned& out);
  * its own; `px` the base text size; `pad` the inset from the edge. The desktop
  * canvas and the phone draw it with this, so they cannot disagree. */
 void draw_shape_label(ImDrawList* dl, const maiz::SceneNode& n, ImVec2 mn, ImVec2 mx, unsigned line, float px,
-                      float pad);
+                      float pad, const std::vector<ImVec2>* ring = nullptr); // ring: its outline, so a label can turn to fit
 /* A MAP SHAPE, drawn and hit alike on the desktop canvas and the phone
  * (2026-11-14). `shape_screen_ring` is its outline on screen: a polygon's
  * vertices through `to_screen`, else the box [mn, mx] as a rectangle or a

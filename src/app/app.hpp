@@ -33,7 +33,8 @@ namespace hormiga::notes { struct TitleIndex; } // domain/notes.hpp: [[links]] f
 #include "voidmaiz/action.hpp" // named canvas actions (Territory's vocabulary)
 #include "voidmaiz/canvas.hpp"
 #include "voidmaiz/code.hpp" // the from-scratch code editor that shipped with Allomone
-#include "app/pagina_ui.hpp" // Hormiga Pagina's window state: the page in the prose editor (2026-12-18)
+#include "app/pagina_ui.hpp" // Pagina's window state (2026-12-18); after it, the map's drafting table
+#include "app/map_draft_ui.hpp"
 #include "voidmaiz/embed.hpp"
 #include "voidmaiz/face.hpp" // FaceRegistry is a member, not just a pointer
 #include "voidmaiz/presence.hpp" // Surfaces/Roster: networking is Void Maiz's
@@ -259,7 +260,7 @@ struct HormigaApp {
                       hormiga::phone::Flavor flavor = hormiga::phone::Flavor::Full);
     // HORMIGA CALENDAR ON A DESKTOP (src/desk/deskcal.hpp, 2026-12-07): its own window; null = not that app
     struct DeskCal;
-    std::shared_ptr<DeskCal> desk_cal; void enable_desk_calendar(); void desk_cal_frame(); void enable_desk_pagina(); // and Pagina's (desk/deskpagina.cpp)
+    std::shared_ptr<DeskCal> desk_cal; void enable_desk_calendar(); void desk_cal_frame(); void enable_desk_pagina(); void enable_desk_maps(); void desk_maps_frame(); // Pagina's, Maps' (desk/)
     void frame_prelude();           // merges, jobs, deferred commands: both front-ends
     void open_default_database(bool reopen_last, bool first_run); // a shell given no database, after init (app/database.cpp)
     void phone_frame();
@@ -758,9 +759,8 @@ private:
     char map_filter[128] = {};   // what the map shows: the one search grammar (@tag, type:event)
     std::string map_place_arm;   // "click the map to place <name>" mode
     std::string map_ctx_marker;  // marker under the right-click menu
-    // #3 drawable map SHAPES: a draw mode + the in-progress drag
-    int map_draw_shape = 0;      // 0 off, 1 rect, 2 ellipse, 3 polygon (arm to draw)
-    bool map_shape_dragging = false;
+    int map_draw_shape = 0; bool map_shape_dragging = false; // #3: 0 off, 1 rect, 2 ellipse, 3 polygon; the drag
+    hormiga::MapDraftUi draft; // the drafting table (2026-12-24): ui/map_draft.cpp, ui/map_image.cpp, a friend
     // POLYGONS, PERIMETERS, SNAP (2026-11-14): the tools are ui/map_shapes.cpp
     std::vector<hormiga::gis::Coord> map_poly_draft; // the polygon being clicked out
     bool map_new_perimeter = false, map_snap = false; // the tools draw perimeters; snap (off until asked)
@@ -1362,7 +1362,7 @@ private:
     mutable std::filesystem::path bundle_file, priority_dir; // from local_note(), across restarts
     mutable bool local_read = false;
     bool win_share = false, win_discover = false, win_profile = false; // LAN sharing (lan_share.cpp)
-    std::shared_ptr<struct LanRuntime> lan; friend struct LanRuntime; friend struct hormiga::PaginaSite; // LAN; Pagina's websites
+    std::shared_ptr<struct LanRuntime> lan; friend struct LanRuntime; friend struct hormiga::PaginaSite; friend struct hormiga::MapDraft; // LAN; websites; drafting
     /* NETWORKING IS VOID MAIZ'S (their 2026-09-19 message, stage A). Views
      * declare what they show into `surfaces` each frame and draw marks from
      * `roster`; `net_settings` is this device's, not the database's. */

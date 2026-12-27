@@ -457,6 +457,12 @@ inline void register_glyphs(maiz::Core& core,
      *   label_color  a colour name or six hex digits; blank = the outline's
      *   label_bold, label_italic   "1" or blank
      *   label_pos    tl tc tr cl c cr bl bc br; blank = tl (tc on an ellipse, inside its curve)
+ *   label_orient blank = horizontal if it fits, else along the long side; horizontal; vertical
+ *                (2026-12-24, domain/label_fit.hpp; gis/drafting.md §3)
+ * PICTURES (2026-12-24, gis/drafting.md §5): kind = image, between geo1 and geo2:
+ *   image    the picture, a path in the database's assets
+ *   crop     the part shown, "u0,v0,u1,v1" in 0..1 of the picture; blank = all
+ *   opacity  0.05..1; blank = 1
      *   label_css    the website's map only: CSS on the label's element
      * POLYGONS AND PERIMETERS (2026-11-14, domain/shape_geom.hpp):
      *   kind   rect | ellipse | polygon
@@ -467,9 +473,10 @@ inline void register_glyphs(maiz::Core& core,
     reg(
         R"({"glyph":"mapshape","label":"Map shape",)"
         R"("fields":["kind","style","geo1","geo2","pts","rings","reach","made_by","ground","label","label_size","label_color","label_bold",)"
-        R"("label_italic","label_pos","label_css","bestows","canvas"],)"
+        R"("label_italic","label_pos","label_orient","label_css","bestows","canvas","image","crop","opacity"],)"
         R"("hints":{"color":"#2e6b4f","face":{"w":190,"h":52},"category":"Territory",)"
-        R"("editors":{"kind":"combo:rect,ellipse,polygon,path","style":"combo:area,perimeter",)"
+        R"("editors":{"kind":"combo:rect,ellipse,polygon,path,image","style":"combo:area,perimeter",)"
+        R"("label_orient":"hidden","image":"hidden","crop":"hidden","opacity":"hidden",)" // the label and picture cards
         R"("geo1":"hidden","geo2":"hidden","pts":"hidden","rings":"hidden","made_by":"hidden","ground":"hidden",)"
         R"("canvas":"hidden","bestows":"bestow"},)" // chips, like a tag editor's (2026-10-05)
         R"__("labels":{"kind":"Shape","style":"Drawn as","pts":"Vertices (lat,lon;...)","rings":"Further rings: holes and parts (pts|pts)",)__"
@@ -480,6 +487,9 @@ inline void register_glyphs(maiz::Core& core,
         R"__("label_bold":"Label bold (1 = yes)","label_italic":"Label italic (1 = yes)",)__"
         R"__("label_pos":"Label position (tl tc tr cl c cr bl bc br)",)__"
         R"__("label_css":"Label CSS (the website's map only)",)__"
+        R"__("label_orient":"Label direction (blank = horizontal if it fits, else along the long side; horizontal; vertical)",)__"
+        R"__("image":"Picture (an image overlay: a path in the assets)","crop":"Part of the picture shown (u0,v0,u1,v1 in 0-1)",)__"
+        R"__("opacity":"Picture opacity (0.05-1)",)__"
         R"__("bestows":"Gives these tags to everything inside it",)__"
         R"__("canvas":"Canvas it is drawn on (blank = Earth)"}}})__");
     // a REFERENCE POINT (author 2026-07-24): an editor-only gizmo marking a
